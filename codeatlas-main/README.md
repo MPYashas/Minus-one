@@ -1,0 +1,237 @@
+# MinusOne – Interactive Code Intelligence Platform
+
+> "Google Maps for your codebase."
+
+MinusOne is a web-based developer tool that analyzes a software repository and
+visualizes its internal structure as an interactive graph. Upload any Python or
+JavaScript / TypeScript repository and explore files, classes, functions, imports,
+and their relationships — without reading every file manually.
+
+## Features
+
+| Feature | Description |
+|---|---|
+| **Repository Upload** | Upload a ZIP archive or enter a public GitHub URL |
+| **Architecture Graph** | Interactive directory-layer graph with zoom, pan, and node details |
+| **Dependency Graph** | File-to-file and external-package dependency map |
+| **Knowledge Graph** | Classes, functions, and variables — with call and inheritance edges |
+| **Repository Explorer** | Browse all files; view classes, functions, imports per file |
+| **Change Impact Analysis** | Select any symbol and see what else it may affect |
+| **Code Health Dashboard** | Fan-in/fan-out metrics, largest classes, most-called functions |
+| **AI Code Assistant** | Ask natural-language questions about the repository (requires OpenAI key) |
+
+## Tech stack
+
+| Layer | Technology |
+|---|---|
+| Backend | Python 3.10+, FastAPI, Uvicorn |
+| Parsing | Python `ast` module (Python code), Regex (JS/TS code) |
+| Frontend | React 19, D3.js 7, Vite 8 |
+| Communication | REST JSON API |
+
+---
+
+## Setup
+
+### Prerequisites
+
+- Python 3.10 or later
+- Node.js 22 or later (for the frontend)
+- `git` (for GitHub URL analysis)
+
+### 1 — Clone / extract the project
+
+```
+# If you downloaded a ZIP, extract it.
+# The project root contains package.json and pyproject.toml.
+cd codeatlas-main
+```
+
+### 2 — Install Python dependencies
+
+```bash
+pip install -r requirements.txt
+```
+
+For optional AI assistant support:
+
+```bash
+pip install openai
+```
+
+### 3 — Install Node dependencies
+
+```bash
+npm install
+```
+
+### 4 — Configure environment variables
+
+```bash
+cp .env.example .env
+```
+
+Edit `.env` and set the values you need:
+
+```
+# Required for the backend
+CODEATLAS_CORS_ORIGINS=http://localhost:5173
+
+# Optional — enables the AI Code Assistant
+OPENAI_API_KEY=sk-...
+
+# Optional — override model (default: gpt-4o-mini)
+OPENAI_MODEL=gpt-4o-mini
+
+# Optional — use a compatible provider (Ollama, Azure, etc.)
+OPENAI_BASE_URL=http://localhost:11434/v1
+```
+
+If `OPENAI_API_KEY` is not set, the AI assistant tab displays a clear
+"not configured" message instead of crashing.
+
+### 5 — Start the backend
+
+```bash
+# Windows PowerShell
+$env:CODEATLAS_CORS_ORIGINS="http://localhost:5173"; uvicorn app.main:app --host 127.0.0.1 --port 8000 --reload
+
+# macOS / Linux
+CODEATLAS_CORS_ORIGINS=http://localhost:5173 uvicorn app.main:app --host 127.0.0.1 --port 8000 --reload
+```
+
+The API will be available at `http://127.0.0.1:8000`.
+Interactive docs: `http://127.0.0.1:8000/docs`.
+
+### 6 — Start the frontend
+
+In a separate terminal:
+
+```bash
+npm run dev
+```
+
+Open `http://localhost:5173` in your browser.
+
+---
+
+## Usage
+
+1. Open `http://localhost:5173`.
+2. Upload a `.zip` file of a repository **or** enter a public GitHub URL.
+3. Wait for analysis to complete (a few seconds for small repos).
+4. Explore the six views using the left sidebar:
+   - **Overview** — summary statistics and quick navigation
+   - **Repository Explorer** — browse files and their symbols
+   - **Architecture Graph** — interactive graph; click nodes for details
+   - **AI Assistant** — ask questions about the codebase
+   - **Change Impact** — search for a function or class and see what it touches
+   - **Code Health** — fan-in/fan-out metrics and health score
+
+---
+
+## API endpoints
+
+| Method | Path | Description |
+|---|---|---|
+| `POST` | `/api/upload` | Upload a ZIP file |
+| `POST` | `/api/upload/github` | Clone and analyze a GitHub repo |
+| `GET`  | `/api/analysis/{id}` | Retrieve analysis result |
+| `GET`  | `/api/insights/{id}/health` | Code health metrics |
+| `POST` | `/api/insights/{id}/impact` | Change impact for a node |
+| `GET`  | `/api/insights/{id}/callgraph` | Call-graph edges |
+| `POST` | `/api/ai/ask` | Ask the AI assistant |
+| `GET`  | `/api/health` | Backend health check |
+
+---
+
+## Limits
+
+| Limit | Value |
+|---|---|
+| Max ZIP upload | 50 MB |
+| Max extracted size | 250 MB |
+| Max files analyzed | 5 000 |
+| Max source file | 2 MB |
+| Session TTL | 1 hour |
+| Max concurrent sessions | 32 |
+
+---
+
+## Development
+
+```bash
+# Run backend tests
+pip install -r requirements-dev.txt
+pytest
+
+# Lint Python
+ruff check .
+
+# Frontend production build
+npm run build
+```
+
+---
+
+## Project structure
+
+```
+├── app/
+│   ├── main.py                  FastAPI application, middleware
+│   ├── store.py                 In-memory session store (LRU, TTL)
+│   ├── models/
+│   │   └── schemas.py           Pydantic models (Node, Edge, Graph, …)
+│   ├── routers/
+│   │   ├── upload.py            ZIP and GitHub upload endpoints
+│   │   ├── analysis.py          Analysis retrieval endpoint
+│   │   ├── insights.py          Health, impact, callgraph endpoints
+│   │   └── ai.py                AI assistant endpoint
+│   └── services/
+│       ├── repo_loader.py       ZIP extraction and git clone
+│       ├── python_parser.py     AST-based Python analysis
+│       ├── js_parser.py         Regex-based JS/TS analysis
+│       ├── analyzer.py          Orchestrates parsing and graph building
+│       └── graph_builder.py     Builds architecture, dependency, knowledge graphs
+├── src/
+│   ├── App.jsx                  Root component, upload → dashboard routing
+│   ├── api.js                   All fetch calls to the backend
+│   ├── components/
+│   │   ├── UploadForm.jsx       Landing page + upload form
+│   │   ├── MainLayout.jsx       Sidebar navigation + view router
+│   │   ├── Logo.jsx             SVG logo component
+│   │   ├── NodeDetail.jsx       Reusable node detail panel
+│   │   ├── ArchitectureMap.jsx  D3 architecture graph
+│   │   ├── DependencyGraph.jsx  D3 dependency graph
+│   │   ├── KnowledgeGraph.jsx   D3 knowledge graph
+│   │   └── views/
+│   │       ├── Overview.jsx     Summary + quick navigation
+│   │       ├── RepoExplorer.jsx File browser with symbol details
+│   │       ├── ArchView.jsx     Graph viewer with node detail panel
+│   │       ├── AIAssistant.jsx  Chat interface for AI questions
+│   │       ├── ChangeImpact.jsx Impact analysis UI
+│   │       └── CodeHealth.jsx   Health dashboard
+│   └── utils/
+│       └── graphHelpers.js      D3 utilities (colors, zoom, tooltip, drag)
+└── tests/
+    ├── test_security.py
+    └── test_hardening.py
+```
+
+---
+
+## Notes on the AI Assistant
+
+The AI assistant sends the repository's static analysis summary to the OpenAI
+chat-completions API. It does **not** upload your source code — only the extracted
+metadata (file names, class names, function names, relationships).
+
+If you do not have an OpenAI key, you can run a local model using
+[Ollama](https://ollama.com) and set `OPENAI_BASE_URL=http://localhost:11434/v1`
+with `OPENAI_MODEL=llama3` (or any model you have pulled).
+
+---
+
+## License
+
+See `LICENSE`.
