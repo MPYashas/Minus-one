@@ -1,1 +1,0 @@
-"""CodeAtlas FastAPI application package."""

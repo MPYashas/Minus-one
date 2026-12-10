@@ -1,0 +1,114 @@
+/* MinusOne – shared interactive styles (hover, transitions, syntax, responsive) */
+
+/* ── Interactive cards ─────────────────────────────────────────────── */
+.mo-clickable {
+  cursor: pointer;
+  transition: transform 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease,
+    background 0.15s ease;
+}
+.mo-clickable:hover {
+  transform: translateY(-3px);
+  box-shadow: 0 8px 24px rgba(2, 8, 20, 0.55);
+}
+.mo-clickable:active {
+  transform: translateY(-1px);
+}
+
+/* ── Fade-in transitions between views ──────────────────────────────── */
+@keyframes mo-fade-in {
+  from { opacity: 0; transform: translateY(6px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+.mo-fade-in { animation: mo-fade-in 0.22s ease; }
+.mo-view-enter { animation: mo-fade-in 0.25s ease; }
+
+/* ── Loading skeletons ─────────────────────────────────────────────── */
+@keyframes mo-shimmer {
+  0% { background-position: -400px 0; }
+  100% { background-position: 400px 0; }
+}
+.mo-skeleton {
+  background: linear-gradient(90deg, #101a2e 25%, #16223c 50%, #101a2e 75%);
+  background-size: 800px 100%;
+  animation: mo-shimmer 1.3s linear infinite;
+  border-radius: 6px;
+}
+
+/* ── Syntax highlighting tokens ───────────────────────────────────── */
+.mo-code { font-family: "Cascadia Code", Consolas, "SF Mono", Menlo, monospace; }
+.tok-cmt { color: #6a7b94; font-style: italic; }
+.tok-str { color: #a5d6a7; }
+.tok-num { color: #f78c6c; }
+.tok-kw  { color: #82aaff; font-weight: 600; }
+.tok-fn  { color: #ffcb6b; }
+.tok-type{ color: #7dd3fc; }
+.tok-dec { color: #c586c0; }
+.mo-search-hit { background: rgba(251, 191, 36, 0.28); border-radius: 3px; }
+.mo-search-active { background: rgba(251, 146, 60, 0.55); border-radius: 3px; }
+
+/* ── Tree view ─────────────────────────────────────────────────────── */
+.mo-tree-row {
+  transition: background 0.12s ease, color 0.12s ease;
+  border-radius: 6px;
+}
+.mo-tree-row:hover { background: rgba(56, 189, 248, 0.07); }
+.mo-tree-selected {
+  background: rgba(56, 189, 248, 0.12) !important;
+  outline: 1px solid rgba(56, 189, 248, 0.35);
+}
+.mo-arrow {
+  display: inline-block;
+  transition: transform 0.15s ease;
+  font-size: 10px;
+  color: #475569;
+  width: 14px;
+  flex-shrink: 0;
+}
+.mo-arrow-open { transform: rotate(90deg); }
+
+/* ── Table rows ────────────────────────────────────────────────────── */
+.mo-row-hover { transition: background 0.1s ease; }
+.mo-row-hover:hover { background: rgba(56, 189, 248, 0.06); }
+
+/* ── Inputs ────────────────────────────────────────────────────────── */
+.mo-input:focus { border-color: #38bdf8 !important; }
+
+/* ── Scrollbars ────────────────────────────────────────────────────── */
+*::-webkit-scrollbar { width: 10px; height: 10px; }
+*::-webkit-scrollbar-track { background: #0a1220; }
+*::-webkit-scrollbar-thumb { background: #1e2d45; border-radius: 5px; }
+*::-webkit-scrollbar-thumb:hover { background: #2c4166; }
+
+/* ── Modal ─────────────────────────────────────────────────────────── */
+@keyframes mo-modal-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes mo-modal-panel {
+  from { opacity: 0; transform: scale(0.97); }
+  to { opacity: 1; transform: scale(1); }
+}
+.mo-modal-overlay {
+  animation: mo-modal-in 0.18s ease;
+  backdrop-filter: blur(3px);
+}
+.mo-modal-panel { animation: mo-modal-panel 0.2s ease; }
+
+/* ── Responsive ────────────────────────────────────────────────────── */
+.mo-burger { display: block; }
+@media (max-width: 900px) {
+  .mo-sidebar { position: fixed; z-index: 60; height: 100%; transform: translateX(-100%); transition: transform 0.22s ease; }
+  .mo-sidebar-open { transform: translateX(0); box-shadow: 0 0 40px rgba(0,0,0,0.6); }
+  .mo-sidebar-backdrop { position: fixed; inset: 0; z-index: 55; background: rgba(2,6,14,0.55); }
+  .mo-main-shift { margin-left: 0; }
+  .mo-two-col { flex-direction: column; grid-template-columns: 1fr !important; }
+  .mo-explorer-split { flex-direction: column; grid-template-columns: 1fr !important; }
+  .mo-explorer-list { width: 100% !important; max-height: 45vh; border-right: none !important; border-bottom: 1px solid #1e2d45; }
+  .mo-page-pad { padding: 18px 16px !important; }
+  .mo-stats-grid { grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)) !important; }
+}
+@media (min-width: 901px) {
+  .mo-sidebar { transform: translateX(0); }
+  .mo-burger { display: none !important; }
+  .mo-sidebar-backdrop { display: none; }
+}
