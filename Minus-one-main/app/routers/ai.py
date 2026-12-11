@@ -1,0 +1,231 @@
+"""
+AI Code Assistant endpoint.
+
+Supports two providers, tried in order:
+  1. Google Gemini  – set GEMINI_API_KEY  (free tier available at aistudio.google.com)
+  2. OpenAI         – set OPENAI_API_KEY  (needs billing)
+
+If neither key is set, returns a clear 503 so the frontend can display a
+"configure a key" message instead of crashing.
+"""
+
+import os
+import textwrap
+from typing import Any
+
+from fastapi import APIRouter, HTTPException
+from pydantic import BaseModel, Field
+
+from app import store
+from app.models.schemas import AnalysisResult
+
+router = APIRouter()
+
+
+# ── Schemas ──────────────────────────────────────────────────────────────────
+
+class AskRequest(BaseModel):
+    session_id: str = Field(min_length=1, max_length=100)
+    question: str = Field(min_length=1, max_length=2000)
+
+
+class AskResponse(BaseModel):
+    answer: str
+    model: str
+    source: str   # "gemini" | "openai" | "fallback"
+
+
+# ── Context builder ──────────────────────────────────────────────────────────
+
+def _build_context(result: AnalysisResult) -> str:
+    s = result.summary
+    lines: list[str] = [
+        f"Repository summary: {s.get('file_count', 0)} files, "
+        f"{s.get('class_count', 0)} classes, "
+        f"{s.get('function_count', 0)} functions, "
+        f"{s.get('import_count', 0)} imports.",
+        f"Languages detected: {', '.join(s.get('languages', [])) or 'unknown'}.",
+    ]
+
+    dep_nodes = result.dependency_graph.nodes[:40]
+    if dep_nodes:
+        lines.append("\nFiles in this repository:")
+        for node in dep_nodes:
+            if node.type == "file":
+                lines.append(f"  - {node.id}  (layer: {node.metadata.get('layer', '?')})")
+
+    classes   = [n for n in result.knowledge_graph.nodes if n.type == "class"][:50]
+    functions = [n for n in result.knowledge_graph.nodes if n.type == "function"][:50]
+
+    if classes:
+        lines.append("\nClasses defined:")
+        for cls in classes:
+            bases = [str(b) for b in cls.metadata.get("bases", [])[:3]]
+            methods = cls.metadata.get("methods", [])
+            method_names = [
+                str(m.get("name")) if isinstance(m, dict) else str(m)
+                for m in methods[:6]
+                if (m.get("name") if isinstance(m, dict) else m)
+            ]
+            suffix = f" (extends {', '.join(bases)})" if bases else ""
+            mstr = f"; methods: {', '.join(method_names)}" if method_names else ""
+            lines.append(f"  - {cls.id}{suffix}{mstr}")
+
+    if functions:
+        lines.append("\nFunctions defined:")
+        for fn in functions:
+            params = fn.metadata.get("params", [])
+            async_flag = " [async]" if fn.metadata.get("is_async") else ""
+            suffix = f"({', '.join(params[:5])}){async_flag}" if params else "()"
+            lines.append(f"  - {fn.id}{suffix}")
+
+    edges = result.knowledge_graph.edges[:60]
+    if edges:
+        lines.append("\nKey relationships (source → target [type]):")
+        for edge in edges:
+            lines.append(f"  {edge.source} → {edge.target} [{edge.type}]")
+
+    return "\n".join(lines)
+
+
+SYSTEM_PROMPT = textwrap.dedent("""\
+    You are MinusOne, an AI code assistant.  You help developers understand a
+    software repository by answering questions based on static analysis data.
+
+    Rules:
+    - Only answer based on the repository context provided.
+    - If information is not in the context, say so clearly.
+    - Do not invent function names, class names, or file paths.
+    - Keep answers concise and developer-friendly.
+    - Use Markdown (code blocks, bullet lists) where it helps readability.
+""")
+
+
+# ── Provider: Google Gemini (free tier) ──────────────────────────────────────
+
+def _call_gemini(question: str, context: str) -> tuple[str, str]:
+    """Call Google Gemini via the generativelanguage REST API (no SDK needed)."""
+    import urllib.request, urllib.error, json
+
+    api_key = os.getenv("GEMINI_API_KEY", "").strip()
+    if not api_key:
+        raise ValueError("GEMINI_API_KEY is not set.")
+
+    model = os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite").strip()
+    url = (
+        f"https://generativelanguage.googleapis.com/v1beta/models/"
+        f"{model}:generateContent?key={api_key}"
+    )
+
+    prompt = (
+        f"{SYSTEM_PROMPT}\n\n"
+        f"Repository context:\n\n{context}\n\n"
+        f"Question: {question}"
+    )
+
+    payload = json.dumps({
+        "contents": [{"parts": [{"text": prompt}]}],
+        "generationConfig": {"maxOutputTokens": 1024, "temperature": 0.2},
+    }).encode("utf-8")
+
+    req = urllib.request.Request(
+        url,
+        data=payload,
+        headers={"Content-Type": "application/json"},
+        method="POST",
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=30) as resp:
+            data = json.loads(resp.read())
+        answer = data["candidates"][0]["content"]["parts"][0]["text"]
+        return answer, model
+    except urllib.error.HTTPError as exc:
+        body = exc.read().decode("utf-8", errors="ignore")
+        if exc.code == 400:
+            raise ValueError(f"Gemini bad request: {body[:200]}") from exc
+        if exc.code in (401, 403):
+            raise ValueError("Invalid or missing GEMINI_API_KEY.") from exc
+        if exc.code == 429:
+            raise ValueError("Gemini rate limit reached. Try again shortly.") from exc
+        raise ValueError(f"Gemini API error {exc.code}: {body[:200]}") from exc
+    except Exception as exc:
+        raise ValueError(f"Gemini request failed: {exc}") from exc
+
+
+# ── Provider: OpenAI ─────────────────────────────────────────────────────────
+
+def _call_openai(question: str, context: str) -> tuple[str, str]:
+    try:
+        import openai  # type: ignore[import]
+    except ImportError as exc:
+        raise ValueError("The 'openai' package is not installed: pip install openai") from exc
+
+    api_key = os.getenv("OPENAI_API_KEY", "").strip()
+    if not api_key:
+        raise ValueError("OPENAI_API_KEY is not set.")
+
+    base_url = os.getenv("OPENAI_BASE_URL", "").strip() or None
+    model    = os.getenv("OPENAI_MODEL", "gpt-4o-mini").strip()
+    client   = openai.OpenAI(api_key=api_key, base_url=base_url)
+
+    user_message = f"Repository context:\n\n{context}\n\nQuestion: {question}"
+    try:
+        response = client.chat.completions.create(
+            model=model,
+            messages=[
+                {"role": "system", "content": SYSTEM_PROMPT},
+                {"role": "user",   "content": user_message},
+            ],
+            max_tokens=1024,
+            temperature=0.2,
+        )
+        return response.choices[0].message.content or "", model
+    except openai.AuthenticationError as exc:
+        raise ValueError("Invalid OpenAI API key.") from exc
+    except openai.RateLimitError as exc:
+        raise ValueError("OpenAI rate limit reached. Try again shortly.") from exc
+    except openai.APIError as exc:
+        raise ValueError(f"OpenAI API error: {exc}") from exc
+
+
+# ── Route ────────────────────────────────────────────────────────────────────
+
+@router.post("/ai/ask", response_model=AskResponse)
+async def ask(request: AskRequest) -> Any:
+    result: AnalysisResult | None = store.get_session(request.session_id)
+    if result is None:
+        raise HTTPException(status_code=404, detail="Session not found or expired.")
+
+    context = _build_context(result)
+
+    # Try Gemini first (free tier), then OpenAI
+    gemini_key = os.getenv("GEMINI_API_KEY", "").strip()
+    openai_key = os.getenv("OPENAI_API_KEY", "").strip()
+
+    if gemini_key:
+        try:
+            answer, model_name = _call_gemini(request.question, context)
+            return AskResponse(answer=answer, model=model_name, source="gemini")
+        except ValueError as exc:
+            # Fall through to OpenAI if key is bad or quota exceeded
+            if openai_key:
+                pass  # try OpenAI below
+            else:
+                raise HTTPException(status_code=502, detail=str(exc))
+
+    if openai_key:
+        try:
+            answer, model_name = _call_openai(request.question, context)
+            return AskResponse(answer=answer, model=model_name, source="openai")
+        except ValueError as exc:
+            raise HTTPException(status_code=502, detail=str(exc))
+
+    # No key configured at all
+    raise HTTPException(
+        status_code=503,
+        detail=(
+            "AI assistant is not configured. "
+            "Get a free API key at https://aistudio.google.com and set "
+            "GEMINI_API_KEY in your environment, then restart the backend."
+        ),
+    )

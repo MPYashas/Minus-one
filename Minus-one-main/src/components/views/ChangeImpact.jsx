@@ -1,0 +1,250 @@
+import React, { useState, useMemo, useEffect, useCallback } from "react";
+import {
+  Zap,
+  Search,
+  ArrowUpRight,
+  ArrowDownRight,
+  AlertCircle,
+  FileCode2,
+  Box,
+  Code2,
+  Info,
+} from "lucide-react";
+import { getImpact } from "../../api";
+import { Badge, Button, Card, EmptyState, PageHeader, Skeleton } from "../ui/Primitives";
+import { useToast } from "../ui/ToastProvider";
+
+function ImpactSection({ title, icon: Icon, items, emptyText, onSelectItem }) {
+  return (
+    <div className="space-y-3">
+      <div className="flex items-center justify-between border-b border-[#344956]/70 pb-2.5">
+        <div className="flex items-center gap-2 text-sm font-bold text-[#FFF3E5]">
+          <Icon className="h-4 w-4 text-[#A9B8C2]" />
+          <span>{title}</span>
+        </div>
+        <Badge tone="ui">{items.length}</Badge>
+      </div>
+
+      {items.length === 0 ? (
+        <Card className="p-5 text-xs text-[#8295A2]">{emptyText}</Card>
+      ) : (
+        <div className="mo-stagger space-y-2.5">
+          {items.map((item, i) => (
+            <Card
+              key={item.id + i}
+              className="mo-clickable p-4"
+              onClick={() => onSelectItem?.(item.id)}
+              title="Click to analyze this node"
+              role="button"
+              tabIndex={0}
+              onKeyDown={(e) => e.key === "Enter" && onSelectItem?.(item.id)}
+            >
+              <div className="flex flex-wrap items-start justify-between gap-2">
+                <span className="mo-code text-xs font-bold break-all text-[#FFF3E5]">
+                  {item.label || item.id}
+                </span>
+                <div className="flex shrink-0 items-center gap-1.5">
+                  <Badge tone="neutral">{item.type}</Badge>
+                  <Badge tone={item.depth === 1 ? "ui" : "amber"}>
+                    depth {item.depth}
+                  </Badge>
+                </div>
+              </div>
+              <div className="mt-2 flex flex-wrap items-center gap-2">
+                <Badge tone="sky">{item.relationship}</Badge>
+                <span className="text-xs leading-relaxed text-[#A9B8C2]">
+                  {item.explanation}
+                </span>
+              </div>
+            </Card>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+export default function ChangeImpact({ data, sessionId, initialNodeId }) {
+  const [query, setQuery] = useState(initialNodeId || "");
+  const [result, setResult] = useState(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState(null);
+  const toast = useToast();
+
+  const allNodes = useMemo(() => {
+    const nodes = [];
+    for (const n of data.knowledge_graph.nodes) {
+      if (n.type === "class" || n.type === "function") {
+        nodes.push({ id: n.id, label: n.label, type: n.type });
+      }
+    }
+    for (const n of data.dependency_graph.nodes) {
+      if (n.type === "file") {
+        nodes.push({ id: n.id, label: n.id, type: "file" });
+      }
+    }
+    return nodes;
+  }, [data]);
+
+  const suggestions = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    if (!q) return allNodes.slice(0, 6);
+    return allNodes
+      .filter((n) => n.label.toLowerCase().includes(q) || n.id.toLowerCase().includes(q))
+      .slice(0, 8);
+  }, [allNodes, query]);
+
+  const analyze = useCallback(
+    async (nodeId) => {
+      setLoading(true);
+      setError(null);
+      setResult(null);
+      setQuery(nodeId);
+      try {
+        const res = await getImpact(sessionId, nodeId);
+        setResult(res);
+      } catch (err) {
+        setError(err.message);
+        toast.error(err.message || "Failed to analyze change impact");
+      } finally {
+        setLoading(false);
+      }
+    },
+    [sessionId, toast]
+  );
+
+  useEffect(() => {
+    if (initialNodeId) {
+      analyze(initialNodeId);
+    }
+  }, [initialNodeId, analyze]);
+
+  return (
+    <div className="mo-view-enter flex-1 overflow-y-auto bg-transparent px-5 py-6 sm:px-8">
+      <div className="mx-auto max-w-6xl space-y-6">
+        <PageHeader
+          icon={Zap}
+          title="Change Impact"
+          subtitle="Select a function, class, or file to trace upstream dependencies and downstream blast radius."
+        />
+
+        {/* Search & Quick Suggestions Card */}
+        <Card className="p-4 sm:p-5">
+          <div className="flex flex-wrap items-center gap-2.5">
+            <div className="relative min-w-[220px] flex-1">
+              <Search className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-[#8295A2]" />
+              <input
+                className="mo-code w-full rounded-[10px] border border-[#344956] bg-[#071721] py-2.5 pr-4 pl-10 text-xs text-[#FFF3E5] placeholder:text-[#8295A2] focus:border-[#A9B8C2]/65 focus:outline-none"
+                placeholder="Search for a function, class, or file path…"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && query.trim()) analyze(query.trim());
+                }}
+              />
+            </div>
+            <Button
+              size="md"
+              variant="primary"
+              disabled={!query.trim() || loading}
+              onClick={() => analyze(query.trim())}
+            >
+              <Zap className="h-3.5 w-3.5" />
+              {loading ? "Analyzing…" : "Analyze Impact"}
+            </Button>
+          </div>
+
+          {suggestions.length > 0 && (
+            <div className="mt-3.5 flex flex-wrap items-center gap-1.5 border-t border-[#344956]/70 pt-3">
+              <span className="mr-1 text-[11px] font-semibold text-[#8295A2]">
+                {query.trim() ? "Matches:" : "Quick picks:"}
+              </span>
+              {suggestions.map((s) => {
+                const Icon =
+                  s.type === "file" ? FileCode2 : s.type === "class" ? Box : Code2;
+                return (
+                  <button
+                    key={s.id}
+                    type="button"
+                    onClick={() => analyze(s.id)}
+                    className="inline-flex cursor-pointer items-center gap-1.5 rounded-[8px] border border-[#344956] bg-[#071721] px-2.5 py-1 text-[11.5px] font-medium text-[#A9B8C2] transition-colors hover:border-[#A9B8C2]/50 hover:bg-[#263744] hover:text-[#FFF3E5]"
+                  >
+                    <Icon className="h-3 w-3" />
+                    <span className="mo-code">{s.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+        </Card>
+
+        {error && (
+          <div className="flex items-center gap-2.5 rounded-[12px] border border-rose-700/60 bg-rose-950/40 px-4 py-3 text-xs text-rose-200">
+            <AlertCircle className="h-4 w-4 shrink-0 text-rose-300" />
+            <span>{error}</span>
+          </div>
+        )}
+
+        {loading && (
+          <div className="space-y-4">
+            <Skeleton className="h-20 w-full" />
+            <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
+              <Skeleton className="h-48 w-full" />
+              <Skeleton className="h-48 w-full" />
+            </div>
+          </div>
+        )}
+
+        {!result && !loading && !error && (
+          <EmptyState
+            icon={Zap}
+            title="Choose a symbol or file to simulate impact"
+            description="Pick any suggestion above or enter a full symbol identifier (such as app.services.analyzer.analyze) or file path."
+          />
+        )}
+
+        {result && !loading && (
+          <div className="mo-view-enter space-y-6">
+            <Card className="flex flex-wrap items-center justify-between gap-4 p-5">
+              <div>
+                <div className="text-[11px] font-bold tracking-wider text-[#8295A2] uppercase">
+                  Target Under Analysis
+                </div>
+                <div className="mo-code mt-1 text-base font-bold break-all text-[#FFF3E5]">
+                  {result.source.label}
+                </div>
+                <div className="mo-code mt-1 text-xs text-[#A9B8C2]">
+                  {result.source.id}
+                </div>
+              </div>
+              <Badge tone="ui">{result.source.type}</Badge>
+            </Card>
+
+            <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+              <ImpactSection
+                title="Affected by this change"
+                icon={ArrowUpRight}
+                items={result.affected_by_change}
+                emptyText="No other code statically references this symbol."
+                onSelectItem={analyze}
+              />
+
+              <ImpactSection
+                title="This component depends on"
+                icon={ArrowDownRight}
+                items={result.depends_on}
+                emptyText="No static dependencies detected."
+                onSelectItem={analyze}
+              />
+            </div>
+
+            <div className="flex items-start gap-2.5 rounded-[12px] border border-[#344956] bg-[#0C1E2A] px-4 py-3 text-xs text-[#A9B8C2]">
+              <Info className="mt-0.5 h-4 w-4 shrink-0 text-[#FFF3E5]" />
+              <span>{result.note}</span>
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}

@@ -1,0 +1,510 @@
+import React, { useEffect, useMemo, useRef, useState } from "react";
+import * as d3 from "d3";
+import { Search, ZoomIn, ZoomOut, Maximize2, RotateCcw, X } from "lucide-react";
+import {
+  COLORS,
+  addZoom,
+  fitGraphToView,
+  createTooltip,
+  showTooltip,
+  hideTooltip,
+  addDrag,
+  createLegend,
+  escapeHtml,
+} from "../utils/graphHelpers";
+
+const FILTER_MODES = [
+  { id: "all", label: "All Symbols" },
+  { id: "calls", label: "Call Graph" },
+  { id: "function", label: "Functions" },
+  { id: "class", label: "Classes" },
+];
+
+export default function KnowledgeGraph({ graph, selectedNodeId, onNodeSelect }) {
+  const containerRef = useRef(null);
+  const controlsRef = useRef(null);
+  const [filter, setFilter] = useState("");
+  const [mode, setMode] = useState("all");
+
+  const { filteredNodes, filteredEdges, stats } = useMemo(() => {
+    if (!graph?.nodes?.length) {
+      return {
+        filteredNodes: [],
+        filteredEdges: [],
+        stats: { nodes: 0, edges: 0, functions: 0, classes: 0 },
+      };
+    }
+
+    let nodes = graph.nodes;
+    let edges = graph.edges;
+
+    if (mode === "calls") {
+      const callEdges = edges.filter((e) => e.type === "calls" || e.type === "inherits");
+      const ids = new Set();
+      callEdges.forEach((e) => {
+        ids.add(typeof e.source === "string" ? e.source : e.source.id);
+        ids.add(typeof e.target === "string" ? e.target : e.target.id);
+      });
+      if (ids.size > 0) {
+        nodes = nodes.filter((n) => ids.has(n.id));
+        edges = callEdges;
+      }
+    } else if (mode === "function" || mode === "class") {
+      const matching = new Set(nodes.filter((n) => n.type === mode).map((n) => n.id));
+      const relatedEdges = edges.filter((e) => {
+        const s = typeof e.source === "string" ? e.source : e.source.id;
+        const t = typeof e.target === "string" ? e.target : e.target.id;
+        return matching.has(s) || matching.has(t);
+      });
+      const keepIds = new Set(matching);
+      relatedEdges.forEach((e) => {
+        keepIds.add(typeof e.source === "string" ? e.source : e.source.id);
+        keepIds.add(typeof e.target === "string" ? e.target : e.target.id);
+      });
+      nodes = nodes.filter((n) => keepIds.has(n.id));
+      edges = relatedEdges.filter((e) => {
+        const s = typeof e.source === "string" ? e.source : e.source.id;
+        const t = typeof e.target === "string" ? e.target : e.target.id;
+        return keepIds.has(s) && keepIds.has(t);
+      });
+    }
+
+    const q = filter.trim().toLowerCase();
+    if (q) {
+      const matchIds = new Set(
+        nodes
+          .filter(
+            (n) =>
+              n.label.toLowerCase().includes(q) ||
+              n.id.toLowerCase().includes(q) ||
+              (n.metadata?.file || "").toLowerCase().includes(q)
+          )
+          .map((n) => n.id)
+      );
+      edges.forEach((e) => {
+        const src = typeof e.source === "string" ? e.source : e.source.id;
+        const tgt = typeof e.target === "string" ? e.target : e.target.id;
+        if (matchIds.has(src)) matchIds.add(tgt);
+        if (matchIds.has(tgt)) matchIds.add(src);
+      });
+      nodes = nodes.filter((n) => matchIds.has(n.id));
+      edges = edges.filter((e) => {
+        const src = typeof e.source === "string" ? e.source : e.source.id;
+        const tgt = typeof e.target === "string" ? e.target : e.target.id;
+        return matchIds.has(src) && matchIds.has(tgt);
+      });
+    }
+
+    return {
+      filteredNodes: nodes,
+      filteredEdges: edges,
+      stats: {
+        nodes: nodes.length,
+        edges: edges.length,
+        functions: nodes.filter((n) => n.type === "function").length,
+        classes: nodes.filter((n) => n.type === "class").length,
+      },
+    };
+  }, [graph, filter, mode]);
+
+  useEffect(() => {
+    if (!containerRef.current || !graph?.nodes?.length) return;
+    const container = containerRef.current;
+
+    function draw(width, height) {
+      d3.select(container).selectAll("svg").remove();
+      if (width < 10 || height < 10) return;
+
+      const svg = d3
+        .select(container)
+        .append("svg")
+        .attr("width", width)
+        .attr("height", height)
+        .style("background", "transparent")
+        .style("display", "block");
+
+      const g = svg.append("g");
+      const zoom = addZoom(svg, g);
+      const tooltip = createTooltip();
+
+      const nodes = filteredNodes.map((n) => ({ ...n, metadata: { ...n.metadata } }));
+      const edges = filteredEdges.map((e) => ({ ...e }));
+
+      const degree = {};
+      edges.forEach((e) => {
+        degree[e.source] = (degree[e.source] || 0) + 1;
+        degree[e.target] = (degree[e.target] || 0) + 1;
+      });
+
+      const defs = svg.append("defs");
+      defs
+        .append("marker")
+        .attr("id", "kg-arrow-call")
+        .attr("viewBox", "0 -5 10 10")
+        .attr("refX", 16)
+        .attr("refY", 0)
+        .attr("markerWidth", 5.5)
+        .attr("markerHeight", 5.5)
+        .attr("orient", "auto")
+        .append("path")
+        .attr("d", "M0,-4L9,0L0,4")
+        .attr("fill", "#FFF3E5")
+        .attr("fill-opacity", 0.82);
+
+      defs
+        .append("marker")
+        .attr("id", "kg-arrow-inherit")
+        .attr("viewBox", "0 -5 10 10")
+        .attr("refX", 18)
+        .attr("refY", 0)
+        .attr("markerWidth", 5.5)
+        .attr("markerHeight", 5.5)
+        .attr("orient", "auto")
+        .append("path")
+        .attr("d", "M0,-4L9,0L0,4")
+        .attr("fill", COLORS.inherits)
+        .attr("fill-opacity", 0.85);
+
+      const simulation = d3
+        .forceSimulation(nodes)
+        .force(
+          "link",
+          d3
+            .forceLink(edges)
+            .id((d) => d.id)
+            .distance((d) => (d.type === "defines" ? 66 : 100))
+        )
+        .force("charge", d3.forceManyBody().strength(-175))
+        .force("center", d3.forceCenter(width / 2, height / 2))
+        .force("collision", d3.forceCollide().radius((d) => (d.type === "class" ? 26 : 19)));
+
+      const edgeStyles = {
+        defines: { dash: "none", color: "#263744", opacity: 0.55, width: 1 },
+        inherits: { dash: "6,4", color: COLORS.inherits, opacity: 0.72, width: 1.5, marker: "url(#kg-arrow-inherit)" },
+        calls: { dash: "none", color: "#FFF3E5", opacity: 0.58, width: 1.45, marker: "url(#kg-arrow-call)" },
+        imports: { dash: "3,3", color: "#4F6878", opacity: 0.45, width: 1.1 },
+      };
+
+      const link = g
+        .append("g")
+        .selectAll("line")
+        .data(edges)
+        .join("line")
+        .attr("class", "mo-edge-draw")
+        .style("animation-delay", (_d, i) => `${Math.min(i * 5, 240)}ms`)
+        .attr("stroke", (d) => edgeStyles[d.type]?.color || "#4F6878")
+        .attr("stroke-opacity", (d) => edgeStyles[d.type]?.opacity ?? 0.45)
+        .attr("stroke-width", (d) => edgeStyles[d.type]?.width ?? 1.2)
+        .attr("stroke-dasharray", (d) => edgeStyles[d.type]?.dash || "none")
+        .attr("marker-end", (d) => edgeStyles[d.type]?.marker || null)
+        .style("transition", "stroke-opacity 0.18s ease, stroke-width 0.18s ease");
+
+      const node = g
+        .append("g")
+        .selectAll("g")
+        .data(nodes)
+        .join("g")
+        .style("cursor", "pointer")
+        .style("transition", "opacity 0.2s ease")
+        .call(addDrag(simulation));
+
+      const radiusOf = (d) => {
+        const degBoost = Math.min(5, (degree[d.id] || 0) * 0.45);
+        if (d.type === "class") return 11 + degBoost;
+        if (d.type === "function") return 7.5 + degBoost;
+        if (d.type === "file") return 6.5;
+        return 5;
+      };
+
+      const isImportant = (d) => d.id === selectedNodeId || (degree[d.id] || 0) >= 5;
+
+      const inner = node
+        .append("g")
+        .attr("class", "mo-graph-node-enter")
+        .style("animation-delay", (_d, i) => `${Math.min(i * 10, 320)}ms`);
+
+      inner
+        .append("circle")
+        .attr("class", (d) => `mo-kg-halo ${isImportant(d) ? "mo-node-pulse" : ""}`)
+        .attr("r", (d) => radiusOf(d) + 5.5)
+        .attr("fill", "none")
+        .attr("stroke", "#FFF3E5")
+        .attr("stroke-width", 1.4)
+        .attr("stroke-opacity", (d) => (d.id === selectedNodeId ? 0.9 : isImportant(d) ? 0.4 : 0))
+        .style("pointer-events", "none");
+
+      inner
+        .append("circle")
+        .attr("r", radiusOf)
+        .attr("fill", (d) => COLORS[d.type] || COLORS.file)
+        .attr("fill-opacity", 0.92)
+        .attr("stroke", "#071721")
+        .attr("stroke-width", 1.8);
+
+      inner
+        .filter((d) => d.type === "class" || d.type === "function" || nodes.length <= 45)
+        .append("text")
+        .text((d) => (d.label.length > 22 ? d.label.slice(0, 20) + "…" : d.label))
+        .attr("dy", (d) => radiusOf(d) + 14)
+        .attr("text-anchor", "middle")
+        .attr("fill", (d) => (d.type === "class" ? "#FFF3E5" : "#A9B8C2"))
+        .attr("font-family", "Inter, sans-serif")
+        .attr("font-size", (d) => (d.type === "class" ? "11.5px" : "10.5px"))
+        .attr("font-weight", (d) => (d.type === "class" ? "600" : "500"))
+        .style("paint-order", "stroke")
+        .style("stroke", "#071721")
+        .style("stroke-width", "3.4px")
+        .style("stroke-linejoin", "round")
+        .style("pointer-events", "none");
+
+      const neighborSet = new Map();
+      edges.forEach((e) => {
+        const s = typeof e.source === "object" ? e.source.id : e.source;
+        const t = typeof e.target === "object" ? e.target.id : e.target;
+        if (!neighborSet.has(s)) neighborSet.set(s, new Set([s]));
+        if (!neighborSet.has(t)) neighborSet.set(t, new Set([t]));
+        neighborSet.get(s).add(t);
+        neighborSet.get(t).add(s);
+      });
+
+      node
+        .on("mouseover", function (event, d) {
+          let html = `<b>${escapeHtml(d.label)}</b><br><span style="color:#A9B8C2">Type:</span> ${escapeHtml(d.type)}`;
+          if (d.type === "class") {
+            const bases = d.metadata?.bases || [];
+            const rawMethods = d.metadata?.methods || [];
+            const methodNames = rawMethods
+              .slice(0, 6)
+              .map((m) => (typeof m === "string" ? m : m?.name || ""));
+            if (bases.length) html += `<br><span style="color:#A9B8C2">Extends:</span> ${bases.slice(0, 4).map(escapeHtml).join(", ")}`;
+            if (methodNames.length) html += `<br><span style="color:#A9B8C2">Methods:</span> ${methodNames.map(escapeHtml).join(", ")}${rawMethods.length > 6 ? "…" : ""}`;
+          } else if (d.type === "function") {
+            const params = d.metadata?.params || [];
+            if (params.length) html += `<br><span style="color:#A9B8C2">Params:</span> ${params.slice(0, 8).map(escapeHtml).join(", ")}`;
+            if (d.metadata?.is_async) html += `<br><b>async</b>`;
+          }
+          showTooltip(tooltip, event, html);
+
+          const adj = neighborSet.get(d.id) || new Set([d.id]);
+          node.style("opacity", (n) => (adj.has(n.id) ? 1 : 0.22));
+          d3.select(this).select(".mo-kg-halo").attr("stroke-opacity", 0.95);
+          link
+            .classed("mo-edge-flow", (l) => {
+              const s = typeof l.source === "object" ? l.source.id : l.source;
+              const t = typeof l.target === "object" ? l.target.id : l.target;
+              return s === d.id || t === d.id;
+            })
+            .attr("stroke-opacity", (l) => {
+              const s = typeof l.source === "object" ? l.source.id : l.source;
+              const t = typeof l.target === "object" ? l.target.id : l.target;
+              return s === d.id || t === d.id ? 0.95 : 0.08;
+            })
+            .attr("stroke-width", (l) => {
+              const s = typeof l.source === "object" ? l.source.id : l.source;
+              const t = typeof l.target === "object" ? l.target.id : l.target;
+              return s === d.id || t === d.id ? 2.1 : edgeStyles[l.type]?.width ?? 1.2;
+            });
+        })
+        .on("click", (_event, d) => {
+          onNodeSelect?.(d);
+        })
+        .on("mousemove", (event) => {
+          showTooltip(tooltip, event, tooltip.html());
+        })
+        .on("mouseout", function (_event, d) {
+          hideTooltip(tooltip);
+          node.style("opacity", 1);
+          d3.select(this)
+            .select(".mo-kg-halo")
+            .attr("stroke-opacity", d.id === selectedNodeId ? 0.9 : isImportant(d) ? 0.4 : 0);
+          link
+            .classed("mo-edge-flow", false)
+            .attr("stroke-opacity", (l) => edgeStyles[l.type]?.opacity ?? 0.45)
+            .attr("stroke-width", (l) => edgeStyles[l.type]?.width ?? 1.2);
+        });
+
+      simulation.on("tick", () => {
+        link
+          .attr("x1", (d) => d.source.x)
+          .attr("y1", (d) => d.source.y)
+          .attr("x2", (d) => d.target.x)
+          .attr("y2", (d) => d.target.y);
+        node.attr("transform", (d) => `translate(${d.x},${d.y})`);
+      });
+
+      const fitTimer = window.setTimeout(() => {
+        fitGraphToView(svg, g, zoom, width, height, 68);
+      }, 380);
+
+      createLegend(
+        svg,
+        [
+          { label: "Class", color: COLORS.class },
+          { label: "Function", color: COLORS.function },
+          { label: "Variable", color: COLORS.variable },
+          { label: "File", color: COLORS.file },
+        ],
+        { x: 24, y: Math.max(88, height - 118) }
+      );
+
+      controlsRef.current = {
+        zoomIn: () => svg.transition().duration(220).call(zoom.scaleBy, 1.3),
+        zoomOut: () => svg.transition().duration(220).call(zoom.scaleBy, 0.76),
+        fit: () => fitGraphToView(svg, g, zoom, width, height, 68),
+        reheat: () => simulation.alpha(0.6).restart(),
+      };
+
+      return () => {
+        window.clearTimeout(fitTimer);
+        simulation.stop();
+        tooltip.remove();
+        controlsRef.current = null;
+      };
+    }
+
+    let cleanup;
+    const ro = new ResizeObserver((entries) => {
+      const { width, height } = entries[0].contentRect;
+      if (cleanup) cleanup();
+      cleanup = draw(width, height);
+    });
+    ro.observe(container);
+
+    return () => {
+      ro.disconnect();
+      if (cleanup) cleanup();
+    };
+  }, [graph, filteredNodes, filteredEdges, selectedNodeId, onNodeSelect]);
+
+  if (!graph?.nodes?.length) {
+    return (
+      <div className="mo-graph-canvas flex h-full items-center justify-center p-6">
+        <div className="mo-glass-card max-w-sm px-6 py-8 text-center">
+          <div className="text-sm font-semibold text-[#FFF3E5]">No code symbols detected</div>
+          <p className="mt-1 text-xs text-[#A9B8C2]">
+            Upload a Python or JavaScript/TypeScript repository to explore its Function Map.
+          </p>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="mo-graph-canvas relative h-full w-full overflow-hidden">
+      {/* Top floating controls */}
+      <div className="pointer-events-none absolute top-4 right-4 left-4 z-10 flex flex-wrap items-center justify-between gap-3">
+        <div className="mo-glass-hud pointer-events-auto flex flex-wrap items-center gap-1.5 px-2.5 py-1.5">
+          {FILTER_MODES.map((m) => {
+            const active = mode === m.id;
+            return (
+              <button
+                key={m.id}
+                type="button"
+                onClick={() => setMode(m.id)}
+                className={`cursor-pointer rounded-[8px] px-2.5 py-1 text-xs font-medium transition-all ${
+                  active
+                    ? "bg-[#344956] text-[#FFF3E5] shadow-xs"
+                    : "text-[#A9B8C2] hover:bg-[#263744] hover:text-[#FFF3E5]"
+                }`}
+              >
+                {m.label}
+              </button>
+            );
+          })}
+          <span className="hidden h-4 w-px bg-[#344956] sm:inline-block" />
+          <span className="hidden px-2 text-[11px] font-medium text-[#8295A2] sm:inline-block">
+            {stats.functions} fn · {stats.classes} cls · {stats.edges} edges
+          </span>
+        </div>
+
+        <div className="pointer-events-auto flex items-center gap-2">
+          <div className="mo-glass-hud relative flex items-center">
+            <Search className="pointer-events-none absolute left-3 h-3.5 w-3.5 text-[#8295A2]" />
+            <input
+              type="text"
+              value={filter}
+              onChange={(e) => setFilter(e.target.value)}
+              placeholder="Filter symbols…"
+              className="w-48 rounded-[10px] bg-transparent py-1.5 pr-7 pl-8 text-xs text-[#FFF3E5] placeholder:text-[#8295A2] focus:outline-none sm:w-56"
+            />
+            {filter && (
+              <button
+                type="button"
+                onClick={() => setFilter("")}
+                className="absolute right-2 cursor-pointer rounded p-0.5 text-[#8295A2] hover:text-[#FFF3E5]"
+                aria-label="Clear symbol filter"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            )}
+          </div>
+
+          <div className="mo-glass-hud flex items-center gap-0.5 p-1">
+            <button
+              type="button"
+              onClick={() => controlsRef.current?.zoomIn()}
+              className="cursor-pointer rounded-[8px] p-1.5 text-[#A9B8C2] transition-colors hover:bg-[#263744] hover:text-[#FFF3E5]"
+              title="Zoom in"
+              aria-label="Zoom in"
+            >
+              <ZoomIn className="h-3.5 w-3.5" />
+            </button>
+            <button
+              type="button"
+              onClick={() => controlsRef.current?.zoomOut()}
+              className="cursor-pointer rounded-[8px] p-1.5 text-[#A9B8C2] transition-colors hover:bg-[#263744] hover:text-[#FFF3E5]"
+              title="Zoom out"
+              aria-label="Zoom out"
+            >
+              <ZoomOut className="h-3.5 w-3.5" />
+            </button>
+            <button
+              type="button"
+              onClick={() => controlsRef.current?.fit()}
+              className="cursor-pointer rounded-[8px] p-1.5 text-[#A9B8C2] transition-colors hover:bg-[#263744] hover:text-[#FFF3E5]"
+              title="Fit to view"
+              aria-label="Fit to view"
+            >
+              <Maximize2 className="h-3.5 w-3.5" />
+            </button>
+            <button
+              type="button"
+              onClick={() => controlsRef.current?.reheat()}
+              className="cursor-pointer rounded-[8px] p-1.5 text-[#A9B8C2] transition-colors hover:bg-[#263744] hover:text-[#FFF3E5]"
+              title="Re-layout graph"
+              aria-label="Re-layout graph"
+            >
+              <RotateCcw className="h-3.5 w-3.5" />
+            </button>
+          </div>
+        </div>
+      </div>
+
+      {filteredNodes.length === 0 && (
+        <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center">
+          <div className="mo-glass-card pointer-events-auto px-5 py-4 text-center">
+            <div className="text-xs font-semibold text-[#FFF3E5]">
+              No matching symbols for current filter
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                setFilter("");
+                setMode("all");
+              }}
+              className="mt-2 cursor-pointer text-xs font-semibold text-[#A9B8C2] underline hover:text-[#FFF3E5]"
+            >
+              Reset filters
+            </button>
+          </div>
+        </div>
+      )}
+
+      <div className="pointer-events-none absolute right-4 bottom-4 z-10 hidden rounded-[10px] border border-[#344956] bg-[#0C1E2A]/85 px-3 py-1.5 text-[11px] text-[#8295A2] backdrop-blur-sm sm:block">
+        Scroll to zoom · Drag nodes · Hover to trace calls
+      </div>
+
+      <div ref={containerRef} className="h-full w-full" />
+    </div>
+  );
+}

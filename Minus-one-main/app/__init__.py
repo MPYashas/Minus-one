@@ -1,0 +1,1 @@
+"""MinusOne FastAPI application package."""
