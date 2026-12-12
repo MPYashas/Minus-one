@@ -122,10 +122,12 @@ allowed_origins = [
     ).split(",")
     if origin.strip()
 ]
+allowed_origin_regex = os.getenv("MINUSONE_CORS_ORIGIN_REGEX", "").strip() or None
 
 app.add_middleware(
     CORSMiddleware,
     allow_origins=allowed_origins,
+    allow_origin_regex=allowed_origin_regex,
     allow_credentials=False,
     allow_methods=["GET", "POST", "OPTIONS"],
     allow_headers=["Content-Type"],

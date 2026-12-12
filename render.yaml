@@ -1,0 +1,35 @@
+services:
+  # ── Backend: FastAPI Web Service ────────────────────────────────────────────
+  - type: web
+    name: minus-one-api
+    runtime: python
+    plan: free
+    buildCommand: pip install --upgrade pip && pip install -r requirements.txt
+    startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT --proxy-headers --forwarded-allow-ips='*'
+    healthCheckPath: /api/health
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.12.8"
+      - key: MINUSONE_CORS_ORIGIN_REGEX
+        value: ^https://minus-one(-[a-z0-9-]+)?\.onrender\.com$
+      - key: MINUSONE_UPLOADS_PER_MINUTE
+        value: "10"
+      # Optional: add GEMINI_API_KEY in the Render dashboard -> Environment
+      # to enable the AI Assistant tab.
+
+  # ── Frontend: Vite React Static Site ────────────────────────────────────────
+  - type: web
+    name: minus-one-web
+    runtime: static
+    buildCommand: npm install && npm run build
+    staticPublishPath: ./dist
+    envVars:
+      - key: VITE_API_URL
+        fromService:
+          type: web
+          name: minus-one-api
+          property: host
+    routes:
+      - type: rewrite
+        source: /*
+        destination: /index.html

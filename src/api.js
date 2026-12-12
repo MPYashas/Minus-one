@@ -1,4 +1,8 @@
-const BASE_URL = (import.meta.env.VITE_API_URL || "").replace(/\/+$/, "");
+const RAW_BASE_URL = (import.meta.env.VITE_API_URL || "").trim().replace(/\/+$/, "");
+const BASE_URL =
+  RAW_BASE_URL && !/^https?:\/\//i.test(RAW_BASE_URL)
+    ? `https://${RAW_BASE_URL}`
+    : RAW_BASE_URL;
 const DEFAULT_TIMEOUT_MS = 150_000;
 
 async function request(path, options = {}, timeoutMs = DEFAULT_TIMEOUT_MS) {
