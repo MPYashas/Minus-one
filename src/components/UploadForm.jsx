@@ -83,7 +83,7 @@ export default function UploadForm({
       setLogoFlightStyle(null);
       const t = window.setTimeout(() => {
         setScene("transition");
-      }, 3100);
+      }, 3500);
       return () => window.clearTimeout(t);
     }
 
