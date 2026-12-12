@@ -1,257 +1,76 @@
-import React, { useState, useMemo } from "react";
+import React, { useState, useMemo, useEffect, useCallback } from "react";
+import {
+  Zap,
+  Search,
+  ArrowUpRight,
+  ArrowDownRight,
+  AlertCircle,
+  FileCode2,
+  Box,
+  Code2,
+  Info,
+} from "lucide-react";
 import { getImpact } from "../../api";
+import { Badge, Button, Card, EmptyState, PageHeader, Skeleton } from "../ui/Primitives";
+import { useToast } from "../ui/ToastProvider";
 
-const DEPTH_COLORS = ["#38bdf8", "#818cf8", "#f472b6", "#fb923c"];
-const TYPE_COLORS = {
-  file:     "#38bdf8",
-  class:    "#818cf8",
-  function: "#22d3ee",
-  variable: "#fbbf24",
-  package:  "#f87171",
-  unknown:  "#64748b",
-};
-
-const css = {
-  page: {
-    display: "flex",
-    flexDirection: "column",
-    height: "100%",
-    overflow: "hidden",
-    background: "#080d16",
-  },
-  header: {
-    padding: "20px 28px",
-    borderBottom: "1px solid #1e2d45",
-    flexShrink: 0,
-  },
-  title: {
-    fontSize: "16px",
-    fontWeight: "600",
-    color: "#f1f5f9",
-    marginBottom: "4px",
-  },
-  subtitle: {
-    fontSize: "12px",
-    color: "#475569",
-    lineHeight: "1.5",
-  },
-  searchRow: {
-    padding: "16px 28px",
-    borderBottom: "1px solid #1e2d45",
-    display: "flex",
-    gap: "10px",
-    flexShrink: 0,
-  },
-  searchInput: {
-    flex: 1,
-    padding: "10px 14px",
-    background: "#0d1526",
-    border: "1px solid #1e2d45",
-    borderRadius: "8px",
-    color: "#f1f5f9",
-    fontSize: "13px",
-    outline: "none",
-  },
-  analyzeBtn: (disabled) => ({
-    padding: "10px 20px",
-    background: disabled ? "#1e2d45" : "linear-gradient(135deg, #38bdf8, #818cf8)",
-    border: "none",
-    borderRadius: "8px",
-    color: disabled ? "#475569" : "#fff",
-    cursor: disabled ? "not-allowed" : "pointer",
-    fontSize: "13px",
-    fontWeight: "600",
-    flexShrink: 0,
-    transition: "all 0.15s",
-  }),
-  body: {
-    flex: 1,
-    overflowY: "auto",
-    padding: "24px 28px",
-  },
-  sourceCard: {
-    padding: "16px 20px",
-    background: "#0d1526",
-    border: "1px solid rgba(56,189,248,0.3)",
-    borderRadius: "10px",
-    marginBottom: "24px",
-  },
-  sourceLabel: {
-    fontSize: "11px",
-    fontWeight: "600",
-    color: "#64748b",
-    textTransform: "uppercase",
-    letterSpacing: "0.5px",
-    marginBottom: "4px",
-  },
-  sourceName: {
-    fontSize: "15px",
-    fontWeight: "600",
-    color: "#38bdf8",
-    wordBreak: "break-all",
-  },
-  sourceType: {
-    fontSize: "12px",
-    color: "#475569",
-    marginTop: "2px",
-  },
-  sectionTitle: {
-    fontSize: "13px",
-    fontWeight: "600",
-    color: "#94a3b8",
-    marginBottom: "12px",
-    paddingBottom: "8px",
-    borderBottom: "1px solid #1e2d45",
-    display: "flex",
-    alignItems: "center",
-    gap: "8px",
-  },
-  itemCard: {
-    padding: "12px 16px",
-    background: "#0d1526",
-    border: "1px solid #1e2d45",
-    borderRadius: "8px",
-    marginBottom: "8px",
-  },
-  itemTop: {
-    display: "flex",
-    justifyContent: "space-between",
-    alignItems: "flex-start",
-    marginBottom: "4px",
-    gap: "8px",
-  },
-  itemLabel: {
-    fontSize: "13px",
-    color: "#e2e8f0",
-    wordBreak: "break-all",
-    fontFamily: "monospace",
-  },
-  depthBadge: (depth) => ({
-    padding: "2px 8px",
-    background: (DEPTH_COLORS[depth - 1] || "#64748b") + "22",
-    color: DEPTH_COLORS[depth - 1] || "#64748b",
-    borderRadius: "4px",
-    fontSize: "11px",
-    fontWeight: "600",
-    flexShrink: 0,
-    whiteSpace: "nowrap",
-  }),
-  typeBadge: (type) => ({
-    padding: "2px 8px",
-    background: (TYPE_COLORS[type] || "#64748b") + "22",
-    color: TYPE_COLORS[type] || "#64748b",
-    borderRadius: "4px",
-    fontSize: "11px",
-    flexShrink: 0,
-  }),
-  explanation: {
-    fontSize: "12px",
-    color: "#64748b",
-    marginTop: "4px",
-    lineHeight: "1.5",
-  },
-  relBadge: {
-    padding: "1px 6px",
-    background: "#1e2d45",
-    color: "#94a3b8",
-    borderRadius: "4px",
-    fontSize: "11px",
-    marginTop: "4px",
-    display: "inline-block",
-  },
-  emptyNote: {
-    fontSize: "13px",
-    color: "#475569",
-    padding: "12px 0",
-  },
-  note: {
-    marginTop: "24px",
-    padding: "12px 16px",
-    background: "rgba(251,191,36,0.07)",
-    border: "1px solid rgba(251,191,36,0.2)",
-    borderRadius: "8px",
-    fontSize: "12px",
-    color: "#fbbf24",
-    lineHeight: "1.6",
-  },
-  errorBox: {
-    padding: "12px 16px",
-    background: "rgba(239,68,68,0.08)",
-    border: "1px solid rgba(239,68,68,0.25)",
-    borderRadius: "8px",
-    color: "#f87171",
-    fontSize: "13px",
-    marginTop: "12px",
-  },
-  suggestions: {
-    display: "flex",
-    flexWrap: "wrap",
-    gap: "8px",
-    padding: "12px 28px",
-    borderBottom: "1px solid #1e2d45",
-    flexShrink: 0,
-  },
-  suggestionChip: (active) => ({
-    padding: "5px 12px",
-    background: active ? "rgba(56,189,248,0.1)" : "#0d1526",
-    border: `1px solid ${active ? "rgba(56,189,248,0.3)" : "#1e2d45"}`,
-    borderRadius: "20px",
-    color: active ? "#38bdf8" : "#64748b",
-    cursor: "pointer",
-    fontSize: "12px",
-    transition: "all 0.1s",
-  }),
-};
-
-function ImpactSection({ title, items, emptyText }) {
-  if (items.length === 0) {
-    return (
-      <div style={{ marginBottom: "28px" }}>
-        <div style={css.sectionTitle}>{title} <span style={{ color: "#1e2d45" }}>0</span></div>
-        <div style={css.emptyNote}>{emptyText}</div>
-      </div>
-    );
-  }
+function ImpactSection({ title, icon: Icon, items, emptyText, onSelectItem }) {
   return (
-    <div style={{ marginBottom: "28px" }}>
-      <div style={css.sectionTitle}>
-        {title}
-        <span
-          style={{
-            padding: "1px 8px",
-            background: "#1e2d45",
-            borderRadius: "10px",
-            fontSize: "11px",
-            color: "#64748b",
-          }}
-        >
-          {items.length}
-        </span>
-      </div>
-      {items.map((item, i) => (
-        <div key={item.id + i} style={css.itemCard}>
-          <div style={css.itemTop}>
-            <span style={css.itemLabel}>{item.label || item.id}</span>
-            <div style={{ display: "flex", gap: "6px" }}>
-              <span style={css.typeBadge(item.type)}>{item.type}</span>
-              <span style={css.depthBadge(item.depth)}>depth {item.depth}</span>
-            </div>
-          </div>
-          <span style={css.relBadge}>{item.relationship}</span>
-          <div style={css.explanation}>{item.explanation}</div>
+    <div className="space-y-3">
+      <div className="flex items-center justify-between border-b border-[#344956]/70 pb-2.5">
+        <div className="flex items-center gap-2 text-sm font-bold text-[#FFF3E5]">
+          <Icon className="h-4 w-4 text-[#A9B8C2]" />
+          <span>{title}</span>
         </div>
-      ))}
+        <Badge tone="ui">{items.length}</Badge>
+      </div>
+
+      {items.length === 0 ? (
+        <Card className="p-5 text-xs text-[#8295A2]">{emptyText}</Card>
+      ) : (
+        <div className="mo-stagger space-y-2.5">
+          {items.map((item, i) => (
+            <Card
+              key={item.id + i}
+              className="mo-clickable p-4"
+              onClick={() => onSelectItem?.(item.id)}
+              title="Click to analyze this node"
+              role="button"
+              tabIndex={0}
+              onKeyDown={(e) => e.key === "Enter" && onSelectItem?.(item.id)}
+            >
+              <div className="flex flex-wrap items-start justify-between gap-2">
+                <span className="mo-code text-xs font-bold break-all text-[#FFF3E5]">
+                  {item.label || item.id}
+                </span>
+                <div className="flex shrink-0 items-center gap-1.5">
+                  <Badge tone="neutral">{item.type}</Badge>
+                  <Badge tone={item.depth === 1 ? "ui" : "amber"}>
+                    depth {item.depth}
+                  </Badge>
+                </div>
+              </div>
+              <div className="mt-2 flex flex-wrap items-center gap-2">
+                <Badge tone="sky">{item.relationship}</Badge>
+                <span className="text-xs leading-relaxed text-[#A9B8C2]">
+                  {item.explanation}
+                </span>
+              </div>
+            </Card>
+          ))}
+        </div>
+      )}
     </div>
   );
 }
 
-export default function ChangeImpact({ data, sessionId }) {
-  const [query, setQuery] = useState("");
+export default function ChangeImpact({ data, sessionId, initialNodeId }) {
+  const [query, setQuery] = useState(initialNodeId || "");
   const [result, setResult] = useState(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
+  const toast = useToast();
 
-  // Build a list of searchable nodes for suggestions
   const allNodes = useMemo(() => {
     const nodes = [];
     for (const n of data.knowledge_graph.nodes) {
@@ -268,116 +87,162 @@ export default function ChangeImpact({ data, sessionId }) {
   }, [data]);
 
   const suggestions = useMemo(() => {
-    if (!query.trim()) return [];
-    const q = query.toLowerCase();
+    const q = query.trim().toLowerCase();
+    if (!q) return allNodes.slice(0, 6);
     return allNodes
       .filter((n) => n.label.toLowerCase().includes(q) || n.id.toLowerCase().includes(q))
       .slice(0, 8);
   }, [allNodes, query]);
 
-  const analyze = async (nodeId) => {
-    setLoading(true);
-    setError(null);
-    setResult(null);
-    try {
-      const res = await getImpact(sessionId, nodeId);
-      setResult(res);
-    } catch (err) {
-      setError(err.message);
-    } finally {
-      setLoading(false);
+  const analyze = useCallback(
+    async (nodeId) => {
+      setLoading(true);
+      setError(null);
+      setResult(null);
+      setQuery(nodeId);
+      try {
+        const res = await getImpact(sessionId, nodeId);
+        setResult(res);
+      } catch (err) {
+        setError(err.message);
+        toast.error(err.message || "Failed to analyze change impact");
+      } finally {
+        setLoading(false);
+      }
+    },
+    [sessionId, toast]
+  );
+
+  useEffect(() => {
+    if (initialNodeId) {
+      analyze(initialNodeId);
     }
-  };
+  }, [initialNodeId, analyze]);
 
   return (
-    <div style={css.page}>
-      <div style={css.header}>
-        <div style={css.title}>⚡ Change Impact Analysis</div>
-        <div style={css.subtitle}>
-          Select a function, class, or file to see which parts of the codebase
-          may be affected if it changes. Based on static analysis.
-        </div>
-      </div>
-
-      <div style={css.searchRow}>
-        <input
-          style={css.searchInput}
-          placeholder="Search for a function, class, or file…"
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === "Enter" && query.trim()) analyze(query.trim());
-          }}
+    <div className="mo-view-enter flex-1 overflow-y-auto bg-transparent px-5 py-6 sm:px-8">
+      <div className="mx-auto max-w-6xl space-y-6">
+        <PageHeader
+          icon={Zap}
+          title="Change Impact"
+          subtitle="Select a function, class, or file to trace upstream dependencies and downstream blast radius."
         />
-        <button
-          style={css.analyzeBtn(!query.trim() || loading)}
-          disabled={!query.trim() || loading}
-          onClick={() => analyze(query.trim())}
-        >
-          {loading ? "Analyzing…" : "Analyze"}
-        </button>
-      </div>
 
-      {/* Suggestions */}
-      {suggestions.length > 0 && !result && (
-        <div style={css.suggestions}>
-          {suggestions.map((s) => (
-            <button
-              key={s.id}
-              style={css.suggestionChip(false)}
-              onClick={() => { setQuery(s.id); analyze(s.id); }}
+        {/* Search & Quick Suggestions Card */}
+        <Card className="p-4 sm:p-5">
+          <div className="flex flex-wrap items-center gap-2.5">
+            <div className="relative min-w-[220px] flex-1">
+              <Search className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-[#8295A2]" />
+              <input
+                className="mo-code w-full rounded-[10px] border border-[#344956] bg-[#071721] py-2.5 pr-4 pl-10 text-xs text-[#FFF3E5] placeholder:text-[#8295A2] focus:border-[#A9B8C2]/65 focus:outline-none"
+                placeholder="Search for a function, class, or file path…"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && query.trim()) analyze(query.trim());
+                }}
+              />
+            </div>
+            <Button
+              size="md"
+              variant="primary"
+              disabled={!query.trim() || loading}
+              onClick={() => analyze(query.trim())}
             >
-              {s.type === "file" ? "📄 " : s.type === "class" ? "⬡ " : "ƒ "}
-              {s.label}
-            </button>
-          ))}
-        </div>
-      )}
+              <Zap className="h-3.5 w-3.5" />
+              {loading ? "Analyzing…" : "Analyze Impact"}
+            </Button>
+          </div>
 
-      <div style={css.body}>
-        {error && <div style={css.errorBox}>{error}</div>}
+          {suggestions.length > 0 && (
+            <div className="mt-3.5 flex flex-wrap items-center gap-1.5 border-t border-[#344956]/70 pt-3">
+              <span className="mr-1 text-[11px] font-semibold text-[#8295A2]">
+                {query.trim() ? "Matches:" : "Quick picks:"}
+              </span>
+              {suggestions.map((s) => {
+                const Icon =
+                  s.type === "file" ? FileCode2 : s.type === "class" ? Box : Code2;
+                return (
+                  <button
+                    key={s.id}
+                    type="button"
+                    onClick={() => analyze(s.id)}
+                    className="inline-flex cursor-pointer items-center gap-1.5 rounded-[8px] border border-[#344956] bg-[#071721] px-2.5 py-1 text-[11.5px] font-medium text-[#A9B8C2] transition-colors hover:border-[#A9B8C2]/50 hover:bg-[#263744] hover:text-[#FFF3E5]"
+                  >
+                    <Icon className="h-3 w-3" />
+                    <span className="mo-code">{s.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+        </Card>
 
-        {!result && !loading && !error && (
-          <div style={{ color: "#475569", fontSize: "13px", marginTop: "20px" }}>
-            Search for a symbol above. You can type a full ID (e.g.{" "}
-            <code style={{ color: "#64748b" }}>app.services.analyzer.analyze</code>
-            ) or a file path.
+        {error && (
+          <div className="flex items-center gap-2.5 rounded-[12px] border border-rose-700/60 bg-rose-950/40 px-4 py-3 text-xs text-rose-200">
+            <AlertCircle className="h-4 w-4 shrink-0 text-rose-300" />
+            <span>{error}</span>
           </div>
         )}
 
         {loading && (
-          <div style={{ color: "#64748b", fontSize: "13px", marginTop: "20px" }}>
-            Analyzing impact…
+          <div className="space-y-4">
+            <Skeleton className="h-20 w-full" />
+            <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
+              <Skeleton className="h-48 w-full" />
+              <Skeleton className="h-48 w-full" />
+            </div>
           </div>
         )}
 
-        {result && (
-          <>
-            {/* Source node */}
-            <div style={css.sourceCard}>
-              <div style={css.sourceLabel}>Analyzing changes to</div>
-              <div style={css.sourceName}>{result.source.label}</div>
-              <div style={css.sourceType}>
-                {result.source.type} · {result.source.id}
+        {!result && !loading && !error && (
+          <EmptyState
+            icon={Zap}
+            title="Choose a symbol or file to simulate impact"
+            description="Pick any suggestion above or enter a full symbol identifier (such as app.services.analyzer.analyze) or file path."
+          />
+        )}
+
+        {result && !loading && (
+          <div className="mo-view-enter space-y-6">
+            <Card className="flex flex-wrap items-center justify-between gap-4 p-5">
+              <div>
+                <div className="text-[11px] font-bold tracking-wider text-[#8295A2] uppercase">
+                  Target Under Analysis
+                </div>
+                <div className="mo-code mt-1 text-base font-bold break-all text-[#FFF3E5]">
+                  {result.source.label}
+                </div>
+                <div className="mo-code mt-1 text-xs text-[#A9B8C2]">
+                  {result.source.id}
+                </div>
               </div>
+              <Badge tone="ui">{result.source.type}</Badge>
+            </Card>
+
+            <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+              <ImpactSection
+                title="Affected by this change"
+                icon={ArrowUpRight}
+                items={result.affected_by_change}
+                emptyText="No other code statically references this symbol."
+                onSelectItem={analyze}
+              />
+
+              <ImpactSection
+                title="This component depends on"
+                icon={ArrowDownRight}
+                items={result.depends_on}
+                emptyText="No static dependencies detected."
+                onSelectItem={analyze}
+              />
             </div>
 
-            <ImpactSection
-              title="⬆ Affected by this change"
-              items={result.affected_by_change}
-              emptyText="No other code statically references this symbol."
-            />
-
-            <ImpactSection
-              title="⬇ This component depends on"
-              items={result.depends_on}
-              emptyText="No static dependencies detected."
-            />
-
-            <div style={css.note}>
-              ⚠ {result.note}
+            <div className="mo-glass-card flex items-start gap-2.5 px-4 py-3 text-xs text-[#A9B8C2]">
+              <Info className="mt-0.5 h-4 w-4 shrink-0 text-[#FFF3E5]" />
+              <span>{result.note}</span>
             </div>
-          </>
+          </div>
         )}
       </div>
     </div>

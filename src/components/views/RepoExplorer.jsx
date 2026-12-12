@@ -1,170 +1,10 @@
-import React, { useMemo, useState } from "react";
+import React, { useMemo } from "react";
+import { Folder, FolderTree, FileCode2, ExternalLink } from "lucide-react";
 import DirectoryTree from "../DirectoryTree";
-
-const LAYER_COLORS = {
-  API:              "#3b82f6",
-  "Business Logic": "#10b981",
-  Data:             "#f59e0b",
-  Utility:          "#6b7280",
-  Config:           "#8b5cf6",
-  Tests:            "#ec4899",
-  UI:               "#06b6d4",
-  Core:             "#64748b",
-};
-
-const css = {
-  page: {
-    display: "flex",
-    flexDirection: "column",
-    height: "100%",
-    overflow: "hidden",
-    background: "#080d16",
-  },
-  breadcrumbBar: {
-    display: "flex",
-    alignItems: "center",
-    gap: "8px",
-    padding: "12px 24px",
-    borderBottom: "1px solid #1e2d45",
-    flexShrink: 0,
-    flexWrap: "wrap",
-  },
-  crumb: (last) => ({
-    background: "none",
-    border: "none",
-    color: last ? "#e2e8f0" : "#38bdf8",
-    cursor: last ? "default" : "pointer",
-    fontSize: "13px",
-    fontWeight: last ? 600 : 400,
-    padding: 0,
-  }),
-  count: {
-    marginLeft: "auto",
-    fontSize: "12px",
-    color: "#475569",
-  },
-  body: {
-    display: "flex",
-    flex: 1,
-    overflow: "hidden",
-  },
-  treeCol: {
-    width: "360px",
-    minWidth: "280px",
-    borderRight: "1px solid #1e2d45",
-    overflow: "hidden",
-    display: "flex",
-    flexDirection: "column",
-  },
-  fileList: {
-    width: "340px",
-    minWidth: "260px",
-    borderRight: "1px solid #1e2d45",
-    overflowY: "auto",
-    padding: "8px 0",
-  },
-  fileItem: (selected) => ({
-    padding: "10px 20px",
-    cursor: "pointer",
-    background: selected ? "rgba(56,189,248,0.08)" : "transparent",
-    borderLeft: selected ? "2px solid #38bdf8" : "2px solid transparent",
-    transition: "all 0.1s",
-  }),
-  fileName: {
-    fontSize: "13px",
-    color: "#94a3b8",
-    wordBreak: "break-all",
-  },
-  fileMeta: {
-    fontSize: "11px",
-    color: "#475569",
-    marginTop: "2px",
-    display: "flex",
-    gap: "8px",
-    alignItems: "center",
-  },
-  layerDot: (layer) => ({
-    width: "7px",
-    height: "7px",
-    borderRadius: "50%",
-    background: LAYER_COLORS[layer] || "#64748b",
-    flexShrink: 0,
-  }),
-  detail: {
-    flex: 1,
-    overflowY: "auto",
-    padding: "24px 28px",
-  },
-  detailTitle: {
-    fontSize: "16px",
-    fontWeight: "600",
-    color: "#f1f5f9",
-    marginBottom: "4px",
-    wordBreak: "break-all",
-  },
-  detailMeta: {
-    fontSize: "12px",
-    color: "#64748b",
-    marginBottom: "18px",
-    display: "flex",
-    gap: "8px",
-    alignItems: "center",
-    flexWrap: "wrap",
-  },
-  section: {
-    marginBottom: "24px",
-  },
-  sectionTitle: {
-    fontSize: "12px",
-    fontWeight: "600",
-    color: "#64748b",
-    textTransform: "uppercase",
-    letterSpacing: "0.5px",
-    marginBottom: "10px",
-    paddingBottom: "6px",
-    borderBottom: "1px solid #1e2d45",
-  },
-  chip: (color) => ({
-    display: "inline-block",
-    padding: "3px 10px",
-    background: (color || "#64748b") + "22",
-    color: color || "#64748b",
-    borderRadius: "4px",
-    fontSize: "12px",
-    margin: "3px 3px 3px 0",
-    fontFamily: "monospace",
-  }),
-  emptyState: {
-    display: "flex",
-    alignItems: "center",
-    justifyContent: "center",
-    height: "100%",
-    color: "#475569",
-    fontSize: "14px",
-    flexDirection: "column",
-    gap: "8px",
-  },
-  openSourceBtn: {
-    padding: "8px 18px",
-    background: "rgba(56,189,248,0.12)",
-    border: "1px solid rgba(56,189,248,0.35)",
-    borderRadius: "8px",
-    color: "#38bdf8",
-    cursor: "pointer",
-    fontSize: "13px",
-    fontWeight: "500",
-  },
-  skeleton: {
-    padding: "24px",
-    display: "flex",
-    flexDirection: "column",
-    gap: "10px",
-  },
-};
+import { Badge, Button, Card, Skeleton } from "../ui/Primitives";
 
 export default function RepoExplorer({
   data,
-  sessionId,
   fileIndex,
   fileIndexLoading,
   selectedDir,
@@ -173,7 +13,6 @@ export default function RepoExplorer({
   selectedFile,
   setSelectedFile,
 }) {
-  // Build an index of all knowledge-graph nodes grouped by file
   const fileKnowledge = useMemo(() => {
     const map = {};
     const nodeById = new Map(data.knowledge_graph.nodes.map((n) => [n.id, n]));
@@ -210,11 +49,15 @@ export default function RepoExplorer({
     return data.dependency_graph.nodes
       .filter((n) => n.type === "file")
       .map((n) => ({
-        path: n.id, name: n.label,
+        path: n.id,
+        name: n.label,
         dir: n.id.includes("/") ? n.id.slice(0, n.id.lastIndexOf("/")) : "",
         ext: n.id.includes(".") ? "." + n.id.split(".").pop() : "",
-        language: "text", is_code: true, is_entry_point: !!n.metadata?.is_entry_point,
-        layer: n.metadata?.layer, size: 0,
+        language: "text",
+        is_code: true,
+        is_entry_point: !!n.metadata?.is_entry_point,
+        layer: n.metadata?.layer,
+        size: 0,
       }));
   }, [fileIndex, data]);
 
@@ -234,34 +77,52 @@ export default function RepoExplorer({
   const breadcrumb = (selectedDir || "").split("/").filter(Boolean);
 
   return (
-    <div className="mo-explorer-split" style={css.page}>
-      {/* Breadcrumb + counts */}
-      <div style={css.breadcrumbBar}>
-        <span style={{ fontSize: "11px", color: "#475569", textTransform: "uppercase", letterSpacing: "0.5px" }}>
+    <div className="mo-view-enter flex h-full flex-col overflow-hidden bg-transparent p-4 sm:p-5">
+      {/* Breadcrumb bar */}
+      <div className="mo-glass-hud mb-3.5 flex flex-wrap items-center gap-2 px-4 py-2.5 text-xs">
+        <span className="text-[11px] font-semibold tracking-wider text-[#8295A2] uppercase">
           Directory
         </span>
-        <button style={css.crumb(breadcrumb.length === 0)} onClick={() => onSelectDir("")}>
-          📁 root
+        <button
+          type="button"
+          onClick={() => onSelectDir("")}
+          className={`inline-flex cursor-pointer items-center gap-1.5 rounded-[8px] px-2.5 py-1 font-medium transition-colors ${
+            breadcrumb.length === 0
+              ? "bg-[#344956] text-[#FFF3E5]"
+              : "text-[#A9B8C2] hover:bg-[#263744] hover:text-[#FFF3E5]"
+          }`}
+        >
+          <Folder className="h-3.5 w-3.5" />
+          root
         </button>
-        {breadcrumb.map((seg, i) => (
-          <React.Fragment key={i}>
-            <span style={{ color: "#475569" }}>/</span>
-            <button
-              style={css.crumb(i === breadcrumb.length - 1)}
-              onClick={() => onSelectDir(breadcrumb.slice(0, i + 1).join("/"))}
-            >
-              {seg}
-            </button>
-          </React.Fragment>
-        ))}
-        <span style={css.count}>
-          {dirFiles.length} file{dirFiles.length !== 1 ? "s" : ""} in this directory
+        {breadcrumb.map((seg, i) => {
+          const isLast = i === breadcrumb.length - 1;
+          return (
+            <React.Fragment key={i}>
+              <span className="text-[#8295A2]">/</span>
+              <button
+                type="button"
+                onClick={() => onSelectDir(breadcrumb.slice(0, i + 1).join("/"))}
+                className={`cursor-pointer rounded-[8px] px-2.5 py-1 font-medium transition-colors ${
+                  isLast
+                    ? "bg-[#344956] text-[#FFF3E5]"
+                    : "text-[#A9B8C2] hover:bg-[#263744] hover:text-[#FFF3E5]"
+                }`}
+              >
+                {seg}
+              </button>
+            </React.Fragment>
+          );
+        })}
+        <span className="ml-auto text-xs font-medium text-[#8295A2]">
+          {dirFiles.length} file{dirFiles.length !== 1 ? "s" : ""} in directory
         </span>
       </div>
 
-      <div style={css.body}>
-        {/* Directory tree */}
-        <div style={css.treeCol}>
+      {/* Three-column Explorer */}
+      <Card className="grid min-h-0 flex-1 grid-cols-1 overflow-hidden md:grid-cols-[290px_280px_1fr] lg:grid-cols-[320px_310px_1fr]">
+        {/* Column 1: Tree */}
+        <div className="flex min-h-0 flex-col border-b border-[#344956]/70 md:border-r md:border-b-0">
           <DirectoryTree
             files={files}
             selectedDir={selectedDir}
@@ -270,155 +131,223 @@ export default function RepoExplorer({
           />
         </div>
 
-        {/* Files in the selected directory */}
-        <div className="mo-explorer-list" style={css.fileList}>
+        {/* Column 2: Files */}
+        <div className="flex min-h-0 flex-col overflow-y-auto border-b border-[#344956]/70 bg-[#071721]/40 py-2 md:border-r md:border-b-0">
           {fileIndexLoading && !files.length ? (
-            <div style={{ padding: "20px" }}>
-              {Array.from({ length: 6 }).map((_, i) => (
-                <div key={i} className="mo-skeleton" style={{ height: "42px", marginBottom: "8px" }} />
+            <div className="space-y-2 p-4">
+              {Array.from({ length: 7 }).map((_, i) => (
+                <Skeleton key={i} className="h-11 w-full" />
               ))}
             </div>
           ) : (
-            dirFiles.map((f) => (
-              <div
-                key={f.path}
-                style={css.fileItem(selectedFile === f.path)}
-                onClick={() => setSelectedFile(f.path)}
-                onDoubleClick={() => onOpenFile(f.path)}
-                title={`${f.path} — click to select, double-click to open source`}
-              >
-                <div style={css.fileName}>{f.name}</div>
-                <div style={css.fileMeta}>
-                  <span style={css.layerDot(f.layer)} />
-                  <span>{f.layer || f.language || "file"}</span>
-                  {f.is_entry_point && <span style={{ color: "#fbbf24" }}>entry</span>}
-                  {!!f.size && <span>{(f.size / 1024).toFixed(1)} KB</span>}
+            dirFiles.map((f) => {
+              const active = selectedFile === f.path;
+              return (
+                <div
+                  key={f.path}
+                  onClick={() => setSelectedFile(f.path)}
+                  onDoubleClick={() => onOpenFile(f.path)}
+                  title={`${f.path} — click to inspect, double-click for source`}
+                  role="button"
+                  tabIndex={0}
+                  onKeyDown={(e) => e.key === "Enter" && setSelectedFile(f.path)}
+                  className={`cursor-pointer border-l-2 px-4 py-2.5 transition-colors ${
+                    active
+                      ? "border-[#FFF3E5] bg-[#263744]"
+                      : "border-transparent hover:bg-[#263744]/55"
+                  }`}
+                >
+                  <div className="mo-code truncate text-xs font-semibold text-[#FFF3E5]">
+                    {f.name}
+                  </div>
+                  <div className="mt-1 flex items-center gap-2 text-[11px] text-[#8295A2]">
+                    <span>{f.layer || f.language || "file"}</span>
+                    {f.is_entry_point && (
+                      <span className="font-semibold text-amber-200">· entry</span>
+                    )}
+                    {!!f.size && (
+                      <span className="ml-auto">{(f.size / 1024).toFixed(1)} KB</span>
+                    )}
+                  </div>
                 </div>
-              </div>
-            ))
+              );
+            })
           )}
           {!fileIndexLoading && dirFiles.length === 0 && (
-            <div style={{ padding: "24px", color: "#475569", fontSize: "13px" }}>
-              No files directly in this directory. Expand the tree and select a subdirectory.
+            <div className="p-6 text-xs text-[#8295A2]">
+              No files directly in this directory. Select a subdirectory from the tree.
             </div>
           )}
         </div>
 
-        {/* Detail panel */}
-        <div style={css.detail}>
+        {/* Column 3: Inspector */}
+        <div className="min-h-0 overflow-y-auto p-6">
           {!sel ? (
-            <div style={css.emptyState}>
-              <span style={{ fontSize: "32px" }}>🗂</span>
-              <span>Select a file to see its details</span>
-              <span style={{ fontSize: "12px" }}>Click once to select · double-click to open source</span>
+            <div className="flex h-full flex-col items-center justify-center gap-2.5 py-12 text-center">
+              <div className="flex h-12 w-12 items-center justify-center rounded-[12px] border border-[#344956] bg-[#071721] text-[#FFF3E5]">
+                <FolderTree className="h-5 w-5" />
+              </div>
+              <div className="text-sm font-semibold text-[#FFF3E5]">
+                Select a file to inspect symbols
+              </div>
+              <p className="text-xs text-[#A9B8C2]">
+                Click once to inspect classes, functions, and imports · double-click to view source
+              </p>
             </div>
           ) : (
-            <>
-              <div style={css.detailTitle}>{sel.id}</div>
-              <div style={css.detailMeta}>
-                <span style={css.layerDot(sel.metadata?.layer)} />
-                <span>{sel.metadata?.layer || sel.metadata?.language || "Core"}</span>
-                {sel.metadata?.is_entry_point && <span style={{ color: "#fbbf24" }}>· Entry Point</span>}
-                {!!sel.metadata?.size && <span>{(sel.metadata.size / 1024).toFixed(1)} KB</span>}
-                <button className="mo-clickable" style={css.openSourceBtn} onClick={() => onOpenFile(sel.id)}>
-                  ⤓ View Source
-                </button>
+            <div className="space-y-6">
+              <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[#344956]/70 pb-4">
+                <div className="min-w-0">
+                  <div className="mo-code flex items-center gap-2 text-base font-bold break-all text-[#FFF3E5]">
+                    <FileCode2 className="h-4 w-4 shrink-0" />
+                    {sel.id}
+                  </div>
+                  <div className="mt-2 flex flex-wrap items-center gap-2">
+                    <Badge tone="ui">
+                      {sel.metadata?.layer || sel.metadata?.language || "Core"}
+                    </Badge>
+                    {sel.metadata?.is_entry_point && <Badge tone="amber">Entry Point</Badge>}
+                    {!!sel.metadata?.size && (
+                      <Badge tone="neutral">{(sel.metadata.size / 1024).toFixed(1)} KB</Badge>
+                    )}
+                  </div>
+                </div>
+                <Button
+                  size="sm"
+                  variant="primary"
+                  onClick={() => onOpenFile(sel.id)}
+                >
+                  <ExternalLink className="h-3.5 w-3.5" />
+                  View Source
+                </Button>
               </div>
 
               {sel.classes?.length > 0 && (
-                <div style={css.section}>
-                  <div style={css.sectionTitle}>Classes ({sel.classes.length})</div>
-                  {sel.classes.map((cls) => (
-                    <div key={cls.id} style={{ marginBottom: "10px" }}>
-                      <span style={css.chip("#818cf8")}>{cls.label}</span>
-                      {cls.metadata?.line != null && (
-                        <span
-                          style={{ fontSize: "11px", color: "#38bdf8", cursor: "pointer", marginLeft: "4px" }}
-                          title="Open source at class definition"
-                          onClick={() => onOpenFile(sel.id, cls.metadata.line)}
-                        >
-                          :{cls.metadata.line}
-                        </span>
-                      )}
-                      {cls.metadata?.bases?.length > 0 && (
-                        <span style={{ fontSize: "12px", color: "#64748b", marginLeft: "6px" }}>
-                          extends {cls.metadata.bases.join(", ")}
-                        </span>
-                      )}
-                      {cls.metadata?.methods?.length > 0 && (
-                        <div style={{ marginTop: "4px", paddingLeft: "8px" }}>
-                          {cls.metadata.methods.map((m) => (
-                            <span key={m.name} style={css.chip("#475569")}>
-                              {m.is_async ? "async " : ""}{m.name}({(m.params || []).slice(0, 4).join(", ")})
+                <section className="space-y-2.5">
+                  <h4 className="text-xs font-bold tracking-wider text-[#8295A2] uppercase">
+                    Classes ({sel.classes.length})
+                  </h4>
+                  <div className="space-y-2.5">
+                    {sel.classes.map((cls) => (
+                      <div
+                        key={cls.id}
+                        className="rounded-[10px] border border-[#344956] bg-[#071721]/65 p-3.5"
+                      >
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="mo-code text-xs font-bold text-[#FFF3E5]">
+                            {cls.label}
+                          </span>
+                          {cls.metadata?.line != null && (
+                            <button
+                              type="button"
+                              onClick={() => onOpenFile(sel.id, cls.metadata.line)}
+                              className="mo-code cursor-pointer text-[11px] font-semibold text-[#A9B8C2] underline hover:text-[#FFF3E5]"
+                            >
+                              line {cls.metadata.line}
+                            </button>
+                          )}
+                          {cls.metadata?.bases?.length > 0 && (
+                            <span className="text-xs text-[#8295A2]">
+                              extends {cls.metadata.bases.join(", ")}
                             </span>
-                          ))}
+                          )}
                         </div>
-                      )}
-                    </div>
-                  ))}
-                </div>
+                        {cls.metadata?.methods?.length > 0 && (
+                          <div className="mt-2 flex flex-wrap gap-1.5">
+                            {cls.metadata.methods.map((m, idx) => (
+                              <span
+                                key={`${m.name || m}-${idx}`}
+                                className="mo-code rounded-[8px] border border-[#344956] bg-[#0C1E2A] px-2 py-0.5 text-[11px] text-[#A9B8C2]"
+                              >
+                                {m.is_async ? "async " : ""}
+                                {m.name}({(m.params || []).slice(0, 4).join(", ")})
+                              </span>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                </section>
               )}
 
               {sel.functions?.length > 0 && (
-                <div style={css.section}>
-                  <div style={css.sectionTitle}>Functions ({sel.functions.length})</div>
-                  {sel.functions.map((fn) => (
-                    <span
-                      key={fn.id}
-                      style={{ ...css.chip("#34d399"), cursor: "pointer" }}
-                      title="Open source at function definition"
-                      onClick={() => onOpenFile(sel.id, fn.metadata?.line)}
-                    >
-                      {fn.metadata?.is_async ? "async " : ""}
-                      {fn.label}
-                      {fn.metadata?.params?.length
-                        ? `(${fn.metadata.params.slice(0, 4).join(", ")}${fn.metadata.params.length > 4 ? "…" : ""})`
-                        : "()"}
-                      {fn.metadata?.returns ? ` → ${fn.metadata.returns}` : ""}
-                    </span>
-                  ))}
-                </div>
+                <section className="space-y-2.5">
+                  <h4 className="text-xs font-bold tracking-wider text-[#8295A2] uppercase">
+                    Functions ({sel.functions.length})
+                  </h4>
+                  <div className="flex flex-wrap gap-2">
+                    {sel.functions.map((fn) => (
+                      <button
+                        key={fn.id}
+                        type="button"
+                        onClick={() => onOpenFile(sel.id, fn.metadata?.line)}
+                        title="Open source at function definition"
+                        className="mo-code cursor-pointer rounded-[8px] border border-[#344956] bg-[#071721] px-2.5 py-1 text-xs font-medium text-[#FFF3E5] transition-colors hover:border-[#A9B8C2]/50 hover:bg-[#344956]"
+                      >
+                        {fn.metadata?.is_async ? "async " : ""}
+                        {fn.label}
+                        {fn.metadata?.params?.length
+                          ? `(${fn.metadata.params.slice(0, 4).join(", ")}${fn.metadata.params.length > 4 ? "…" : ""})`
+                          : "()"}
+                        {fn.metadata?.returns ? ` → ${fn.metadata.returns}` : ""}
+                      </button>
+                    ))}
+                  </div>
+                </section>
               )}
 
               {sel.variables?.length > 0 && (
-                <div style={css.section}>
-                  <div style={css.sectionTitle}>Variables ({sel.variables.length})</div>
-                  {sel.variables.map((v) => (
-                    <span key={v.id} style={css.chip("#fbbf24")}>
-                      {v.label}
-                      {v.metadata?.type ? `: ${v.metadata.type}` : ""}
-                    </span>
-                  ))}
-                </div>
+                <section className="space-y-2.5">
+                  <h4 className="text-xs font-bold tracking-wider text-[#8295A2] uppercase">
+                    Variables ({sel.variables.length})
+                  </h4>
+                  <div className="flex flex-wrap gap-2">
+                    {sel.variables.map((v) => (
+                      <Badge key={v.id} tone="neutral">
+                        <span className="mo-code">
+                          {v.label}
+                          {v.metadata?.type ? `: ${v.metadata.type}` : ""}
+                        </span>
+                      </Badge>
+                    ))}
+                  </div>
+                </section>
               )}
 
               {fileImports[sel.id]?.length > 0 && (
-                <div style={css.section}>
-                  <div style={css.sectionTitle}>
+                <section className="space-y-2.5">
+                  <h4 className="text-xs font-bold tracking-wider text-[#8295A2] uppercase">
                     Imports ({fileImports[sel.id].length})
+                  </h4>
+                  <div className="flex flex-wrap gap-1.5">
+                    {fileImports[sel.id].map((imp, i) => (
+                      <Badge key={i} tone={imp.startsWith("pkg:") ? "amber" : "neutral"}>
+                        <span className="mo-code">
+                          {imp.startsWith("pkg:") ? `pkg: ${imp.slice(4)}` : imp}
+                        </span>
+                      </Badge>
+                    ))}
                   </div>
-                  {fileImports[sel.id].map((imp, i) => (
-                    <span key={i} style={css.chip("#38bdf8")}>
-                      {imp.startsWith("pkg:") ? "📦 " + imp.slice(4) : imp}
-                    </span>
-                  ))}
-                </div>
+                </section>
               )}
 
               {sel.metadata?.is_entry_point && (
-                <div style={css.section}>
-                  <div style={css.sectionTitle}>Entry Point</div>
-                  <div style={{ fontSize: "13px", color: "#94a3b8", lineHeight: 1.6 }}>
-                    This file is detected as an application entry point (main module or
-                    <code style={{ color: "#fbbf24" }}> if __name__ == "__main__" </code>
+                <section className="rounded-[10px] border border-amber-700/60 bg-amber-950/35 p-4">
+                  <h4 className="text-xs font-bold tracking-wider text-amber-200 uppercase">
+                    Entry Point
+                  </h4>
+                  <p className="mt-1 text-xs leading-relaxed text-amber-100/90">
+                    This file is detected as an application entry point (main module or{" "}
+                    <code className="mo-code font-semibold">if __name__ == &quot;__main__&quot;</code>{" "}
                     guard).
-                  </div>
-                </div>
+                  </p>
+                </section>
               )}
-            </>
+            </div>
           )}
         </div>
-      </div>
+      </Card>
     </div>
   );
 }

@@ -1,201 +1,36 @@
 import React, { useState, useEffect } from "react";
+import {
+  HeartPulse,
+  Files,
+  Box,
+  Code2,
+  Link2,
+  Package,
+  GitFork,
+  Workflow,
+  AlertTriangle,
+  AlertCircle,
+} from "lucide-react";
 import { getHealth } from "../../api";
-
-const css = {
-  page: {
-    display: "flex",
-    flexDirection: "column",
-    height: "100%",
-    overflow: "hidden",
-    background: "#080d16",
-  },
-  header: {
-    padding: "20px 28px",
-    borderBottom: "1px solid #1e2d45",
-    flexShrink: 0,
-  },
-  title: {
-    fontSize: "16px",
-    fontWeight: "600",
-    color: "#f1f5f9",
-    marginBottom: "4px",
-  },
-  subtitle: {
-    fontSize: "12px",
-    color: "#475569",
-  },
-  body: {
-    flex: 1,
-    overflowY: "auto",
-    padding: "24px 28px",
-  },
-  statsRow: {
-    display: "grid",
-    gridTemplateColumns: "repeat(auto-fill, minmax(150px, 1fr))",
-    gap: "14px",
-    marginBottom: "32px",
-  },
-  statCard: (accent) => ({
-    background: "#0d1526",
-    border: `1px solid ${accent}33`,
-    borderRadius: "10px",
-    padding: "16px",
-    display: "flex",
-    flexDirection: "column",
-    gap: "4px",
-  }),
-  statVal: (accent) => ({
-    fontSize: "28px",
-    fontWeight: "700",
-    color: accent,
-    lineHeight: 1,
-  }),
-  statLbl: {
-    fontSize: "11px",
-    color: "#64748b",
-    textTransform: "uppercase",
-    letterSpacing: "0.5px",
-  },
-  grid2: {
-    display: "grid",
-    gridTemplateColumns: "1fr 1fr",
-    gap: "20px",
-    marginBottom: "24px",
-  },
-  panel: {
-    background: "#0d1526",
-    border: "1px solid #1e2d45",
-    borderRadius: "10px",
-    padding: "18px 20px",
-  },
-  panelTitle: {
-    fontSize: "12px",
-    fontWeight: "600",
-    color: "#64748b",
-    textTransform: "uppercase",
-    letterSpacing: "0.5px",
-    marginBottom: "12px",
-    paddingBottom: "8px",
-    borderBottom: "1px solid #1e2d45",
-  },
-  row: {
-    display: "flex",
-    justifyContent: "space-between",
-    alignItems: "center",
-    padding: "7px 0",
-    borderBottom: "1px solid #1e2d4530",
-    fontSize: "12px",
-    gap: "8px",
-  },
-  rowLabel: {
-    color: "#94a3b8",
-    wordBreak: "break-all",
-    fontFamily: "monospace",
-    flex: 1,
-  },
-  badge: (color) => ({
-    padding: "2px 8px",
-    background: (color || "#38bdf8") + "22",
-    color: color || "#38bdf8",
-    borderRadius: "4px",
-    fontSize: "11px",
-    fontWeight: "600",
-    flexShrink: 0,
-    whiteSpace: "nowrap",
-  }),
-  emptyState: {
-    display: "flex",
-    alignItems: "center",
-    justifyContent: "center",
-    height: "60%",
-    color: "#475569",
-    fontSize: "14px",
-    flexDirection: "column",
-    gap: "8px",
-  },
-  loadingBox: {
-    display: "flex",
-    alignItems: "center",
-    justifyContent: "center",
-    height: "60%",
-    color: "#64748b",
-    fontSize: "13px",
-  },
-  errorBox: {
-    padding: "12px 16px",
-    background: "rgba(239,68,68,0.08)",
-    border: "1px solid rgba(239,68,68,0.25)",
-    borderRadius: "8px",
-    color: "#f87171",
-    fontSize: "13px",
-  },
-  pkgGrid: {
-    display: "flex",
-    flexWrap: "wrap",
-    gap: "8px",
-  },
-  pkgChip: {
-    padding: "4px 10px",
-    background: "#1e2d45",
-    borderRadius: "20px",
-    fontSize: "12px",
-    color: "#94a3b8",
-  },
-  healthScore: {
-    padding: "20px",
-    background: "#0d1526",
-    border: "1px solid #1e2d45",
-    borderRadius: "10px",
-    marginBottom: "24px",
-    display: "flex",
-    alignItems: "center",
-    gap: "20px",
-  },
-  scoreCircle: (color) => ({
-    width: "72px",
-    height: "72px",
-    borderRadius: "50%",
-    border: `3px solid ${color}`,
-    display: "flex",
-    alignItems: "center",
-    justifyContent: "center",
-    fontSize: "22px",
-    fontWeight: "700",
-    color: color,
-    flexShrink: 0,
-  }),
-  scoreText: {
-    flex: 1,
-  },
-  scoreLbl: {
-    fontSize: "15px",
-    fontWeight: "600",
-    color: "#f1f5f9",
-    marginBottom: "4px",
-  },
-  scoreDesc: {
-    fontSize: "12px",
-    color: "#64748b",
-    lineHeight: "1.5",
-  },
-};
+import { Badge, Card, PageHeader, Skeleton } from "../ui/Primitives";
 
 const STAT_CONFIG = [
-  { key: "file_count",             label: "Files",              accent: "#38bdf8" },
-  { key: "class_count",            label: "Classes",            accent: "#818cf8" },
-  { key: "function_count",         label: "Functions",          accent: "#34d399" },
-  { key: "import_count",           label: "Imports",            accent: "#f472b6" },
-  { key: "external_package_count", label: "Ext. Packages",      accent: "#f87171" },
-  { key: "dependency_edge_count",  label: "Dep. Edges",         accent: "#fb923c" },
-  { key: "knowledge_edge_count",   label: "Knowledge Edges",    accent: "#a78bfa" },
+  { key: "file_count", label: "Files", icon: Files },
+  { key: "class_count", label: "Classes", icon: Box },
+  { key: "function_count", label: "Functions", icon: Code2 },
+  { key: "import_count", label: "Imports", icon: Link2 },
+  { key: "external_package_count", label: "Ext. Packages", icon: Package },
+  { key: "dependency_edge_count", label: "Dep. Edges", icon: GitFork },
+  { key: "knowledge_edge_count", label: "Knowledge Edges", icon: Workflow },
 ];
 
 function computeScore(health) {
-  if (!health) return { score: "–", label: "Unknown", color: "#64748b", desc: "Loading…" };
-  const { summary, top_imported_files, complex_classes, top_called_functions } = health;
+  if (!health) {
+    return { score: 0, label: "Unknown", tone: "neutral", stroke: "#8295A2", desc: "Loading…" };
+  }
+  const { summary, top_imported_files, complex_classes } = health;
 
   let score = 100;
-  // Penalize for high concentrations
   if (top_imported_files.length > 0) {
     const maxFanIn = top_imported_files[0]?.imported_by || 0;
     if (maxFanIn > 20) score -= 20;
@@ -210,9 +45,59 @@ function computeScore(health) {
 
   score = Math.max(0, Math.min(100, score));
 
-  if (score >= 80) return { score, label: "Healthy", color: "#34d399", desc: "The codebase looks well-structured with reasonable coupling." };
-  if (score >= 60) return { score, label: "Fair", color: "#fbbf24", desc: "Some areas have high coupling or large classes. Worth reviewing." };
-  return { score, label: "Review needed", color: "#f87171", desc: "High fan-in or oversized classes detected. Consider refactoring." };
+  if (score >= 80) {
+    return {
+      score,
+      label: "Healthy Architecture",
+      tone: "emerald",
+      stroke: "#6ee7b7",
+      desc: "The codebase is well-structured with balanced module coupling and manageable class sizes.",
+    };
+  }
+  if (score >= 60) {
+    return {
+      score,
+      label: "Fair Coupling",
+      tone: "amber",
+      stroke: "#fcd34d",
+      desc: "Some modules exhibit elevated fan-in or large class surfaces. Worth targeted review.",
+    };
+  }
+  return {
+    score,
+    label: "Review Recommended",
+    tone: "rose",
+    stroke: "#fda4af",
+    desc: "High fan-in concentration or oversized classes detected. Consider modular refactoring.",
+  };
+}
+
+function MetricListCard({ title, items, emptyText, renderBadge }) {
+  return (
+    <Card className="p-5">
+      <div className="mb-3 border-b border-[#344956]/70 pb-2.5 text-xs font-bold tracking-wider text-[#A9B8C2] uppercase">
+        {title}
+      </div>
+      {items.length === 0 ? (
+        <div className="py-4 text-xs text-[#8295A2]">{emptyText}</div>
+      ) : (
+        <div className="divide-y divide-[#344956]/50">
+          {items.map((item) => (
+            <div
+              key={item.id}
+              className="flex items-center justify-between gap-3 py-2.5 text-xs"
+            >
+              <span className="mo-code min-w-0 flex-1 font-medium break-all text-[#FFF3E5]">
+                {item.is_async ? "async " : ""}
+                {item.label}
+              </span>
+              {renderBadge(item)}
+            </div>
+          ))}
+        </div>
+      )}
+    </Card>
+  );
 }
 
 export default function CodeHealth({ sessionId }) {
@@ -221,6 +106,7 @@ export default function CodeHealth({ sessionId }) {
   const [error, setError] = useState(null);
 
   useEffect(() => {
+    setLoading(true);
     getHealth(sessionId)
       .then(setHealth)
       .catch((err) => setError(err.message))
@@ -229,152 +115,170 @@ export default function CodeHealth({ sessionId }) {
 
   if (loading) {
     return (
-      <div style={css.page}>
-        <div style={css.loadingBox}>Loading health metrics…</div>
+      <div className="mo-view-enter flex-1 overflow-y-auto bg-transparent px-5 py-6 sm:px-8">
+        <div className="mx-auto max-w-6xl space-y-5">
+          <Skeleton className="h-10 w-64" />
+          <Skeleton className="h-28 w-full" />
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-7">
+            {Array.from({ length: 7 }).map((_, i) => (
+              <Skeleton key={i} className="h-20 w-full" />
+            ))}
+          </div>
+          <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
+            <Skeleton className="h-56 w-full" />
+            <Skeleton className="h-56 w-full" />
+          </div>
+        </div>
       </div>
     );
   }
 
   if (error) {
     return (
-      <div style={css.page}>
-        <div style={{ padding: "28px" }}>
-          <div style={css.errorBox}>{error}</div>
+      <div className="mo-view-enter flex-1 overflow-y-auto bg-transparent px-5 py-6 sm:px-8">
+        <div className="mx-auto max-w-4xl">
+          <div className="flex items-center gap-2.5 rounded-[12px] border border-rose-700/60 bg-rose-950/40 px-4 py-3 text-xs text-rose-200">
+            <AlertCircle className="h-4 w-4 shrink-0 text-rose-300" />
+            <span>{error}</span>
+          </div>
         </div>
       </div>
     );
   }
 
-  const { score, label, color, desc } = computeScore(health);
+  const { score, label, tone, stroke, desc } = computeScore(health);
+  const circumference = 2 * Math.PI * 34;
+  const dashOffset = circumference * (1 - score / 100);
 
   return (
-    <div style={css.page}>
-      <div style={css.header}>
-        <div style={css.title}>♥ Code Health Dashboard</div>
-        <div style={css.subtitle}>
-          Metrics derived from static analysis. No runtime data is collected.
-        </div>
-      </div>
+    <div className="mo-view-enter flex-1 overflow-y-auto bg-transparent px-5 py-6 sm:px-8">
+      <div className="mx-auto max-w-6xl space-y-6">
+        <PageHeader
+          icon={HeartPulse}
+          title="Code Health"
+          subtitle="Coupling, fan-in/fan-out centrality, and structural complexity metrics from static analysis."
+        />
 
-      <div style={css.body}>
-        {/* Health score */}
-        <div style={css.healthScore}>
-          <div style={css.scoreCircle(color)}>{score}</div>
-          <div style={css.scoreText}>
-            <div style={css.scoreLbl}>{label}</div>
-            <div style={css.scoreDesc}>{desc}</div>
+        {/* Health Score Hero */}
+        <Card className="flex flex-col items-start gap-5 p-6 sm:flex-row sm:items-center">
+          <div className="relative flex h-24 w-24 shrink-0 items-center justify-center">
+            <svg className="h-24 w-24 -rotate-90" viewBox="0 0 84 84">
+              <circle
+                cx="42"
+                cy="42"
+                r="34"
+                fill="none"
+                stroke="#263744"
+                strokeWidth="6"
+              />
+              <circle
+                cx="42"
+                cy="42"
+                r="34"
+                fill="none"
+                stroke={stroke}
+                strokeWidth="6"
+                strokeLinecap="round"
+                strokeDasharray={circumference}
+                strokeDashoffset={dashOffset}
+                style={{ transition: "stroke-dashoffset 0.55s ease" }}
+              />
+            </svg>
+            <span className="absolute text-2xl font-extrabold text-[#FFF3E5] tabular-nums">
+              {score}
+            </span>
           </div>
-        </div>
 
-        {/* Summary stats */}
-        <div style={css.statsRow}>
-          {STAT_CONFIG.map(({ key, label: lbl, accent }) => (
-            <div key={key} style={css.statCard(accent)}>
-              <div style={css.statVal(accent)}>
-                {((health.summary[key] ?? 0)).toLocaleString()}
-              </div>
-              <div style={css.statLbl}>{lbl}</div>
+          <div className="flex-1">
+            <div className="flex flex-wrap items-center gap-2.5">
+              <h2 className="text-lg font-bold text-[#FFF3E5]">{label}</h2>
+              <Badge tone={tone}>{score} / 100</Badge>
             </div>
+            <p className="mt-1.5 max-w-2xl text-xs leading-relaxed text-[#A9B8C2]">
+              {desc}
+            </p>
+          </div>
+        </Card>
+
+        {/* Summary Stat Strip */}
+        <div className="mo-stagger grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-7">
+          {STAT_CONFIG.map(({ key, label: lbl, icon: Icon }) => (
+            <Card key={key} className="p-4">
+              <div className="flex items-center justify-between">
+                <span className="text-[10.5px] font-bold tracking-wider text-[#8295A2] uppercase">
+                  {lbl}
+                </span>
+                <Icon className="h-3.5 w-3.5 text-[#A9B8C2]" />
+              </div>
+              <div className="mt-2.5 text-2xl font-bold text-[#FFF3E5] tabular-nums">
+                {(health.summary[key] ?? 0).toLocaleString()}
+              </div>
+            </Card>
           ))}
         </div>
 
-        {/* Top imported + top dependent */}
-        <div style={css.grid2}>
-          <div style={css.panel}>
-            <div style={css.panelTitle}>Most Imported Files (high fan-in)</div>
-            {health.top_imported_files.length === 0 ? (
-              <div style={{ color: "#475569", fontSize: "12px" }}>None detected.</div>
-            ) : (
-              health.top_imported_files.map((f) => (
-                <div key={f.id} style={css.row}>
-                  <span style={css.rowLabel}>{f.label}</span>
-                  <span style={css.badge("#38bdf8")}>{f.imported_by}×</span>
-                </div>
-              ))
-            )}
-          </div>
+        {/* Coupling Metrics */}
+        <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
+          <MetricListCard
+            title="Most Imported Files (High Fan-In)"
+            items={health.top_imported_files}
+            emptyText="No internal file imports detected."
+            renderBadge={(f) => <Badge tone="ui">{f.imported_by}× imported</Badge>}
+          />
 
-          <div style={css.panel}>
-            <div style={css.panelTitle}>Files with Most Imports (high fan-out)</div>
-            {health.top_dependent_files.length === 0 ? (
-              <div style={{ color: "#475569", fontSize: "12px" }}>None detected.</div>
-            ) : (
-              health.top_dependent_files.map((f) => (
-                <div key={f.id} style={css.row}>
-                  <span style={css.rowLabel}>{f.label}</span>
-                  <span style={css.badge("#f472b6")}>{f.depends_on} deps</span>
-                </div>
-              ))
+          <MetricListCard
+            title="Files with Most Imports (High Fan-Out)"
+            items={health.top_dependent_files}
+            emptyText="No outgoing file dependencies detected."
+            renderBadge={(f) => <Badge tone="neutral">{f.depends_on} deps</Badge>}
+          />
+
+          <MetricListCard
+            title="Most Called Functions"
+            items={health.top_called_functions}
+            emptyText="No cross-function call edges detected."
+            renderBadge={(f) => <Badge tone="emerald">{f.callers} callers</Badge>}
+          />
+
+          <MetricListCard
+            title="Largest Classes (Method Count)"
+            items={health.complex_classes}
+            emptyText="No classes detected."
+            renderBadge={(c) => (
+              <Badge tone={c.method_count > 12 ? "amber" : "neutral"}>
+                {c.method_count} methods
+              </Badge>
             )}
-          </div>
+          />
         </div>
 
-        {/* Top called functions + complex classes */}
-        <div style={css.grid2}>
-          <div style={css.panel}>
-            <div style={css.panelTitle}>Most Called Functions</div>
-            {health.top_called_functions.length === 0 ? (
-              <div style={{ color: "#475569", fontSize: "12px" }}>None detected.</div>
-            ) : (
-              health.top_called_functions.map((f) => (
-                <div key={f.id} style={css.row}>
-                  <span style={css.rowLabel}>
-                    {f.is_async ? "async " : ""}{f.label}
-                  </span>
-                  <span style={css.badge("#34d399")}>{f.callers} callers</span>
-                </div>
-              ))
-            )}
-          </div>
-
-          <div style={css.panel}>
-            <div style={css.panelTitle}>Largest Classes (by method count)</div>
-            {health.complex_classes.length === 0 ? (
-              <div style={{ color: "#475569", fontSize: "12px" }}>None detected.</div>
-            ) : (
-              health.complex_classes.map((c) => (
-                <div key={c.id} style={css.row}>
-                  <span style={css.rowLabel}>{c.label}</span>
-                  <span style={css.badge("#818cf8")}>{c.method_count} methods</span>
-                </div>
-              ))
-            )}
-          </div>
-        </div>
-
-        {/* External packages */}
         {health.external_packages.length > 0 && (
-          <div style={css.panel}>
-            <div style={css.panelTitle}>
+          <Card className="p-5">
+            <div className="mb-3 border-b border-[#344956]/70 pb-2.5 text-xs font-bold tracking-wider text-[#A9B8C2] uppercase">
               External Packages ({health.summary.external_package_count})
             </div>
-            <div style={css.pkgGrid}>
+            <div className="flex flex-wrap gap-2">
               {health.external_packages.map((p) => (
-                <span key={p.id} style={css.pkgChip}>{p.label}</span>
+                <Badge key={p.id} tone="neutral">
+                  {p.label}
+                </Badge>
               ))}
               {health.summary.external_package_count > 20 && (
-                <span style={{ ...css.pkgChip, color: "#475569" }}>
+                <Badge tone="ui">
                   +{health.summary.external_package_count - 20} more
-                </span>
+                </Badge>
               )}
             </div>
-          </div>
+          </Card>
         )}
 
         {health.summary.truncated && (
-          <div
-            style={{
-              marginTop: "20px",
-              padding: "12px 16px",
-              background: "rgba(251,191,36,0.07)",
-              border: "1px solid rgba(251,191,36,0.2)",
-              borderRadius: "8px",
-              color: "#fbbf24",
-              fontSize: "12px",
-            }}
-          >
-            ⚠ Repository was truncated during analysis. Metrics reflect the first{" "}
-            {health.summary.file_count.toLocaleString()} files only.
+          <div className="flex items-center gap-2.5 rounded-[12px] border border-amber-700/60 bg-amber-950/35 px-4 py-3 text-xs text-amber-100">
+            <AlertTriangle className="h-4 w-4 shrink-0 text-amber-300" />
+            <span>
+              Repository was truncated during analysis. Metrics reflect the first{" "}
+              {health.summary.file_count.toLocaleString()} files only.
+            </span>
           </div>
         )}
       </div>

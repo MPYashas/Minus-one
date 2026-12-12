@@ -1,30 +1,31 @@
 import * as d3 from "d3";
 
 export const COLORS = {
-  // Node type colors
-  file: "#60a5fa",
-  directory: "#34d399",
-  class: "#a78bfa",
-  function: "#22d3ee",
-  variable: "#fbbf24",
-  package: "#f87171",
+  // Restrained palette on Midnight Blue (#071721)
+  file: "#FFF3E5",
+  directory: "#A9B8C2",
+  class: "#8BB6CC",
+  function: "#6EA8C7",
+  variable: "#C9B28A",
+  package: "#C98B83",
+  entry: "#D6A96E",
 
-  // Layer colors
-  API: "#3b82f6",
-  "Business Logic": "#10b981",
-  Data: "#f59e0b",
-  Utility: "#6b7280",
-  Config: "#8b5cf6",
-  Tests: "#ec4899",
-  UI: "#06b6d4",
-  Core: "#64748b",
+  // Architectural layer colors
+  API: "#6EA8C7",
+  "Business Logic": "#84B59A",
+  Data: "#C9B28A",
+  Utility: "#8295A2",
+  Config: "#A6A3C9",
+  Tests: "#C795A2",
+  UI: "#8BB6CC",
+  Core: "#FFF3E5",
 
-  // Edge type colors
-  imports: "#475569",
-  depends_on: "#475569",
-  defines: "#334155",
-  inherits: "#a78bfa",
-  calls: "#22d3ee",
+  // Edge colors
+  imports: "#4F6878",
+  depends_on: "#4F6878",
+  defines: "#263744",
+  inherits: "#A9B8C2",
+  calls: "#FFF3E5",
 };
 
 export function createForceSimulation(nodes, edges, { width, height }) {
@@ -35,33 +36,52 @@ export function createForceSimulation(nodes, edges, { width, height }) {
       d3
         .forceLink(edges)
         .id((d) => d.id)
-        .distance(80)
+        .distance(98)
     )
-    .force("charge", d3.forceManyBody().strength(-200))
+    .force("charge", d3.forceManyBody().strength(-240))
     .force("center", d3.forceCenter(width / 2, height / 2))
-    .force("collision", d3.forceCollide().radius(30));
+    .force("collision", d3.forceCollide().radius(32));
 }
 
 export function addZoom(svg, g) {
   const zoom = d3
     .zoom()
-    .scaleExtent([0.1, 8])
+    .scaleExtent([0.15, 6])
     .on("zoom", (event) => {
       g.attr("transform", event.transform);
     });
 
   svg.call(zoom);
-
-  // Fit to content after a delay
-  setTimeout(() => {
-    svg.call(zoom.transform, d3.zoomIdentity);
-  }, 100);
-
   return zoom;
 }
 
+export function fitGraphToView(svg, g, zoom, width, height, padding = 58) {
+  const node = g.node();
+  if (!node) return;
+  const bounds = node.getBBox();
+  if (!bounds.width || !bounds.height) {
+    svg.transition().duration(320).call(zoom.transform, d3.zoomIdentity);
+    return;
+  }
+  const scale = Math.min(
+    1.8,
+    Math.max(
+      0.25,
+      Math.min(
+        (width - padding * 2) / bounds.width,
+        (height - padding * 2) / bounds.height
+      )
+    )
+  );
+  const tx = width / 2 - scale * (bounds.x + bounds.width / 2);
+  const ty = height / 2 - scale * (bounds.y + bounds.height / 2);
+  svg
+    .transition()
+    .duration(380)
+    .call(zoom.transform, d3.zoomIdentity.translate(tx, ty).scale(scale));
+}
+
 export function createTooltip() {
-  // Remove existing tooltip
   d3.select(".minusone-tooltip").remove();
 
   return d3
@@ -70,16 +90,21 @@ export function createTooltip() {
     .attr("class", "minusone-tooltip")
     .style("position", "fixed")
     .style("pointer-events", "none")
-    .style("background", "#1e293b")
-    .style("border", "1px solid #334155")
-    .style("border-radius", "8px")
-    .style("padding", "10px 14px")
-    .style("font-size", "13px")
-    .style("color", "#e2e8f0")
-    .style("box-shadow", "0 8px 32px rgba(0,0,0,0.4)")
+    .style("background", "rgba(12, 30, 42, 0.94)")
+    .style("backdrop-filter", "blur(12px)")
+    .style("border", "1px solid #344956")
+    .style("border-radius", "10px")
+    .style("padding", "10px 13px")
+    .style("font-family", "Inter, -apple-system, BlinkMacSystemFont, sans-serif")
+    .style("font-size", "12px")
+    .style("line-height", "1.5")
+    .style("color", "#FFF3E5")
+    .style("box-shadow", "0 14px 32px rgba(2, 8, 14, 0.55)")
     .style("opacity", 0)
+    .style("transform", "translateY(4px)")
+    .style("transition", "opacity 0.16s ease, transform 0.16s ease")
     .style("z-index", 9999)
-    .style("max-width", "300px")
+    .style("max-width", "290px")
     .attr("role", "tooltip");
 }
 
@@ -97,13 +122,14 @@ export function escapeHtml(value) {
 export function showTooltip(tooltip, event, html) {
   tooltip
     .html(html)
-    .style("left", event.clientX + 12 + "px")
-    .style("top", event.clientY - 10 + "px")
-    .style("opacity", 1);
+    .style("left", Math.min(window.innerWidth - 300, event.clientX + 14) + "px")
+    .style("top", Math.max(12, event.clientY - 12) + "px")
+    .style("opacity", 1)
+    .style("transform", "translateY(0)");
 }
 
 export function hideTooltip(tooltip) {
-  tooltip.style("opacity", 0);
+  tooltip.style("opacity", 0).style("transform", "translateY(4px)");
 }
 
 export function addDrag(simulation) {
@@ -131,22 +157,41 @@ export function createLegend(svg, items, { x = 20, y = 20 }) {
     .attr("class", "legend")
     .attr("transform", `translate(${x}, ${y})`);
 
+  const width = 172;
+  const height = items.length * 24 + 18;
+
+  legend
+    .append("rect")
+    .attr("x", -10)
+    .attr("y", -14)
+    .attr("width", width)
+    .attr("height", height)
+    .attr("rx", 10)
+    .attr("fill", "rgba(12, 30, 42, 0.88)")
+    .attr("stroke", "#344956")
+    .attr("stroke-width", 1);
+
   items.forEach((item, i) => {
-    const row = legend.append("g").attr("transform", `translate(0, ${i * 24})`);
+    const row = legend.append("g").attr("transform", `translate(2, ${i * 24 + 2})`);
 
     row
       .append("circle")
-      .attr("r", 6)
-      .attr("cx", 6)
+      .attr("r", 5)
+      .attr("cx", 5)
       .attr("cy", 0)
-      .attr("fill", item.color);
+      .attr("fill", item.color)
+      .attr("stroke", "#344956")
+      .attr("stroke-width", 1);
 
     row
       .append("text")
-      .attr("x", 20)
+      .attr("x", 18)
       .attr("y", 4)
-      .attr("fill", "#94a3b8")
-      .attr("font-size", "12px")
+      .attr("fill", "#FFF3E5")
+      .attr("fill-opacity", 0.9)
+      .attr("font-family", "Inter, sans-serif")
+      .attr("font-size", "11.5px")
+      .attr("font-weight", "500")
       .text(item.label);
   });
 
@@ -154,8 +199,8 @@ export function createLegend(svg, items, { x = 20, y = 20 }) {
 }
 
 export function nodeRadius(d) {
-  const base = 8;
-  if (d.type === "directory") return Math.min(24, base + Math.max(0, Number(d.metadata?.file_count) || 0) * 0.5);
-  if (d.type === "package") return base + 2;
+  const base = 9;
+  if (d.type === "directory") return Math.min(24, base + Math.max(0, Number(d.metadata?.file_count) || 0) * 0.55);
+  if (d.type === "package") return base + 1;
   return base;
 }

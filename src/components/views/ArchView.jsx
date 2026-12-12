@@ -1,102 +1,118 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
+import { Workflow, GitFork, Layers } from "lucide-react";
 import ArchitectureMap from "../ArchitectureMap";
 import DependencyGraph from "../DependencyGraph";
 import KnowledgeGraph from "../KnowledgeGraph";
 import NodeDetail from "../NodeDetail";
 
-const css = {
-  page: {
-    display: "flex",
-    flexDirection: "column",
-    width: "100%",
-    height: "100%",          // must be explicit for children to resolve height
-    overflow: "hidden",
-    background: "#080d16",
-  },
-  toolbar: {
-    display: "flex",
-    gap: "0",
-    padding: "12px 24px",
-    borderBottom: "1px solid #1e2d45",
-    alignItems: "center",
-    flexShrink: 0,            // toolbar never shrinks
-  },
-  tab: (active) => ({
-    padding: "8px 20px",
-    background: active ? "rgba(56,189,248,0.1)" : "transparent",
-    border: active ? "1px solid rgba(56,189,248,0.25)" : "1px solid transparent",
-    borderRadius: "8px",
-    color: active ? "#f1f5f9" : "#64748b",
-    cursor: "pointer",
-    fontSize: "13px",
-    fontWeight: active ? "600" : "400",
-    marginRight: "6px",
-    transition: "all 0.15s",
-  }),
-  body: {
-    display: "flex",
-    flex: 1,                  // fills all space below toolbar
-    minHeight: 0,             // critical: lets flex children shrink below content size
-    overflow: "hidden",
-  },
-  graphArea: {
-    flex: 1,
-    minWidth: 0,
-    minHeight: 0,
-    overflow: "hidden",
-    position: "relative",
-  },
-  detailPanel: {
-    width: "300px",
-    minWidth: "240px",
-    flexShrink: 0,
-    borderLeft: "1px solid #1e2d45",
-    overflowY: "auto",
-    background: "#0d1526",
-  },
-};
-
 const TABS = [
-  { id: "architecture", label: "Architecture Map" },
-  { id: "dependencies", label: "Dependency Graph" },
-  { id: "knowledge",    label: "Knowledge Graph" },
+  { id: "knowledge", label: "Function Map", icon: Workflow },
+  { id: "dependencies", label: "Dependency Graph", icon: GitFork },
+  { id: "architecture", label: "Layer Architecture", icon: Layers },
 ];
 
-export default function ArchView({ data }) {
-  const [activeTab, setActiveTab] = useState("architecture");
+export default function ArchView({
+  data,
+  defaultTab = "knowledge",
+  onOpenFile,
+  onNavigate,
+}) {
+  const [activeTab, setActiveTab] = useState(defaultTab);
   const [selectedNode, setSelectedNode] = useState(null);
 
-  return (
-    <div style={css.page}>
-      <div style={css.toolbar}>
-        {TABS.map((tab) => (
-          <button
-            key={tab.id}
-            style={css.tab(activeTab === tab.id)}
-            onClick={() => { setActiveTab(tab.id); setSelectedNode(null); }}
-          >
-            {tab.label}
-          </button>
-        ))}
-      </div>
+  useEffect(() => {
+    setActiveTab(defaultTab);
+    setSelectedNode(null);
+  }, [defaultTab]);
 
-      <div style={css.body}>
-        <div style={css.graphArea}>
-          {activeTab === "architecture" && (
-            <ArchitectureMap graph={data.architecture_map} onNodeSelect={setSelectedNode} />
+  return (
+    <div className="mo-view-enter flex h-full w-full flex-col overflow-hidden bg-transparent">
+      {/* Sub-header toolbar */}
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#A9B8C2]/18 bg-[#0C1E2A]/55 px-4 py-2.5 backdrop-blur-2xl sm:px-6">
+        <div className="flex flex-wrap items-center gap-1.5">
+          {TABS.map((tab) => {
+            const Icon = tab.icon;
+            const active = activeTab === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => {
+                  setActiveTab(tab.id);
+                  setSelectedNode(null);
+                }}
+                className={`inline-flex cursor-pointer items-center gap-2 rounded-[10px] px-3.5 py-1.5 text-xs font-semibold transition-all duration-150 ${
+                  active
+                    ? "bg-[#344956] text-[#FFF3E5] shadow-xs"
+                    : "text-[#A9B8C2] hover:bg-[#263744] hover:text-[#FFF3E5]"
+                }`}
+              >
+                <Icon className="h-3.5 w-3.5" strokeWidth={2} />
+                {tab.label}
+              </button>
+            );
+          })}
+        </div>
+
+        <div className="hidden items-center gap-3 text-[11px] text-[#8295A2] md:flex">
+          {activeTab === "knowledge" && (
+            <span>
+              {(data.knowledge_graph?.nodes?.length || 0).toLocaleString()} symbols ·{" "}
+              {(data.knowledge_graph?.edges?.length || 0).toLocaleString()} relationships
+            </span>
           )}
           {activeTab === "dependencies" && (
-            <DependencyGraph graph={data.dependency_graph} onNodeSelect={setSelectedNode} />
+            <span>
+              {(data.dependency_graph?.nodes?.length || 0).toLocaleString()} modules/pkgs ·{" "}
+              {(data.dependency_graph?.edges?.length || 0).toLocaleString()} imports
+            </span>
           )}
-          {activeTab === "knowledge" && (
-            <KnowledgeGraph graph={data.knowledge_graph} onNodeSelect={setSelectedNode} />
+          {activeTab === "architecture" && (
+            <span>
+              {(data.architecture_map?.nodes?.length || 0).toLocaleString()} directories ·{" "}
+              {(data.architecture_map?.edges?.length || 0).toLocaleString()} layer links
+            </span>
           )}
+        </div>
+      </div>
+
+      {/* Main Graph Viewport + Inspector Drawer */}
+      <div className="relative flex min-h-0 flex-1 overflow-hidden">
+        <div className="relative min-h-0 min-w-0 flex-1 overflow-hidden">
+          <div key={activeTab} className="mo-view-enter h-full w-full">
+            {activeTab === "knowledge" && (
+              <KnowledgeGraph
+                graph={data.knowledge_graph}
+                selectedNodeId={selectedNode?.id}
+                onNodeSelect={setSelectedNode}
+              />
+            )}
+            {activeTab === "dependencies" && (
+              <DependencyGraph
+                graph={data.dependency_graph}
+                selectedNodeId={selectedNode?.id}
+                onNodeSelect={setSelectedNode}
+              />
+            )}
+            {activeTab === "architecture" && (
+              <ArchitectureMap
+                graph={data.architecture_map}
+                selectedNodeId={selectedNode?.id}
+                onNodeSelect={setSelectedNode}
+              />
+            )}
+          </div>
         </div>
 
         {selectedNode && (
-          <div style={css.detailPanel}>
-            <NodeDetail node={selectedNode} onClose={() => setSelectedNode(null)} />
-          </div>
+          <aside className="absolute inset-y-0 right-0 z-20 w-80 max-w-full border-l border-[#344956] shadow-2xl md:static md:w-80 md:shrink-0">
+            <NodeDetail
+              node={selectedNode}
+              onClose={() => setSelectedNode(null)}
+              onOpenFile={onOpenFile}
+              onAnalyzeImpact={(nodeId) => onNavigate?.("impact", { nodeId })}
+            />
+          </aside>
         )}
       </div>
     </div>

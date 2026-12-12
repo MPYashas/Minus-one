@@ -1,9 +1,11 @@
 import React, { useEffect, useRef } from "react";
 import * as d3 from "d3";
+import { ZoomIn, ZoomOut, Maximize2, RotateCcw } from "lucide-react";
 import {
   COLORS,
   createForceSimulation,
   addZoom,
+  fitGraphToView,
   createTooltip,
   showTooltip,
   hideTooltip,
@@ -13,12 +15,12 @@ import {
   escapeHtml,
 } from "../utils/graphHelpers";
 
-export default function ArchitectureMap({ graph, onNodeSelect }) {
+export default function ArchitectureMap({ graph, selectedNodeId, onNodeSelect }) {
   const containerRef = useRef(null);
+  const controlsRef = useRef(null);
 
   useEffect(() => {
     if (!containerRef.current || !graph?.nodes?.length) return;
-
     const container = containerRef.current;
 
     function draw(width, height) {
@@ -30,87 +32,176 @@ export default function ArchitectureMap({ graph, onNodeSelect }) {
         .append("svg")
         .attr("width", width)
         .attr("height", height)
-        .style("background", "#0a0e17")
+        .style("background", "transparent")
         .style("display", "block");
 
       const g = svg.append("g");
-      addZoom(svg, g);
-
+      const zoom = addZoom(svg, g);
       const tooltip = createTooltip();
+
       const nodes = graph.nodes.map((n) => ({ ...n, metadata: { ...n.metadata } }));
       const edges = graph.edges.map((e) => ({ ...e }));
 
       const simulation = createForceSimulation(nodes, edges, { width, height });
 
-      // Arrow marker
-      svg.append("defs").append("marker")
+      svg
+        .append("defs")
+        .append("marker")
         .attr("id", "arch-arrow")
         .attr("viewBox", "0 -5 10 10")
-        .attr("refX", 20).attr("refY", 0)
-        .attr("markerWidth", 6).attr("markerHeight", 6)
+        .attr("refX", 20)
+        .attr("refY", 0)
+        .attr("markerWidth", 5.5)
+        .attr("markerHeight", 5.5)
         .attr("orient", "auto")
-        .append("path").attr("d", "M0,-5L10,0L0,5").attr("fill", "#475569");
+        .append("path")
+        .attr("d", "M0,-4L9,0L0,4")
+        .attr("fill", "#A9B8C2")
+        .attr("fill-opacity", 0.78);
 
-      const link = g.append("g").selectAll("line").data(edges).join("line")
+      const link = g
+        .append("g")
+        .selectAll("line")
+        .data(edges)
+        .join("line")
+        .attr("class", "mo-edge-draw")
+        .style("animation-delay", (_d, i) => `${Math.min(i * 6, 240)}ms`)
         .attr("stroke", COLORS.depends_on)
-        .attr("stroke-opacity", 0.5)
+        .attr("stroke-opacity", 0.54)
         .attr("stroke-width", 1.5)
-        .attr("marker-end", "url(#arch-arrow)");
+        .attr("marker-end", "url(#arch-arrow)")
+        .style("transition", "stroke-opacity 0.18s ease, stroke 0.18s ease");
 
-      const node = g.append("g").selectAll("g").data(nodes).join("g")
+      const node = g
+        .append("g")
+        .selectAll("g")
+        .data(nodes)
+        .join("g")
         .style("cursor", "pointer")
+        .style("transition", "opacity 0.2s ease")
         .call(addDrag(simulation));
 
-      node.each(function (d) {
-        const el = d3.select(this);
+      node.each(function (d, i) {
+        const el = d3.select(this)
+          .append("g")
+          .attr("class", "mo-graph-node-enter")
+          .style("animation-delay", `${Math.min(i * 12, 300)}ms`);
+
         const color = COLORS[d.metadata?.layer] || COLORS.Core;
         const r = nodeRadius(d);
+        const important = d.id === selectedNodeId || !!d.metadata?.has_entry_point;
+
+        el.append("circle")
+          .attr("class", `mo-arch-halo ${important ? "mo-node-pulse" : ""}`)
+          .attr("r", r + 5.5)
+          .attr("fill", "none")
+          .attr("stroke", "#FFF3E5")
+          .attr("stroke-width", 1.4)
+          .attr("stroke-opacity", d.id === selectedNodeId ? 0.9 : important ? 0.42 : 0)
+          .style("pointer-events", "none");
+
         if (d.metadata?.has_entry_point) {
           el.append("polygon")
             .attr("points", `0,${-r} ${r},0 0,${r} ${-r},0`)
-            .attr("fill", color).attr("fill-opacity", 0.8)
-            .attr("stroke", color).attr("stroke-width", 2);
+            .attr("fill", color)
+            .attr("fill-opacity", 0.92)
+            .attr("stroke", "#071721")
+            .attr("stroke-width", 2);
         } else {
           el.append("circle")
-            .attr("r", r).attr("fill", color)
-            .attr("fill-opacity", 0.7).attr("stroke", color).attr("stroke-width", 1.5);
+            .attr("r", r)
+            .attr("fill", color)
+            .attr("fill-opacity", 0.9)
+            .attr("stroke", "#071721")
+            .attr("stroke-width", 1.8);
         }
+
+        el.append("text")
+          .text(d.label)
+          .attr("dy", r + 15)
+          .attr("text-anchor", "middle")
+          .attr("fill", "#FFF3E5")
+          .attr("fill-opacity", 0.92)
+          .attr("font-family", "Inter, sans-serif")
+          .attr("font-size", "11px")
+          .attr("font-weight", "500")
+          .style("paint-order", "stroke")
+          .style("stroke", "#071721")
+          .style("stroke-width", "3.4px")
+          .style("stroke-linejoin", "round")
+          .style("pointer-events", "none");
       });
 
-      node.append("text")
-        .text((d) => d.label)
-        .attr("dy", (d) => nodeRadius(d) + 14)
-        .attr("text-anchor", "middle")
-        .attr("fill", "#94a3b8").attr("font-size", "11px")
-        .style("pointer-events", "none");
-
       node
-        .on("mouseover", (event, d) => {
+        .on("mouseover", function (event, d) {
           const layer = escapeHtml(d.metadata?.layer || "Core");
           const files = Math.max(0, Number(d.metadata?.file_count) || 0);
-          showTooltip(tooltip, event,
-            `<b>${escapeHtml(d.label)}</b><br>Layer: ${layer}<br>Files: ${files}${d.metadata?.has_entry_point ? "<br><b>Entry Point</b>" : ""}`
+          showTooltip(
+            tooltip,
+            event,
+            `<b>${escapeHtml(d.label)}</b><br><span style="color:#A9B8C2">Layer:</span> ${layer}<br><span style="color:#A9B8C2">Files:</span> ${files}${d.metadata?.has_entry_point ? "<br><b>Entry Point</b>" : ""}`
           );
+          d3.select(this).select(".mo-arch-halo").attr("stroke-opacity", 0.95);
+          link
+            .classed("mo-edge-flow", (l) => l.source.id === d.id || l.target.id === d.id)
+            .attr("stroke-opacity", (l) => (l.source.id === d.id || l.target.id === d.id ? 0.95 : 0.12))
+            .attr("stroke", (l) => (l.source.id === d.id || l.target.id === d.id ? "#FFF3E5" : COLORS.depends_on));
         })
-        .on("click", (_event, d) => { if (onNodeSelect) onNodeSelect(d); })
+        .on("click", (_event, d) => {
+          onNodeSelect?.(d);
+        })
         .on("mousemove", (event) => {
-          tooltip.style("left", event.clientX + 12 + "px").style("top", event.clientY - 10 + "px");
+          showTooltip(tooltip, event, tooltip.html());
         })
-        .on("mouseout", () => hideTooltip(tooltip));
+        .on("mouseout", function (_event, d) {
+          hideTooltip(tooltip);
+          const important = d.id === selectedNodeId || !!d.metadata?.has_entry_point;
+          d3.select(this)
+            .select(".mo-arch-halo")
+            .attr("stroke-opacity", d.id === selectedNodeId ? 0.9 : important ? 0.42 : 0);
+          link
+            .classed("mo-edge-flow", false)
+            .attr("stroke-opacity", 0.54)
+            .attr("stroke", COLORS.depends_on);
+        });
 
       simulation.on("tick", () => {
-        link.attr("x1", (d) => d.source.x).attr("y1", (d) => d.source.y)
-            .attr("x2", (d) => d.target.x).attr("y2", (d) => d.target.y);
+        link
+          .attr("x1", (d) => d.source.x)
+          .attr("y1", (d) => d.source.y)
+          .attr("x2", (d) => d.target.x)
+          .attr("y2", (d) => d.target.y);
         node.attr("transform", (d) => `translate(${d.x},${d.y})`);
       });
 
-      const layers = [...new Set(nodes.map((n) => n.metadata?.layer).filter(Boolean))];
-      createLegend(svg, layers.map((l) => ({ label: l, color: COLORS[l] || COLORS.Core })), { x: 20, y: 20 });
+      const fitTimer = window.setTimeout(() => {
+        fitGraphToView(svg, g, zoom, width, height, 68);
+      }, 380);
 
-      return () => { simulation.stop(); tooltip.remove(); };
+      const layers = [...new Set(nodes.map((n) => n.metadata?.layer).filter(Boolean))];
+      if (layers.length > 0) {
+        createLegend(
+          svg,
+          layers.map((l) => ({ label: l, color: COLORS[l] || COLORS.Core })),
+          { x: 24, y: Math.max(88, height - (layers.length * 24 + 26)) }
+        );
+      }
+
+      controlsRef.current = {
+        zoomIn: () => svg.transition().duration(220).call(zoom.scaleBy, 1.3),
+        zoomOut: () => svg.transition().duration(220).call(zoom.scaleBy, 0.76),
+        fit: () => fitGraphToView(svg, g, zoom, width, height, 68),
+        reheat: () => simulation.alpha(0.6).restart(),
+      };
+
+      return () => {
+        window.clearTimeout(fitTimer);
+        simulation.stop();
+        tooltip.remove();
+        controlsRef.current = null;
+      };
     }
 
-    // Use ResizeObserver so we always get real pixel dimensions
     let cleanup;
     const ro = new ResizeObserver((entries) => {
       const { width, height } = entries[0].contentRect;
@@ -123,15 +214,61 @@ export default function ArchitectureMap({ graph, onNodeSelect }) {
       ro.disconnect();
       if (cleanup) cleanup();
     };
-  }, [graph, onNodeSelect]);
+  }, [graph, selectedNodeId, onNodeSelect]);
 
   if (!graph?.nodes?.length) {
     return (
-      <div style={{ display:"flex", alignItems:"center", justifyContent:"center", height:"100%", color:"#64748b" }}>
-        No module structure detected
+      <div className="mo-graph-canvas flex h-full items-center justify-center p-6">
+        <div className="mo-glass-card max-w-sm px-6 py-8 text-center">
+          <div className="text-sm font-semibold text-[#FFF3E5]">No module structure detected</div>
+        </div>
       </div>
     );
   }
 
-  return <div ref={containerRef} style={{ width:"100%", height:"100%" }} />;
+  return (
+    <div className="mo-graph-canvas relative h-full w-full overflow-hidden">
+      <div className="pointer-events-none absolute top-4 right-4 z-10 flex items-center gap-2">
+        <div className="mo-glass-hud pointer-events-auto flex items-center gap-0.5 p-1">
+          <button
+            type="button"
+            onClick={() => controlsRef.current?.zoomIn()}
+            className="cursor-pointer rounded-[8px] p-1.5 text-[#A9B8C2] transition-colors hover:bg-[#263744] hover:text-[#FFF3E5]"
+            title="Zoom in"
+            aria-label="Zoom in"
+          >
+            <ZoomIn className="h-3.5 w-3.5" />
+          </button>
+          <button
+            type="button"
+            onClick={() => controlsRef.current?.zoomOut()}
+            className="cursor-pointer rounded-[8px] p-1.5 text-[#A9B8C2] transition-colors hover:bg-[#263744] hover:text-[#FFF3E5]"
+            title="Zoom out"
+            aria-label="Zoom out"
+          >
+            <ZoomOut className="h-3.5 w-3.5" />
+          </button>
+          <button
+            type="button"
+            onClick={() => controlsRef.current?.fit()}
+            className="cursor-pointer rounded-[8px] p-1.5 text-[#A9B8C2] transition-colors hover:bg-[#263744] hover:text-[#FFF3E5]"
+            title="Fit to view"
+            aria-label="Fit to view"
+          >
+            <Maximize2 className="h-3.5 w-3.5" />
+          </button>
+          <button
+            type="button"
+            onClick={() => controlsRef.current?.reheat()}
+            className="cursor-pointer rounded-[8px] p-1.5 text-[#A9B8C2] transition-colors hover:bg-[#263744] hover:text-[#FFF3E5]"
+            title="Re-layout graph"
+            aria-label="Re-layout graph"
+          >
+            <RotateCcw className="h-3.5 w-3.5" />
+          </button>
+        </div>
+      </div>
+      <div ref={containerRef} className="h-full w-full" />
+    </div>
+  );
 }

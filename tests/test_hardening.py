@@ -8,7 +8,8 @@ from fastapi import UploadFile
 
 from app import store
 from app.main import RequestBodyLimitMiddleware, RequestBodyTooLarge
-from app.models.schemas import MAX_GRAPH_EDGES, MAX_GRAPH_NODES
+from app.models.schemas import AnalysisResult, Graph, MAX_GRAPH_EDGES, MAX_GRAPH_NODES, Node
+from app.routers.ai import _build_context
 from app.services.graph_builder import _build_knowledge_graph
 from app.services.python_parser import MAX_SYMBOL_REFERENCES, parse_file
 from app.services.repo_loader import cleanup_repository, _safe_relative_path, load_from_zip
@@ -151,6 +152,29 @@ class HardeningTests(unittest.TestCase):
                 store._total_bytes = 0
             store.MAX_SESSIONS = old_max_sessions
             store.MAX_SESSION_BYTES = old_max_bytes
+
+    def test_ai_context_handles_method_dicts(self):
+        result = AnalysisResult(
+            summary={"file_count": 1, "class_count": 1, "function_count": 0, "import_count": 0, "languages": ["Python"]},
+            architecture_map=Graph(nodes=[], edges=[]),
+            dependency_graph=Graph(nodes=[], edges=[]),
+            knowledge_graph=Graph(
+                nodes=[
+                    Node(
+                        id="mod.MyClass",
+                        label="MyClass",
+                        type="class",
+                        metadata={
+                            "bases": ["BaseClass"],
+                            "methods": [{"name": "run", "params": ["self"], "line": 10, "is_async": False}],
+                        },
+                    )
+                ],
+                edges=[],
+            ),
+        )
+        context = _build_context(result)
+        self.assertIn("mod.MyClass (extends BaseClass); methods: run", context)
 
 
 if __name__ == "__main__":

@@ -1,4 +1,22 @@
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  LayoutDashboard,
+  FolderTree,
+  Workflow,
+  GitFork,
+  Sparkles,
+  Zap,
+  HeartPulse,
+  PanelLeftClose,
+  PanelLeftOpen,
+  Menu,
+  X,
+  RotateCcw,
+  Search,
+  FileCode2,
+  Box,
+  Code2,
+} from "lucide-react";
 import Overview from "./views/Overview";
 import RepoExplorer from "./views/RepoExplorer";
 import ArchView from "./views/ArchView";
@@ -8,134 +26,80 @@ import CodeHealth from "./views/CodeHealth";
 import DetailView from "./views/DetailView";
 import SourceViewer from "./SourceViewer";
 import Logo from "./Logo";
+import { Badge, Button } from "./ui/Primitives";
 import { getFileIndex } from "../api";
 
 const NAV_ITEMS = [
-  { id: "overview",  icon: "⬡", label: "Overview" },
-  { id: "explorer",  icon: "🗂", label: "Repository Explorer" },
-  { id: "graph",     icon: "◎", label: "Architecture Graph" },
-  { id: "ai",        icon: "✦", label: "AI Assistant" },
-  { id: "impact",    icon: "⚡", label: "Change Impact" },
-  { id: "health",    icon: "♥", label: "Code Health" },
+  { id: "overview", icon: LayoutDashboard, label: "Repository Overview" },
+  { id: "explorer", icon: FolderTree, label: "Project Explorer" },
+  { id: "functions", icon: Workflow, label: "Function Map" },
+  { id: "dependencies", icon: GitFork, label: "Dependency Graph" },
+  { id: "ai", icon: Sparkles, label: "AI Assistant" },
+  { id: "impact", icon: Zap, label: "Change Impact" },
+  { id: "health", icon: HeartPulse, label: "Code Health" },
 ];
 
-const css = {
-  root: {
-    display: "flex",
-    height: "100vh",
-    overflow: "hidden",
-    background: "#080d16",
-    color: "#e2e8f0",
-    fontFamily: "-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif",
-  },
-  sidebar: {
-    width: "220px",
-    minWidth: "220px",
-    background: "#0d1526",
-    borderRight: "1px solid #1e2d45",
-    display: "flex",
-    flexDirection: "column",
-    overflow: "hidden",
-  },
-  sidebarHeader: {
-    padding: "20px 16px 16px",
-    borderBottom: "1px solid #1e2d45",
-  },
-  logoRow: {
-    display: "flex",
-    alignItems: "center",
-    gap: "10px",
-    marginBottom: "4px",
-  },
-  appName: {
-    fontSize: "18px",
-    fontWeight: "700",
-    background: "linear-gradient(135deg, #38bdf8, #818cf8, #e879f9)",
-    WebkitBackgroundClip: "text",
-    WebkitTextFillColor: "transparent",
-    letterSpacing: "-0.5px",
-  },
-  tagline: {
-    fontSize: "11px",
-    color: "#475569",
-    marginTop: "2px",
-  },
-  nav: {
-    flex: 1,
-    padding: "12px 8px",
-    overflowY: "auto",
-  },
-  navItem: (active) => ({
-    display: "flex",
-    alignItems: "center",
-    gap: "10px",
-    padding: "10px 10px",
-    borderRadius: "8px",
-    cursor: "pointer",
-    fontSize: "13.5px",
-    fontWeight: active ? "600" : "400",
-    color: active ? "#f1f5f9" : "#64748b",
-    background: active ? "rgba(56,189,248,0.08)" : "transparent",
-    borderLeft: active ? "2px solid #38bdf8" : "2px solid transparent",
-    transition: "all 0.15s",
-    marginBottom: "2px",
-    userSelect: "none",
-  }),
-  navIcon: {
-    fontSize: "15px",
-    width: "18px",
-    textAlign: "center",
-  },
-  sidebarFooter: {
-    padding: "12px 16px",
-    borderTop: "1px solid #1e2d45",
-  },
-  resetBtn: {
-    width: "100%",
-    padding: "8px",
-    background: "transparent",
-    border: "1px solid #1e2d45",
-    borderRadius: "8px",
-    color: "#64748b",
-    cursor: "pointer",
-    fontSize: "12px",
-    transition: "all 0.15s",
-  },
-  main: {
-    flex: 1,
-    minWidth: 0,
-    minHeight: 0,
-    overflow: "hidden",
-    display: "flex",
-    flexDirection: "column",
-    position: "relative",
-  },
-  burger: {
-    position: "absolute",
-    top: "12px",
-    left: "12px",
-    zIndex: 70,
-    background: "#0d1526",
-    border: "1px solid #1e2d45",
-    borderRadius: "8px",
-    color: "#94a3b8",
-    fontSize: "16px",
-    padding: "6px 12px",
-    cursor: "pointer",
-  },
+const VIEW_TITLES = {
+  overview: "Repository Overview",
+  explorer: "Project Explorer",
+  functions: "Function Map",
+  dependencies: "Dependency Graph",
+  graph: "Dependency Graph",
+  ai: "AI Assistant",
+  impact: "Change Impact",
+  health: "Code Health",
+  detail: "Analysis Breakdown",
 };
 
 export default function MainLayout({ data, sessionId, onReset }) {
   const [activeView, setActiveView] = useState("overview");
   const [viewParams, setViewParams] = useState({});
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [collapsed, setCollapsed] = useState(false);
   const [selectedDir, setSelectedDir] = useState("");
   const [selectedFile, setSelectedFile] = useState(null);
   const [fileIndex, setFileIndex] = useState(null);
   const [fileIndexLoading, setFileIndexLoading] = useState(true);
-  const [viewer, setViewer] = useState(null); // { path, line }
+  const [viewer, setViewer] = useState(null);
 
-  // Fetch the repository file index once (with a graceful fallback)
+  // Topbar search popover state with smooth enter/exit
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [searchClosing, setSearchClosing] = useState(false);
+  const [quickQuery, setQuickQuery] = useState("");
+  const searchWrapRef = useRef(null);
+
+  const closeSearch = useCallback(() => {
+    if (!searchOpen || searchClosing) return;
+    setSearchClosing(true);
+    window.setTimeout(() => {
+      setSearchOpen(false);
+      setSearchClosing(false);
+    }, 160);
+  }, [searchOpen, searchClosing]);
+
+  useEffect(() => {
+    const onDocClick = (e) => {
+      if (searchWrapRef.current && !searchWrapRef.current.contains(e.target)) {
+        closeSearch();
+      }
+    };
+    const onKey = (e) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        setSearchClosing(false);
+        setSearchOpen(true);
+      } else if (e.key === "Escape" && searchOpen) {
+        closeSearch();
+      }
+    };
+    document.addEventListener("mousedown", onDocClick);
+    window.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("mousedown", onDocClick);
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [searchOpen, closeSearch]);
+
   useEffect(() => {
     let cancelled = false;
     getFileIndex(sessionId)
@@ -144,7 +108,6 @@ export default function MainLayout({ data, sessionId, onReset }) {
       })
       .catch(() => {
         if (!cancelled) {
-          // Fallback: derive a basic index from the dependency graph
           setFileIndex(
             (data.dependency_graph.nodes || [])
               .filter((n) => n.type === "file")
@@ -163,7 +126,9 @@ export default function MainLayout({ data, sessionId, onReset }) {
         }
       })
       .finally(() => !cancelled && setFileIndexLoading(false));
-    return () => { cancelled = true; };
+    return () => {
+      cancelled = true;
+    };
   }, [sessionId, data]);
 
   const navigate = useCallback((view, params = {}) => {
@@ -177,12 +142,7 @@ export default function MainLayout({ data, sessionId, onReset }) {
     setSelectedDir(dir || "");
   }, []);
 
-  const openFile = useCallback((path, line) => {
-    setViewer({ path, line: line || null });
-  }, []);
-
   const openFileAndExplore = useCallback((path, line) => {
-    // Highlight the file's directory in the explorer as well
     const dir = path.includes("/") ? path.slice(0, path.lastIndexOf("/")) : "";
     setSelectedDir(dir);
     setSelectedFile(path);
@@ -191,7 +151,9 @@ export default function MainLayout({ data, sessionId, onReset }) {
 
   const relatedFor = useMemo(() => {
     if (!viewer || !fileIndex) return null;
-    const dir = viewer.path.includes("/") ? viewer.path.slice(0, viewer.path.lastIndexOf("/")) : "";
+    const dir = viewer.path.includes("/")
+      ? viewer.path.slice(0, viewer.path.lastIndexOf("/"))
+      : "";
     const list = fileIndex.filter((f) => (f.dir || "") === dir);
     const meta = fileIndex.find((f) => f.path === viewer.path);
     return { list: list.length ? list : null, isEntry: !!meta?.is_entry_point };
@@ -201,15 +163,41 @@ export default function MainLayout({ data, sessionId, onReset }) {
     setViewer({ path, line: null });
   }, []);
 
+  const quickResults = useMemo(() => {
+    const q = quickQuery.trim().toLowerCase();
+    const files = (fileIndex || [])
+      .filter((f) => !q || f.path.toLowerCase().includes(q))
+      .slice(0, 5)
+      .map((f) => ({ kind: "file", label: f.name, sub: f.path, path: f.path }));
+
+    const symbols = (data?.knowledge_graph?.nodes || [])
+      .filter(
+        (n) =>
+          (n.type === "function" || n.type === "class") &&
+          (!q || n.label.toLowerCase().includes(q) || n.id.toLowerCase().includes(q))
+      )
+      .slice(0, 5)
+      .map((n) => ({
+        kind: n.type,
+        label: n.label,
+        sub: n.metadata?.file || n.id,
+        id: n.id,
+        path: n.metadata?.file,
+        line: n.metadata?.line,
+      }));
+
+    return [...files, ...symbols].slice(0, 8);
+  }, [quickQuery, fileIndex, data]);
+
   if (!data) {
     return (
-      <div style={{ minHeight: "100vh", background: "#080d16", color: "#f87171",
-        display: "flex", alignItems: "center", justifyContent: "center", fontFamily: "monospace" }}>
+      <div className="flex min-h-screen items-center justify-center bg-transparent text-sm text-rose-300">
         No analysis data available.
       </div>
     );
   }
 
+  const summary = data.summary || {};
   const viewProps = {
     data,
     sessionId,
@@ -222,67 +210,291 @@ export default function MainLayout({ data, sessionId, onReset }) {
   };
 
   return (
-    <div style={css.root}>
-      {/* Mobile sidebar backdrop */}
+    <div className="flex h-screen w-full overflow-hidden bg-transparent text-[#FFF3E5]">
+      {/* Mobile backdrop */}
       {sidebarOpen && (
-        <div className="mo-sidebar-backdrop" onClick={() => setSidebarOpen(false)} />
+        <div
+          className="fixed inset-0 z-40 bg-[#040D13]/70 backdrop-blur-xs lg:hidden"
+          onClick={() => setSidebarOpen(false)}
+        />
       )}
 
-      {/* Sidebar */}
-      <aside className={`mo-sidebar${sidebarOpen ? " mo-sidebar-open" : ""}`} style={css.sidebar}>
-        <div style={css.sidebarHeader}>
-          <div style={css.logoRow}>
-            <Logo size={28} />
-            <span style={css.appName}>MinusOne</span>
+      {/* Glassmorphic Collapsible Sidebar */}
+      <aside
+        className={`fixed inset-y-0 left-0 z-50 flex flex-col border-r border-[#A9B8C2]/20 bg-[#0C1E2A]/62 backdrop-blur-2xl transition-[width,transform] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] lg:static ${
+          sidebarOpen ? "translate-x-0 shadow-2xl" : "-translate-x-full lg:translate-x-0"
+        } ${collapsed ? "w-[74px]" : "w-[250px]"}`}
+      >
+        {/* Brand Header */}
+        <div className="flex h-14 items-center justify-between border-b border-[#344956]/60 px-4">
+          <div className="flex min-w-0 items-center gap-2.5">
+            <Logo size={26} />
+            <div
+              className={`min-w-0 transition-all duration-200 ${
+                collapsed ? "w-0 overflow-hidden opacity-0" : "opacity-100"
+              }`}
+            >
+              <div className="truncate text-sm font-bold tracking-tight text-[#FFF3E5]">
+                Minus One
+              </div>
+              <div className="truncate text-[10.5px] text-[#8295A2]">
+                Code Intelligence
+              </div>
+            </div>
           </div>
-          <div style={css.tagline}>Interactive Code Intelligence</div>
+
+          <button
+            type="button"
+            onClick={() => setCollapsed((v) => !v)}
+            className="hidden cursor-pointer rounded-[8px] p-1.5 text-[#A9B8C2] transition-all duration-150 hover:bg-[#263744] hover:text-[#FFF3E5] lg:inline-flex"
+            title={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+            aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+          >
+            {collapsed ? (
+              <PanelLeftOpen className="h-4 w-4" />
+            ) : (
+              <PanelLeftClose className="h-4 w-4" />
+            )}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setSidebarOpen(false)}
+            className="inline-flex cursor-pointer rounded-[8px] p-1.5 text-[#A9B8C2] hover:bg-[#263744] hover:text-[#FFF3E5] lg:hidden"
+            aria-label="Close sidebar"
+          >
+            <X className="h-4 w-4" />
+          </button>
         </div>
 
-        <nav style={css.nav}>
-          {NAV_ITEMS.map((item) => (
-            <div
-              key={item.id}
-              style={css.navItem(activeView === item.id)}
-              onClick={() => navigate(item.id)}
-              role="button"
-              tabIndex={0}
-              onKeyDown={(e) => e.key === "Enter" && navigate(item.id)}
-            >
-              <span style={css.navIcon}>{item.icon}</span>
-              {item.label}
-            </div>
-          ))}
+        {/* Navigation Links */}
+        <nav className="flex-1 space-y-1.5 overflow-y-auto px-2.5 py-3.5">
+          {NAV_ITEMS.map((item) => {
+            const Icon = item.icon;
+            const active =
+              activeView === item.id ||
+              (item.id === "dependencies" && activeView === "graph");
+            return (
+              <div key={item.id} className="group relative">
+                <button
+                  type="button"
+                  onClick={() => navigate(item.id)}
+                  title={collapsed ? item.label : undefined}
+                  className={`relative flex w-full cursor-pointer items-center gap-3 rounded-[10px] px-3 py-2.5 text-left text-[13px] transition-all duration-200 ${
+                    collapsed ? "justify-center px-0" : ""
+                  } ${
+                    active
+                      ? "bg-[#344956] font-semibold text-[#FFF3E5] shadow-[0_6px_20px_rgba(2,8,14,0.38),0_0_14px_rgba(52,73,86,0.4)]"
+                      : "font-medium text-[#A9B8C2] hover:bg-[#263744]/85 hover:text-[#FFF3E5]"
+                  }`}
+                >
+                  <span
+                    className={`absolute top-2 bottom-2 left-0 w-[3px] rounded-r-full bg-[#FFF3E5] transition-all duration-200 ${
+                      active ? "scale-y-100 opacity-100" : "scale-y-0 opacity-0"
+                    }`}
+                  />
+                  <Icon
+                    className="h-4 w-4 shrink-0 transition-transform duration-200 group-hover:scale-105"
+                    strokeWidth={active ? 2.1 : 1.75}
+                  />
+                  {!collapsed && (
+                    <span className="truncate transition-opacity duration-200">
+                      {item.label}
+                    </span>
+                  )}
+                </button>
+
+                {collapsed && (
+                  <div className="mo-glass-hud pointer-events-none absolute top-1/2 left-full z-[80] ml-2.5 -translate-y-1/2 translate-x-1 px-2.5 py-1 text-xs font-semibold whitespace-nowrap text-[#FFF3E5] opacity-0 transition-all duration-150 group-hover:translate-x-0 group-hover:opacity-100">
+                    {item.label}
+                  </div>
+                )}
+              </div>
+            );
+          })}
         </nav>
 
-        <div style={css.sidebarFooter}>
-          <button style={css.resetBtn} onClick={onReset}>
-            ← Analyze Another Repo
+        {/* Sidebar Footer */}
+        <div className="border-t border-[#344956]/60 p-3">
+          <button
+            type="button"
+            onClick={onReset}
+            title={collapsed ? "Analyze Another Repo" : undefined}
+            className={`flex w-full cursor-pointer items-center gap-2 rounded-[10px] border border-[#344956]/80 bg-[#071721]/60 px-3 py-2 text-xs font-semibold text-[#A9B8C2] transition-all duration-200 hover:border-[#A9B8C2]/45 hover:bg-[#263744] hover:text-[#FFF3E5] ${
+              collapsed ? "justify-center px-0" : ""
+            }`}
+          >
+            <RotateCcw className="h-3.5 w-3.5 shrink-0" />
+            {!collapsed && <span>Analyze Another Repo</span>}
           </button>
         </div>
       </aside>
 
-      {/* Main content */}
-      <main style={css.main}>
-        <button className="mo-burger" style={css.burger} onClick={() => setSidebarOpen((v) => !v)}>
-          ☰
-        </button>
+      {/* Main Column */}
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
+        {/* Consistent Glassmorphic Top Navigation Bar */}
+        <header className="relative z-30 flex h-14 shrink-0 items-center justify-between gap-3 border-b border-[#A9B8C2]/20 bg-[#0C1E2A]/58 px-4 backdrop-blur-2xl sm:px-6">
+          <div className="flex min-w-0 items-center gap-3">
+            <button
+              type="button"
+              onClick={() => setSidebarOpen(true)}
+              className="inline-flex cursor-pointer rounded-[8px] border border-[#344956] bg-[#071721]/70 p-1.5 text-[#A9B8C2] hover:bg-[#263744] hover:text-[#FFF3E5] lg:hidden"
+              aria-label="Open navigation"
+            >
+              <Menu className="h-4 w-4" />
+            </button>
+            <div className="truncate text-sm font-semibold text-[#FFF3E5]">
+              {VIEW_TITLES[activeView] || "Minus One"}
+            </div>
+            <div className="hidden items-center gap-1.5 xl:flex">
+              <Badge tone="neutral">{(summary.file_count ?? 0).toLocaleString()} files</Badge>
+              <Badge tone="neutral">{(summary.function_count ?? 0).toLocaleString()} functions</Badge>
+              {(summary.languages || []).slice(0, 2).map((lang) => (
+                <Badge key={lang} tone="ui">
+                  {lang}
+                </Badge>
+              ))}
+            </div>
+          </div>
 
-        {activeView === "overview"  && <Overview {...viewProps} />}
-        {activeView === "explorer"  && <RepoExplorer {...viewProps} selectedFile={selectedFile} setSelectedFile={setSelectedFile} />}
-        {activeView === "graph"     && <ArchView {...viewProps} />}
-        {activeView === "ai"        && <AIAssistant {...viewProps} />}
-        {activeView === "impact"    && <ChangeImpact {...viewProps} />}
-        {activeView === "health"    && <CodeHealth {...viewProps} />}
-        {activeView === "detail"    && (
-          <DetailView
-            {...viewProps}
-            type={viewParams.type || "files"}
-            onSelectDir={(dir) => navigate("explorer", { dir })}
-          />
-        )}
-      </main>
+          <div className="flex items-center gap-2">
+            {/* Quick Search Popover */}
+            <div ref={searchWrapRef} className="relative">
+              <button
+                type="button"
+                onClick={() => {
+                  if (searchOpen) closeSearch();
+                  else {
+                    setSearchClosing(false);
+                    setSearchOpen(true);
+                  }
+                }}
+                className="inline-flex cursor-pointer items-center gap-2 rounded-[10px] border border-[#344956] bg-[#071721]/65 px-3 py-1.5 text-xs text-[#A9B8C2] transition-all duration-150 hover:border-[#A9B8C2]/45 hover:bg-[#263744] hover:text-[#FFF3E5]"
+                title="Quick jump to file or symbol (Ctrl+K)"
+              >
+                <Search className="h-3.5 w-3.5" />
+                <span className="hidden sm:inline">Quick Jump…</span>
+                <kbd className="hidden rounded border border-[#344956] bg-[#0C1E2A] px-1.5 py-0.5 text-[10px] text-[#8295A2] md:inline">
+                  Ctrl K
+                </kbd>
+              </button>
 
-      {/* Source viewer modal */}
+              {searchOpen && (
+                <div
+                  className={`${
+                    searchClosing ? "mo-popover-exit" : "mo-popover-enter"
+                  } mo-glass-hud absolute right-0 mt-2 w-80 overflow-hidden p-2 sm:w-96`}
+                >
+                  <div className="relative flex items-center border-b border-[#344956]/70 pb-2">
+                    <Search className="pointer-events-none absolute left-2.5 h-3.5 w-3.5 text-[#8295A2]" />
+                    <input
+                      autoFocus
+                      value={quickQuery}
+                      onChange={(e) => setQuickQuery(e.target.value)}
+                      placeholder="Jump to file, class, or function…"
+                      className="w-full rounded-[8px] bg-[#071721]/80 py-1.5 pr-3 pl-8 text-xs text-[#FFF3E5] placeholder:text-[#8295A2] focus:outline-none"
+                    />
+                  </div>
+                  <div className="mt-1.5 max-h-72 space-y-1 overflow-y-auto">
+                    {quickResults.length === 0 ? (
+                      <div className="px-3 py-4 text-center text-xs text-[#8295A2]">
+                        No matching files or symbols.
+                      </div>
+                    ) : (
+                      quickResults.map((item, idx) => {
+                        const Icon =
+                          item.kind === "file"
+                            ? FileCode2
+                            : item.kind === "class"
+                            ? Box
+                            : Code2;
+                        return (
+                          <button
+                            key={`${item.kind}-${item.sub}-${item.label}-${idx}`}
+                            type="button"
+                            onClick={() => {
+                              closeSearch();
+                              setQuickQuery("");
+                              if (item.path) {
+                                openFileAndExplore(item.path, item.line);
+                              } else if (item.id) {
+                                navigate("impact", { nodeId: item.id });
+                              }
+                            }}
+                            className="flex w-full cursor-pointer items-center gap-2.5 rounded-[8px] px-2.5 py-2 text-left transition-colors hover:bg-[#263744]"
+                          >
+                            <Icon className="h-3.5 w-3.5 shrink-0 text-[#A9B8C2]" />
+                            <div className="min-w-0 flex-1">
+                              <div className="mo-code truncate text-xs font-semibold text-[#FFF3E5]">
+                                {item.label}
+                              </div>
+                              <div className="mo-code truncate text-[10.5px] text-[#8295A2]">
+                                {item.sub}
+                              </div>
+                            </div>
+                            <Badge tone="neutral">{item.kind}</Badge>
+                          </button>
+                        );
+                      })
+                    )}
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {activeView !== "ai" && (
+              <Button size="sm" variant="ghost" onClick={() => navigate("ai")}>
+                <Sparkles className="h-3.5 w-3.5" />
+                <span className="hidden sm:inline">Ask AI</span>
+              </Button>
+            )}
+            <Button size="sm" variant="secondary" onClick={onReset}>
+              <RotateCcw className="h-3.5 w-3.5" />
+              <span className="hidden sm:inline">New Repo</span>
+            </Button>
+          </div>
+        </header>
+
+        {/* Active View (keyed for smooth page transition) */}
+        <main className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-transparent">
+          <div
+            key={`${activeView}-${viewParams.type || ""}`}
+            className="mo-view-enter flex min-h-0 flex-1 flex-col overflow-hidden"
+          >
+            {activeView === "overview" && <Overview {...viewProps} />}
+            {activeView === "explorer" && (
+              <RepoExplorer
+                {...viewProps}
+                selectedFile={selectedFile}
+                setSelectedFile={setSelectedFile}
+              />
+            )}
+            {activeView === "functions" && (
+              <ArchView {...viewProps} defaultTab="knowledge" />
+            )}
+            {activeView === "dependencies" && (
+              <ArchView {...viewProps} defaultTab="dependencies" />
+            )}
+            {activeView === "graph" && (
+              <ArchView {...viewProps} defaultTab="architecture" />
+            )}
+            {activeView === "ai" && <AIAssistant {...viewProps} />}
+            {activeView === "impact" && (
+              <ChangeImpact {...viewProps} initialNodeId={viewParams.nodeId} />
+            )}
+            {activeView === "health" && <CodeHealth {...viewProps} />}
+            {activeView === "detail" && (
+              <DetailView
+                {...viewProps}
+                type={viewParams.type || "files"}
+                onSelectDir={(dir) => navigate("explorer", { dir })}
+              />
+            )}
+          </div>
+        </main>
+      </div>
+
+      {/* Source Viewer Modal */}
       {viewer && (
         <SourceViewer
           sessionId={sessionId}

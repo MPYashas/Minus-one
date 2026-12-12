@@ -11,9 +11,6 @@ If neither key is set, returns a clear 503 so the frontend can display a
 
 import os
 import textwrap
-import urllib.request
-import urllib.error
-import json
 from typing import Any
 
 from fastapi import APIRouter, HTTPException
@@ -63,10 +60,15 @@ def _build_context(result: AnalysisResult) -> str:
     if classes:
         lines.append("\nClasses defined:")
         for cls in classes:
-            bases   = cls.metadata.get("bases", [])
+            bases = [str(b) for b in cls.metadata.get("bases", [])[:3]]
             methods = cls.metadata.get("methods", [])
-            suffix  = f" (extends {', '.join(bases[:3])})" if bases else ""
-            mstr    = f"; methods: {', '.join(methods[:6])}" if methods else ""
+            method_names = [
+                str(m.get("name")) if isinstance(m, dict) else str(m)
+                for m in methods[:6]
+                if (m.get("name") if isinstance(m, dict) else m)
+            ]
+            suffix = f" (extends {', '.join(bases)})" if bases else ""
+            mstr = f"; methods: {', '.join(method_names)}" if method_names else ""
             lines.append(f"  - {cls.id}{suffix}{mstr}")
 
     if functions:
@@ -103,12 +105,15 @@ SYSTEM_PROMPT = textwrap.dedent("""\
 
 def _call_gemini(question: str, context: str) -> tuple[str, str]:
     """Call Google Gemini via the generativelanguage REST API (no SDK needed)."""
+    import json
+    import urllib.error
+    import urllib.request
 
     api_key = os.getenv("GEMINI_API_KEY", "").strip()
     if not api_key:
         raise ValueError("GEMINI_API_KEY is not set.")
 
-    model = os.getenv("GEMINI_MODEL", "gemini-1.5-flash").strip()
+    model = os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite").strip()
     url = (
         f"https://generativelanguage.googleapis.com/v1beta/models/"
         f"{model}:generateContent?key={api_key}"
