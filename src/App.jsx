@@ -3,10 +3,10 @@ import { AlertTriangle } from "lucide-react";
 import UploadForm from "./components/UploadForm";
 import MainLayout from "./components/MainLayout";
 import InteractiveMesh from "./components/InteractiveMesh";
-import ExtractionLoader from "./components/ExtractionLoader";
 import { ToastProvider, useToast } from "./components/ui/ToastProvider";
 import { Button, Card } from "./components/ui/Primitives";
 import { getAnalysis, uploadGithubUrl, uploadRepo } from "./api";
+import { packageFolderAsZip } from "./utils/zipFolder";
 
 class ErrorBoundary extends Component {
   constructor(props) {
@@ -43,14 +43,17 @@ class ErrorBoundary extends Component {
   }
 }
 
-function AppShell() {
+function AppShell({ onMeshModeChange }) {
   const [phase, setPhase] = useState("upload"); // "upload" | "loading" | "dashboard"
-  const [loaderStage, setLoaderStage] = useState("uploading"); // "uploading" | "preparing" | "complete" | "error"
+  const [loaderStage, setLoaderStage] = useState("uploading"); // "packaging" | "uploading" | "analyzing" | "preparing" | "complete" | "error"
+  const [uploadPercent, setUploadPercent] = useState(0);
+  const [summaryPreview, setSummaryPreview] = useState(null);
   const [lastRequest, setLastRequest] = useState(null);
   const [sessionId, setSessionId] = useState(null);
   const [analysisData, setAnalysisData] = useState(null);
   const [uploadError, setUploadError] = useState(null);
   const [backendOk, setBackendOk] = useState(null);
+  const [introMeshMode, setIntroMeshMode] = useState("normal");
   const toast = useToast();
 
   useEffect(() => {
@@ -59,24 +62,67 @@ function AppShell() {
       .catch(() => setBackendOk(false));
   }, []);
 
+  useEffect(() => {
+    if (phase !== "dashboard") {
+      onMeshModeChange?.(phase === "upload" ? introMeshMode : "normal");
+    }
+  }, [phase, introMeshMode, onMeshModeChange]);
+
   const runAnalysis = useCallback(
     async (req) => {
       setLastRequest(req);
       setUploadError(null);
-      setLoaderStage("uploading");
+      setSummaryPreview(null);
+      setUploadPercent(0);
       setPhase("loading");
 
       try {
-        const uploadRes =
-          req.mode === "file"
-            ? await uploadRepo(req.file)
-            : await uploadGithubUrl(req.githubUrl);
+        let uploadRes;
+        if (req.mode === "folder") {
+          setLoaderStage("packaging");
+          const { zipFile } = await packageFolderAsZip(req.entries);
+          setLoaderStage("uploading");
+          uploadRes = await uploadRepo(zipFile, {
+            onUploadProgress: (pct) => {
+              setUploadPercent(pct);
+              if (pct >= 100) {
+                setLoaderStage("analyzing");
+              }
+            },
+          });
+        } else if (req.mode === "file") {
+          setLoaderStage("uploading");
+          uploadRes = await uploadRepo(req.file, {
+            onUploadProgress: (pct) => {
+              setUploadPercent(pct);
+              if (pct >= 100) {
+                setLoaderStage("analyzing");
+              }
+            },
+          });
+        } else {
+          setLoaderStage("analyzing");
+          uploadRes = await uploadGithubUrl(req.githubUrl);
+        }
 
         setLoaderStage("preparing");
         const data = await getAnalysis(uploadRes.session_id);
 
+        const isEmptyRepo =
+          (data?.summary?.file_count ?? 0) === 0 &&
+          (data?.architecture_map?.nodes?.length ?? 0) === 0 &&
+          (data?.dependency_graph?.nodes?.length ?? 0) === 0 &&
+          (data?.knowledge_graph?.nodes?.length ?? 0) === 0;
+
+        if (isEmptyRepo) {
+          throw new Error(
+            "This repository is empty or contains no supported Python, JavaScript, or TypeScript files."
+          );
+        }
+
+        setSummaryPreview(data.summary);
         setLoaderStage("complete");
-        await new Promise((r) => window.setTimeout(r, 420));
+        await new Promise((r) => window.setTimeout(r, 520));
 
         setSessionId(uploadRes.session_id);
         setAnalysisData(data);
@@ -95,34 +141,28 @@ function AppShell() {
   );
 
   const handleReset = () => {
+    onMeshModeChange?.("normal");
     setPhase("upload");
     setAnalysisData(null);
     setSessionId(null);
     setUploadError(null);
+    setSummaryPreview(null);
+    setUploadPercent(0);
     setLastRequest(null);
   };
 
-  if (phase === "loading") {
-    return (
-      <ExtractionLoader
-        sourceLabel={lastRequest?.label}
-        stageHint={loaderStage}
-        error={uploadError}
-        onRetry={lastRequest ? () => runAnalysis(lastRequest) : null}
-        onBack={() => setPhase("upload")}
-      />
-    );
-  }
-
   if (phase === "dashboard" && analysisData) {
     return (
-      <ErrorBoundary>
-        <MainLayout
-          data={analysisData}
-          sessionId={sessionId}
-          onReset={handleReset}
-        />
-      </ErrorBoundary>
+      <div className="mo-view-enter min-h-full">
+        <ErrorBoundary>
+          <MainLayout
+            data={analysisData}
+            sessionId={sessionId}
+            onReset={handleReset}
+            onMeshModeChange={onMeshModeChange}
+          />
+        </ErrorBoundary>
+      </div>
     );
   }
 
@@ -131,17 +171,30 @@ function AppShell() {
       onStartAnalysis={runAnalysis}
       error={uploadError}
       backendOk={backendOk}
+      onIntroModeChange={setIntroMeshMode}
+      isProcessing={phase === "loading"}
+      loaderStage={loaderStage}
+      uploadPercent={uploadPercent}
+      sourceLabel={lastRequest?.label}
+      summaryPreview={summaryPreview}
+      onRetry={lastRequest ? () => runAnalysis(lastRequest) : null}
+      onBackToUpload={() => {
+        setUploadError(null);
+        setPhase("upload");
+      }}
     />
   );
 }
 
 export default function App() {
+  const [meshMode, setMeshMode] = useState("normal");
+
   return (
     <ToastProvider>
       <div className="relative min-h-full bg-[#071721]">
-        <InteractiveMesh />
+        <InteractiveMesh performanceMode={meshMode} />
         <div className="relative z-10 min-h-full">
-          <AppShell />
+          <AppShell onMeshModeChange={setMeshMode} />
         </div>
       </div>
     </ToastProvider>

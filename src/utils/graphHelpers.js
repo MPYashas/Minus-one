@@ -90,8 +90,7 @@ export function createTooltip() {
     .attr("class", "minusone-tooltip")
     .style("position", "fixed")
     .style("pointer-events", "none")
-    .style("background", "rgba(12, 30, 42, 0.94)")
-    .style("backdrop-filter", "blur(12px)")
+    .style("background", "rgba(12, 30, 42, 0.96)")
     .style("border", "1px solid #344956")
     .style("border-radius", "10px")
     .style("padding", "10px 13px")
@@ -102,7 +101,8 @@ export function createTooltip() {
     .style("box-shadow", "0 14px 32px rgba(2, 8, 14, 0.55)")
     .style("opacity", 0)
     .style("transform", "translateY(4px)")
-    .style("transition", "opacity 0.16s ease, transform 0.16s ease")
+    .style("transition", "opacity 0.14s ease, transform 0.14s ease")
+    .style("will-change", "opacity, transform")
     .style("z-index", 9999)
     .style("max-width", "290px")
     .attr("role", "tooltip");
@@ -119,13 +119,18 @@ export function escapeHtml(value) {
   return String(value ?? "").replace(/[&<>"']/g, (character) => replacements[character]);
 }
 
+export function moveTooltip(tooltip, event) {
+  tooltip
+    .style("left", Math.min(window.innerWidth - 300, event.clientX + 14) + "px")
+    .style("top", Math.max(12, event.clientY - 12) + "px");
+}
+
 export function showTooltip(tooltip, event, html) {
   tooltip
     .html(html)
-    .style("left", Math.min(window.innerWidth - 300, event.clientX + 14) + "px")
-    .style("top", Math.max(12, event.clientY - 12) + "px")
     .style("opacity", 1)
     .style("transform", "translateY(0)");
+  moveTooltip(tooltip, event);
 }
 
 export function hideTooltip(tooltip) {

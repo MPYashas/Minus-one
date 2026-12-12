@@ -7,6 +7,7 @@ import {
   fitGraphToView,
   createTooltip,
   showTooltip,
+  moveTooltip,
   hideTooltip,
   addDrag,
   createLegend,
@@ -23,8 +24,20 @@ const FILTER_MODES = [
 export default function KnowledgeGraph({ graph, selectedNodeId, onNodeSelect }) {
   const containerRef = useRef(null);
   const controlsRef = useRef(null);
+  const selectedNodeIdRef = useRef(selectedNodeId);
+  const onNodeSelectRef = useRef(onNodeSelect);
+  const selectionUpdaterRef = useRef(null);
   const [filter, setFilter] = useState("");
   const [mode, setMode] = useState("all");
+
+  useEffect(() => {
+    onNodeSelectRef.current = onNodeSelect;
+  }, [onNodeSelect]);
+
+  useEffect(() => {
+    selectedNodeIdRef.current = selectedNodeId;
+    selectionUpdaterRef.current?.(selectedNodeId);
+  }, [selectedNodeId]);
 
   const { filteredNodes, filteredEdges, stats } = useMemo(() => {
     if (!graph?.nodes?.length) {
@@ -167,6 +180,7 @@ export default function KnowledgeGraph({ graph, selectedNodeId, onNodeSelect }) 
 
       const simulation = d3
         .forceSimulation(nodes)
+        .alphaDecay(nodes.length > 120 ? 0.032 : 0.0228)
         .force(
           "link",
           d3
@@ -185,19 +199,27 @@ export default function KnowledgeGraph({ graph, selectedNodeId, onNodeSelect }) 
         imports: { dash: "3,3", color: "#4F6878", opacity: 0.45, width: 1.1 },
       };
 
-      const link = g
+      const animateEdges = edges.length <= 180;
+      const animateNodes = nodes.length <= 150;
+
+      const linkSelection = g
         .append("g")
         .selectAll("line")
         .data(edges)
         .join("line")
-        .attr("class", "mo-edge-draw")
-        .style("animation-delay", (_d, i) => `${Math.min(i * 5, 240)}ms`)
         .attr("stroke", (d) => edgeStyles[d.type]?.color || "#4F6878")
         .attr("stroke-opacity", (d) => edgeStyles[d.type]?.opacity ?? 0.45)
         .attr("stroke-width", (d) => edgeStyles[d.type]?.width ?? 1.2)
         .attr("stroke-dasharray", (d) => edgeStyles[d.type]?.dash || "none")
-        .attr("marker-end", (d) => edgeStyles[d.type]?.marker || null)
-        .style("transition", "stroke-opacity 0.18s ease, stroke-width 0.18s ease");
+        .attr("marker-end", (d) => edgeStyles[d.type]?.marker || null);
+
+      if (animateEdges) {
+        linkSelection
+          .attr("class", "mo-edge-draw")
+          .style("animation-delay", (_d, i) => `${Math.min(i * 5, 240)}ms`);
+      }
+
+      const link = linkSelection;
 
       const node = g
         .append("g")
@@ -205,7 +227,6 @@ export default function KnowledgeGraph({ graph, selectedNodeId, onNodeSelect }) 
         .data(nodes)
         .join("g")
         .style("cursor", "pointer")
-        .style("transition", "opacity 0.2s ease")
         .call(addDrag(simulation));
 
       const radiusOf = (d) => {
@@ -216,22 +237,31 @@ export default function KnowledgeGraph({ graph, selectedNodeId, onNodeSelect }) 
         return 5;
       };
 
-      const isImportant = (d) => d.id === selectedNodeId || (degree[d.id] || 0) >= 5;
+      const isImportant = (d, selId = selectedNodeIdRef.current) =>
+        d.id === selId || (degree[d.id] || 0) >= 5;
 
-      const inner = node
-        .append("g")
-        .attr("class", "mo-graph-node-enter")
-        .style("animation-delay", (_d, i) => `${Math.min(i * 10, 320)}ms`);
+      const inner = node.append("g");
+      if (animateNodes) {
+        inner
+          .attr("class", "mo-graph-node-enter")
+          .style("animation-delay", (_d, i) => `${Math.min(i * 10, 320)}ms`);
+      }
 
-      inner
+      const halos = inner
         .append("circle")
-        .attr("class", (d) => `mo-kg-halo ${isImportant(d) ? "mo-node-pulse" : ""}`)
+        .attr("class", (d) => `mo-kg-halo ${animateNodes && isImportant(d) ? "mo-node-pulse" : ""}`)
         .attr("r", (d) => radiusOf(d) + 5.5)
         .attr("fill", "none")
         .attr("stroke", "#FFF3E5")
         .attr("stroke-width", 1.4)
-        .attr("stroke-opacity", (d) => (d.id === selectedNodeId ? 0.9 : isImportant(d) ? 0.4 : 0))
+        .attr("stroke-opacity", (d) => (d.id === selectedNodeIdRef.current ? 0.9 : isImportant(d) ? 0.4 : 0))
         .style("pointer-events", "none");
+
+      selectionUpdaterRef.current = (nextSelId) => {
+        halos
+          .attr("class", (d) => `mo-kg-halo ${animateNodes && isImportant(d, nextSelId) ? "mo-node-pulse" : ""}`)
+          .attr("stroke-opacity", (d) => (d.id === nextSelId ? 0.9 : isImportant(d, nextSelId) ? 0.4 : 0));
+      };
 
       inner
         .append("circle")
@@ -306,17 +336,17 @@ export default function KnowledgeGraph({ graph, selectedNodeId, onNodeSelect }) 
             });
         })
         .on("click", (_event, d) => {
-          onNodeSelect?.(d);
+          onNodeSelectRef.current?.(d);
         })
         .on("mousemove", (event) => {
-          showTooltip(tooltip, event, tooltip.html());
+          moveTooltip(tooltip, event);
         })
         .on("mouseout", function (_event, d) {
           hideTooltip(tooltip);
           node.style("opacity", 1);
           d3.select(this)
             .select(".mo-kg-halo")
-            .attr("stroke-opacity", d.id === selectedNodeId ? 0.9 : isImportant(d) ? 0.4 : 0);
+            .attr("stroke-opacity", d.id === selectedNodeIdRef.current ? 0.9 : isImportant(d) ? 0.4 : 0);
           link
             .classed("mo-edge-flow", false)
             .attr("stroke-opacity", (l) => edgeStyles[l.type]?.opacity ?? 0.45)
@@ -332,11 +362,14 @@ export default function KnowledgeGraph({ graph, selectedNodeId, onNodeSelect }) 
         node.attr("transform", (d) => `translate(${d.x},${d.y})`);
       });
 
+      let currentWidth = width;
+      let currentHeight = height;
+
       const fitTimer = window.setTimeout(() => {
-        fitGraphToView(svg, g, zoom, width, height, 68);
+        fitGraphToView(svg, g, zoom, currentWidth, currentHeight, 68);
       }, 380);
 
-      createLegend(
+      const legend = createLegend(
         svg,
         [
           { label: "Class", color: COLORS.class },
@@ -350,23 +383,36 @@ export default function KnowledgeGraph({ graph, selectedNodeId, onNodeSelect }) 
       controlsRef.current = {
         zoomIn: () => svg.transition().duration(220).call(zoom.scaleBy, 1.3),
         zoomOut: () => svg.transition().duration(220).call(zoom.scaleBy, 0.76),
-        fit: () => fitGraphToView(svg, g, zoom, width, height, 68),
+        fit: () => fitGraphToView(svg, g, zoom, currentWidth, currentHeight, 68),
         reheat: () => simulation.alpha(0.6).restart(),
+        resize: (nextW, nextH) => {
+          currentWidth = nextW;
+          currentHeight = nextH;
+          svg.attr("width", nextW).attr("height", nextH);
+          legend.attr("transform", `translate(24, ${Math.max(88, nextH - 118)})`);
+        },
       };
 
       return () => {
         window.clearTimeout(fitTimer);
         simulation.stop();
         tooltip.remove();
+        selectionUpdaterRef.current = null;
         controlsRef.current = null;
       };
     }
 
     let cleanup;
+    let initialized = false;
     const ro = new ResizeObserver((entries) => {
       const { width, height } = entries[0].contentRect;
-      if (cleanup) cleanup();
-      cleanup = draw(width, height);
+      if (width < 10 || height < 10) return;
+      if (!initialized) {
+        initialized = true;
+        cleanup = draw(width, height);
+      } else {
+        controlsRef.current?.resize(width, height);
+      }
     });
     ro.observe(container);
 
@@ -374,7 +420,7 @@ export default function KnowledgeGraph({ graph, selectedNodeId, onNodeSelect }) 
       ro.disconnect();
       if (cleanup) cleanup();
     };
-  }, [graph, filteredNodes, filteredEdges, selectedNodeId, onNodeSelect]);
+  }, [graph, filteredNodes, filteredEdges]);
 
   if (!graph?.nodes?.length) {
     return (

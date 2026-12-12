@@ -1,64 +1,85 @@
-import React, { useEffect, useState } from "react";
-import { CheckCircle2, AlertCircle, RotateCcw, ArrowLeft } from "lucide-react";
+import React from "react";
+import { CheckCircle2, AlertCircle, RotateCcw, ArrowLeft, Loader2 } from "lucide-react";
 import Logo from "./Logo";
 import { Button } from "./ui/Primitives";
 
 const STAGES = [
-  "Initializing repository...",
-  "Extracting files...",
-  "Detecting programming languages...",
-  "Identifying classes and functions...",
-  "Analysing code structure...",
-  "Building dependency relationships...",
-  "Preparing repository overview...",
+  { id: "receive", label: "Receiving repository" },
+  { id: "extract", label: "Extracting files" },
+  { id: "structure", label: "Scanning project structure" },
+  { id: "languages", label: "Identifying programming languages" },
+  { id: "dependencies", label: "Analysing dependencies" },
+  { id: "relationships", label: "Generating code relationships" },
+  { id: "prepare", label: "Preparing the visualization" },
 ];
+
+function getStageStatus(index, stageHint, failedStep) {
+  if (stageHint === "complete") return "completed";
+  if (stageHint === "error") {
+    if (index < failedStep) return "completed";
+    if (index === failedStep) return "error";
+    return "pending";
+  }
+  if (stageHint === "preparing") {
+    if (index <= 5) return "completed";
+    return "in_progress";
+  }
+  if (stageHint === "analyzing") {
+    if (index === 0) return "completed";
+    if (index >= 1 && index <= 5) return "in_progress";
+    return "pending";
+  }
+  // "packaging" or "uploading"
+  if (index === 0) return "in_progress";
+  return "pending";
+}
 
 export default function ExtractionLoader({
   sourceLabel,
-  stageHint, // "uploading" | "preparing" | "complete" | "error"
+  stageHint, // "packaging" | "uploading" | "analyzing" | "preparing" | "complete" | "error"
+  uploadPercent = 0,
+  summaryPreview = null,
   error,
   onRetry,
   onBack,
+  embedded = false,
 }) {
-  const [stageIndex, setStageIndex] = useState(0);
-
-  useEffect(() => {
-    if (stageHint === "error") return;
-    if (stageHint === "complete") {
-      setStageIndex(STAGES.length - 1);
-      return;
-    }
-    if (stageHint === "preparing") {
-      setStageIndex(STAGES.length - 1);
-      return;
-    }
-
-    // Advance honestly across backend processing stages while awaiting /api/upload
-    setStageIndex(0);
-    const timers = [
-      window.setTimeout(() => setStageIndex((i) => Math.max(i, 1)), 450),
-      window.setTimeout(() => setStageIndex((i) => Math.max(i, 2)), 1350),
-      window.setTimeout(() => setStageIndex((i) => Math.max(i, 3)), 2400),
-      window.setTimeout(() => setStageIndex((i) => Math.max(i, 4)), 3600),
-      window.setTimeout(() => setStageIndex((i) => Math.max(i, 5)), 5000),
-    ];
-    return () => timers.forEach((t) => window.clearTimeout(t));
-  }, [stageHint, sourceLabel]);
-
   const isComplete = stageHint === "complete";
   const isError = stageHint === "error";
+  const failedStep = stageHint === "error" ? (uploadPercent >= 100 ? 1 : 0) : 0;
 
-  return (
-    <div className="mo-midnight-grid flex min-h-screen flex-col items-center justify-center px-5 py-10 text-[#FFF3E5]">
-      <div className="mo-glass-card mo-view-enter relative w-full max-w-lg overflow-hidden p-7 sm:p-9">
+  let statusHeadline = "Receiving repository…";
+  let statusBadge = `${uploadPercent}%`;
+
+  if (stageHint === "packaging") {
+    statusHeadline = "Bundling selected folder…";
+    statusBadge = "Local";
+  } else if (stageHint === "uploading") {
+    statusHeadline = uploadPercent > 0 ? "Uploading repository…" : "Sending repository to engine…";
+    statusBadge = uploadPercent > 0 ? `${uploadPercent}%` : "Starting";
+  } else if (stageHint === "analyzing") {
+    statusHeadline = "Server pipeline active (extraction & static analysis)…";
+    statusBadge = "Processing";
+  } else if (stageHint === "preparing") {
+    statusHeadline = "Fetching decoded graph telemetry…";
+    statusBadge = "Finalizing";
+  } else if (isComplete) {
+    statusHeadline = "Analysis complete — opening dashboard…";
+    statusBadge = "100%";
+  }
+
+  const content = (
+    <div
+      className={`mo-upload-frame w-full max-w-[540px] transition-all duration-500 ${
+        isComplete ? "scale-[0.99] opacity-95" : "mo-view-enter"
+      }`}
+    >
+      <div className="mo-upload-surface relative overflow-hidden p-7 sm:p-9">
         {/* Top Brand + Emblem */}
         <div className="flex flex-col items-center text-center">
           <div className="relative mb-5 flex h-24 w-24 items-center justify-center">
-            {/* Subtle orbital rings & particles */}
             <svg
-              className={`absolute inset-0 h-full w-full ${
-                isError ? "" : "mo-orbit-slow"
-              }`}
+              className={`absolute inset-0 h-full w-full ${isError ? "" : "mo-orbit-slow"}`}
               viewBox="0 0 96 96"
               fill="none"
               aria-hidden="true"
@@ -67,17 +88,15 @@ export default function ExtractionLoader({
                 cx="48"
                 cy="48"
                 r="44"
-                stroke="rgba(169, 184, 194, 0.22)"
+                stroke="rgba(34, 211, 238, 0.24)"
                 strokeWidth="1"
                 strokeDasharray="4 6"
               />
-              <circle cx="48" cy="4" r="2.2" fill="#FFF3E5" fillOpacity="0.8" />
-              <circle cx="92" cy="48" r="1.8" fill="#A9B8C2" fillOpacity="0.65" />
+              <circle cx="48" cy="4" r="2.2" fill="#67E8F9" fillOpacity="0.85" />
+              <circle cx="92" cy="48" r="1.8" fill="#AAB5C5" fillOpacity="0.65" />
             </svg>
             <svg
-              className={`absolute inset-2 h-20 w-20 ${
-                isError ? "" : "mo-orbit-reverse"
-              }`}
+              className={`absolute inset-2 h-20 w-20 ${isError ? "" : "mo-orbit-reverse"}`}
               viewBox="0 0 80 80"
               fill="none"
               aria-hidden="true"
@@ -86,90 +105,108 @@ export default function ExtractionLoader({
                 cx="40"
                 cy="40"
                 r="34"
-                stroke="rgba(52, 73, 86, 0.75)"
+                stroke="rgba(74, 75, 83, 0.8)"
                 strokeWidth="1.2"
                 strokeDasharray="14 10"
               />
-              <circle cx="40" cy="74" r="2" fill="#A9B8C2" fillOpacity="0.85" />
+              <circle cx="40" cy="74" r="2" fill="#2DD4BF" fillOpacity="0.85" />
             </svg>
 
-            <div className="relative z-10 flex h-14 w-14 items-center justify-center rounded-[14px] border border-[#A9B8C2]/25 bg-[#071721]/80 shadow-lg backdrop-blur-md">
+            <div className="relative z-10 flex h-14 w-14 items-center justify-center rounded-[14px] border border-cyan-300/25 bg-[#071721]/85 shadow-[0_0_24px_rgba(34,211,238,0.16)] backdrop-blur-md">
               {isError ? (
                 <AlertCircle className="h-7 w-7 text-rose-300" strokeWidth={1.8} />
               ) : isComplete ? (
-                <CheckCircle2 className="h-7 w-7 text-emerald-300" strokeWidth={1.8} />
+                <CheckCircle2 className="h-7 w-7 text-teal-300" strokeWidth={1.8} />
               ) : (
                 <Logo size={30} />
               )}
             </div>
           </div>
 
-          <div className="text-[11px] font-semibold tracking-[0.18em] text-[#8295A2] uppercase">
+          <div className="text-[11px] font-semibold tracking-[0.18em] text-[#AAB5C5] uppercase">
             Minus One · Analysis Engine
           </div>
-          <h1 className="mt-1.5 text-xl font-bold tracking-tight text-[#FFF3E5]">
+          <h1 className="mt-1.5 text-xl font-bold tracking-tight text-white">
             {isError
-              ? "Repository Extraction Failed"
+              ? "Repository Processing Failed"
               : isComplete
-              ? "Repository Analysis Complete"
-              : "Processing Repository"}
+              ? "Codebase Decoded"
+              : "Decoding Repository"}
           </h1>
           {sourceLabel && (
-            <div className="mo-code mt-2 max-w-full truncate rounded-[8px] border border-[#344956] bg-[#071721]/70 px-3 py-1 text-xs text-[#A9B8C2]">
+            <div className="mo-code mt-2 max-w-full truncate rounded-[8px] border border-[#4A4B53]/75 bg-[#071721]/80 px-3 py-1 text-xs text-[#AAB5C5]">
               {sourceLabel}
             </div>
           )}
         </div>
 
-        {/* Progress Indicator */}
+        {/* Honest Progress Indicator */}
         {!isError && (
           <div className="mt-7 space-y-3">
-            <div className="flex items-center justify-between text-xs">
-              <span
-                key={stageIndex}
-                className="mo-view-enter font-medium text-[#FFF3E5]"
-              >
-                {isComplete ? "Ready — opening Repository Overview…" : STAGES[stageIndex]}
-              </span>
-              <span className="text-[11px] font-semibold text-[#A9B8C2] tabular-nums">
-                {isComplete ? "100%" : "Analyzing"}
+            <div className="flex items-center justify-between gap-2 text-xs">
+              <span className="truncate font-medium text-white">{statusHeadline}</span>
+              <span className="shrink-0 text-[11px] font-semibold text-cyan-200 tabular-nums">
+                {statusBadge}
               </span>
             </div>
 
-            <div className="relative h-1.5 w-full overflow-hidden rounded-full bg-[#071721]/85 ring-1 ring-[#344956]/70">
+            <div className="relative h-1.5 w-full overflow-hidden rounded-full bg-[#071721]/90 ring-1 ring-[#4A4B53]/70">
               {isComplete ? (
-                <div className="h-full w-full rounded-full bg-emerald-300/90 transition-all duration-300" />
+                <div className="h-full w-full rounded-full bg-gradient-to-r from-cyan-400 to-teal-300 transition-all duration-300" />
+              ) : stageHint === "uploading" && uploadPercent > 0 ? (
+                <div
+                  className="h-full rounded-full bg-gradient-to-r from-cyan-400/80 to-teal-300 transition-all duration-150"
+                  style={{ width: `${Math.max(8, uploadPercent)}%` }}
+                />
               ) : (
-                <div className="mo-scan-bar h-full w-2/5 rounded-full bg-gradient-to-r from-[#344956] via-[#FFF3E5] to-[#344956]" />
+                <div className="mo-scan-bar h-full w-2/5 rounded-full bg-gradient-to-r from-[#0D1A2F] via-cyan-300/85 to-[#0D1A2F]" />
               )}
             </div>
 
-            {/* Stage checklist */}
-            <div className="mt-4 grid grid-cols-1 gap-1.5 rounded-[10px] border border-[#344956]/70 bg-[#071721]/55 p-3.5">
-              {STAGES.map((label, idx) => {
-                const done = isComplete || idx < stageIndex;
-                const current = !isComplete && idx === stageIndex;
+            {summaryPreview && isComplete && (
+              <div className="flex items-center justify-center gap-3 pt-1 text-[11px] font-medium text-teal-200/90">
+                <span>{(summaryPreview.file_count ?? 0).toLocaleString()} files</span>
+                <span>·</span>
+                <span>{(summaryPreview.function_count ?? 0).toLocaleString()} functions</span>
+                <span>·</span>
+                <span>{(summaryPreview.class_count ?? 0).toLocaleString()} classes</span>
+              </div>
+            )}
+
+            {/* 7-Stage Checklist */}
+            <div className="mt-4 grid grid-cols-1 gap-2 rounded-[12px] border border-[#4A4B53]/65 bg-[#071721]/65 p-4">
+              {STAGES.map((stage, idx) => {
+                const status = getStageStatus(idx, stageHint, failedStep);
                 return (
                   <div
-                    key={label}
-                    className={`flex items-center gap-2.5 text-xs transition-all duration-200 ${
-                      done
-                        ? "text-[#A9B8C2]"
-                        : current
-                        ? "font-semibold text-[#FFF3E5]"
-                        : "text-[#8295A2]/55"
+                    key={stage.id}
+                    className={`flex items-center justify-between gap-3 text-xs transition-all duration-200 ${
+                      status === "completed"
+                        ? "text-[#AAB5C5]"
+                        : status === "in_progress"
+                        ? "font-semibold text-white"
+                        : "text-[#AAB5C5]/45"
                     }`}
                   >
-                    <span
-                      className={`h-2 w-2 shrink-0 rounded-full transition-all duration-200 ${
-                        done
-                          ? "bg-emerald-300"
-                          : current
-                          ? "animate-pulse bg-[#FFF3E5] shadow-[0_0_8px_rgba(255,243,229,0.7)]"
-                          : "bg-[#344956]"
-                      }`}
-                    />
-                    <span className="truncate">{label}</span>
+                    <div className="flex min-w-0 items-center gap-2.5">
+                      {status === "completed" ? (
+                        <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-teal-300" />
+                      ) : status === "in_progress" ? (
+                        <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-cyan-300" />
+                      ) : (
+                        <span className="h-2 w-2 shrink-0 translate-x-[3px] rounded-full bg-[#4A4B53]" />
+                      )}
+                      <span className="truncate">{stage.label}</span>
+                    </div>
+                    <span className="shrink-0 text-[10.5px] font-medium">
+                      {status === "completed" ? (
+                        <span className="text-teal-300/90">Done</span>
+                      ) : status === "in_progress" ? (
+                        <span className="text-cyan-200/90">Active</span>
+                      ) : (
+                        <span className="text-[#AAB5C5]/40">Pending</span>
+                      )}
+                    </span>
                   </div>
                 );
               })}
@@ -198,6 +235,14 @@ export default function ExtractionLoader({
           </div>
         )}
       </div>
+    </div>
+  );
+
+  if (embedded) return content;
+
+  return (
+    <div className="mo-midnight-grid flex min-h-screen flex-col items-center justify-center px-5 py-10 text-white">
+      {content}
     </div>
   );
 }

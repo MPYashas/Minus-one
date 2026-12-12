@@ -1,7 +1,62 @@
 import React, { useEffect, useRef } from "react";
 
-export default function InteractiveMesh() {
+// Precomputed quantized RGBA palettes to avoid per-frame string allocations
+const BASE_EDGE_STEPS = 6;
+const BASE_EDGE_COLORS = Array.from({ length: BASE_EDGE_STEPS }, (_, i) => {
+  const alpha = (0.12 + (i / (BASE_EDGE_STEPS - 1)) * 0.34).toFixed(3);
+  return `rgba(79, 104, 120, ${alpha})`;
+});
+
+const BOOST_EDGE_STEPS = 6;
+const BOOST_EDGE_COLORS = Array.from({ length: BOOST_EDGE_STEPS }, (_, i) => {
+  const alpha = (0.14 + (i / (BOOST_EDGE_STEPS - 1)) * 0.34).toFixed(3);
+  return `rgba(169, 184, 194, ${alpha})`;
+});
+
+const SPOKE_STEPS = 5;
+const SPOKE_COLORS = Array.from({ length: SPOKE_STEPS }, (_, i) => {
+  const alpha = (0.05 + (i / (SPOKE_STEPS - 1)) * 0.22).toFixed(3);
+  return `rgba(169, 184, 194, ${alpha})`;
+});
+
+const HALO_STEPS = 4;
+const HALO_COLORS = Array.from({ length: HALO_STEPS }, (_, i) => {
+  const alpha = (0.05 + (i / (HALO_STEPS - 1)) * 0.1).toFixed(3);
+  return `rgba(169, 184, 194, ${alpha})`;
+});
+
+const CORE_STEPS = 5;
+const CORE_COLORS = Array.from({ length: CORE_STEPS }, (_, i) => {
+  const alpha = (0.18 + (i / (CORE_STEPS - 1)) * 0.38).toFixed(3);
+  return `rgba(169, 184, 194, ${alpha})`;
+});
+
+const WARM_STEPS = 4;
+const WARM_COLORS = Array.from({ length: WARM_STEPS }, (_, i) => {
+  const alpha = (0.32 + (i / (WARM_STEPS - 1)) * 0.34).toFixed(3);
+  return `rgba(165, 243, 252, ${alpha})`;
+});
+
+const INTRO_BOOST_COLORS = Array.from({ length: BOOST_EDGE_STEPS }, (_, i) => {
+  const alpha = (0.08 + (i / (BOOST_EDGE_STEPS - 1)) * 0.26).toFixed(3);
+  return `rgba(56, 189, 248, ${alpha})`;
+});
+
+function createBucketBuffers(count) {
+  return Array.from({ length: count }, () => []);
+}
+
+export default function InteractiveMesh({ performanceMode = "normal" }) {
   const canvasRef = useRef(null);
+  const modeRef = useRef(performanceMode);
+  const modeChangedRef = useRef(false);
+
+  useEffect(() => {
+    if (modeRef.current !== performanceMode) {
+      modeRef.current = performanceMode;
+      modeChangedRef.current = true;
+    }
+  }, [performanceMode]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -12,217 +67,542 @@ export default function InteractiveMesh() {
     const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     const isCoarsePointer = window.matchMedia("(pointer: coarse)").matches;
 
+    let disposed = false;
+    let animId = null;
+    let resizeTimer = null;
+    let lastTimestamp = 0;
+    let lastDrawTimestamp = 0;
+    let graphBusyUntil = 0;
+
     let width = window.innerWidth;
     let height = window.innerHeight;
-    let dpr = Math.min(window.devicePixelRatio || 1, 2);
-    let animId = null;
+    let dpr = 1;
+    let graphBlend = modeRef.current === "graph" ? 1 : 0;
+    let introReveal = modeRef.current === "intro" ? 0.04 : 1;
 
     const cursor = {
       x: -9999,
       y: -9999,
+      targetX: -9999,
+      targetY: -9999,
       active: false,
       rippleRadius: 0,
       rippleAlpha: 0,
+      rippleX: -9999,
+      rippleY: -9999,
     };
 
-    const computeCount = () => {
-      const area = width * height;
-      const base = Math.round(area / 21000);
+    const computeBaseCount = (w, h) => {
+      const area = w * h;
+      const base = Math.round(area / 23000);
       const cores = navigator.hardwareConcurrency || 4;
-      const cap = cores <= 4 ? 54 : 78;
-      return Math.max(28, Math.min(cap, base));
+      const mem = navigator.deviceMemory || 8;
+      let cap = cores <= 4 ? 48 : cores <= 8 ? 64 : 74;
+      if (mem <= 4) cap = Math.min(cap, 44);
+      return Math.max(24, Math.min(cap, base));
+    };
+
+    const makeNode = (w, h) => {
+      const depth = 0.45 + Math.random() * 0.55;
+      return {
+        x: Math.random() * w,
+        y: Math.random() * h,
+        vx: (Math.random() - 0.5) * 0.36 * depth,
+        vy: (Math.random() - 0.5) * 0.36 * depth,
+        baseRadius: 1.2 + depth * 1.4,
+        depth,
+        phase: Math.random() * Math.PI * 2,
+        near: 0,
+        linkCount: 0,
+      };
     };
 
     let nodes = [];
-    const initNodes = () => {
-      const count = computeCount();
-      nodes = Array.from({ length: count }, () => {
-        const depth = 0.45 + Math.random() * 0.55;
-        return {
-          x: Math.random() * width,
-          y: Math.random() * height,
-          vx: (Math.random() - 0.5) * 0.38 * depth,
-          vy: (Math.random() - 0.5) * 0.38 * depth,
-          baseRadius: 1.2 + depth * 1.45,
-          depth,
-          phase: Math.random() * Math.PI * 2,
-        };
-      });
+    const syncNodeCount = (targetCount, w, h, prevW, prevH) => {
+      if (nodes.length === 0) {
+        nodes = Array.from({ length: targetCount }, () => makeNode(w, h));
+        return;
+      }
+      const scaleX = prevW > 0 ? w / prevW : 1;
+      const scaleY = prevH > 0 ? h / prevH : 1;
+      for (let i = 0; i < nodes.length; i++) {
+        nodes[i].x = Math.max(-18, Math.min(w + 18, nodes[i].x * scaleX));
+        nodes[i].y = Math.max(-18, Math.min(h + 18, nodes[i].y * scaleY));
+      }
+      while (nodes.length < targetCount) {
+        nodes.push(makeNode(w, h));
+      }
+      if (nodes.length > targetCount) {
+        nodes.length = targetCount;
+      }
     };
 
-    const resize = () => {
-      width = window.innerWidth;
-      height = window.innerHeight;
-      dpr = Math.min(window.devicePixelRatio || 1, 2);
-      canvas.width = Math.floor(width * dpr);
-      canvas.height = Math.floor(height * dpr);
-      canvas.style.width = `${width}px`;
-      canvas.style.height = `${height}px`;
+    const applyCanvasSize = (forceNodeSync = false) => {
+      const nextW = window.innerWidth;
+      const nextH = window.innerHeight;
+      const isGraph = modeRef.current === "graph";
+      const targetDpr = isGraph ? 1 : Math.min(window.devicePixelRatio || 1, 1.5);
+      const pixelW = Math.max(1, Math.floor(nextW * targetDpr));
+      const pixelH = Math.max(1, Math.floor(nextH * targetDpr));
+
+      const sizeChanged =
+        pixelW !== canvas.width ||
+        pixelH !== canvas.height ||
+        nextW !== width ||
+        nextH !== height ||
+        targetDpr !== dpr;
+
+      if (!sizeChanged && !forceNodeSync) return false;
+
+      const prevW = width;
+      const prevH = height;
+      width = nextW;
+      height = nextH;
+      dpr = targetDpr;
+
+      if (canvas.width !== pixelW) canvas.width = pixelW;
+      if (canvas.height !== pixelH) canvas.height = pixelH;
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      initNodes();
+
+      syncNodeCount(computeBaseCount(width, height), width, height, prevW, prevH);
+      return true;
     };
 
-    resize();
+    // Preallocated bucket buffers (stores flat [x1, y1, x2, y2] or [x, y, r])
+    const baseBuckets = createBucketBuffers(BASE_EDGE_STEPS);
+    const boostBuckets = createBucketBuffers(BOOST_EDGE_STEPS);
+    const spokeBuckets = createBucketBuffers(SPOKE_STEPS);
+    const haloBuckets = createBucketBuffers(HALO_STEPS);
+    const coreBuckets = createBucketBuffers(CORE_STEPS);
+    const warmBuckets = createBucketBuffers(WARM_STEPS);
 
-    const onMouseMove = (e) => {
-      if (isCoarsePointer || reducedMotion) return;
-      const dx = e.clientX - cursor.x;
-      const dy = e.clientY - cursor.y;
-      if (Math.hypot(dx, dy) > 42 && cursor.active) {
-        cursor.rippleRadius = 12;
-        cursor.rippleAlpha = 0.28;
+    const clearBuckets = () => {
+      for (let i = 0; i < BASE_EDGE_STEPS; i++) baseBuckets[i].length = 0;
+      for (let i = 0; i < BOOST_EDGE_STEPS; i++) boostBuckets[i].length = 0;
+      for (let i = 0; i < SPOKE_STEPS; i++) spokeBuckets[i].length = 0;
+      for (let i = 0; i < HALO_STEPS; i++) haloBuckets[i].length = 0;
+      for (let i = 0; i < CORE_STEPS; i++) coreBuckets[i].length = 0;
+      for (let i = 0; i < WARM_STEPS; i++) warmBuckets[i].length = 0;
+    };
+
+    const drawFrame = (dtSec) => {
+      const currentMode = modeRef.current;
+      const targetBlend = currentMode === "graph" ? 1 : 0;
+      if (Math.abs(targetBlend - graphBlend) < 0.01) {
+        graphBlend = targetBlend;
+      } else {
+        const blendRate = 1 - Math.exp(-8 * dtSec);
+        graphBlend += (targetBlend - graphBlend) * blendRate;
       }
-      cursor.x = e.clientX;
-      cursor.y = e.clientY;
-      cursor.active = true;
-    };
 
-    const onMouseLeave = () => {
-      cursor.active = false;
-    };
+      const targetReveal = currentMode === "intro" ? 0.72 : 1;
+      if (Math.abs(targetReveal - introReveal) < 0.01) {
+        introReveal = targetReveal;
+      } else {
+        const revealSpeed = currentMode === "intro" ? 1.55 : 3.2;
+        introReveal += (targetReveal - introReveal) * (1 - Math.exp(-revealSpeed * dtSec));
+      }
 
-    const maxDist = 170;
-    const cursorRadius = 210;
+      const isGraphActive = graphBlend > 0.5;
+      const totalNodes = nodes.length;
+      const minGraphNodes = Math.max(14, Math.round(totalNodes * 0.42));
+      const activeCount = Math.round(totalNodes - (totalNodes - minGraphNodes) * graphBlend);
 
-    const renderFrame = () => {
-      ctx.clearRect(0, 0, width, height);
+      const motionScale = (1 - graphBlend * 0.55) * (currentMode === "intro" ? 0.78 : 1);
+      const dtFrames = Math.min(2.4, Math.max(0.4, dtSec * 60));
 
-      for (let i = 0; i < nodes.length; i++) {
+      // Smooth, responsive cursor interpolation
+      if (cursor.active && !isCoarsePointer && !reducedMotion) {
+        const follow = 1 - Math.exp(-20 * dtSec);
+        cursor.x += (cursor.targetX - cursor.x) * follow;
+        cursor.y += (cursor.targetY - cursor.y) * follow;
+      }
+
+      const maxDist = 166 - graphBlend * 42;
+      const maxDistSq = maxDist * maxDist;
+      const invMaxDist = 1 / maxDist;
+      const maxLinksPerNode = isGraphActive ? 2 : 5;
+
+      const cursorRadius = 205 - graphBlend * 75;
+      const cursorRadiusSq = cursorRadius * cursorRadius;
+      const invCursorRadius = 1 / cursorRadius;
+      const cursorActive = cursor.active && !isCoarsePointer && !reducedMotion;
+      const cx = cursor.x;
+      const cy = cursor.y;
+      const forceScale = (0.025 - graphBlend * 0.015) * dtFrames;
+
+      // 1. Update particles
+      for (let i = 0; i < activeCount; i++) {
         const p = nodes[i];
+        p.linkCount = 0;
+        p.near = 0;
+
         if (!reducedMotion) {
-          p.phase += 0.009 * p.depth;
-          p.x += p.vx + Math.cos(p.phase) * 0.09 * p.depth;
-          p.y += p.vy + Math.sin(p.phase) * 0.09 * p.depth;
+          p.phase += 0.0085 * p.depth * motionScale * dtFrames;
+          p.x += (p.vx + Math.cos(p.phase) * 0.085 * p.depth) * motionScale * dtFrames;
+          p.y += (p.vy + Math.sin(p.phase) * 0.085 * p.depth) * motionScale * dtFrames;
 
-          if (cursor.active && !isCoarsePointer) {
-            const dx = cursor.x - p.x;
-            const dy = cursor.y - p.y;
-            const dist = Math.hypot(dx, dy);
-            if (dist > 1 && dist < cursorRadius) {
-              const force = (1 - dist / cursorRadius) * 0.026 * p.depth;
-              p.x += dx * force;
-              p.y += dy * force;
-            }
-          }
-
-          if (p.x < -20) p.x = width + 20;
-          else if (p.x > width + 20) p.x = -20;
-          if (p.y < -20) p.y = height + 20;
-          else if (p.y > height + 20) p.y = -20;
-        }
-      }
-
-      ctx.lineWidth = 0.9;
-      for (let i = 0; i < nodes.length; i++) {
-        const a = nodes[i];
-        for (let j = i + 1; j < nodes.length; j++) {
-          const b = nodes[j];
-          const dx = a.x - b.x;
-          const dy = a.y - b.y;
-          const dist = Math.hypot(dx, dy);
-          if (dist < maxDist) {
-            const closeness = 1 - dist / maxDist;
-            let boost = 0;
-            if (cursor.active && !isCoarsePointer) {
-              const midX = (a.x + b.x) * 0.5;
-              const midY = (a.y + b.y) * 0.5;
-              const cDist = Math.hypot(cursor.x - midX, cursor.y - midY);
-              if (cDist < cursorRadius) {
-                boost = (1 - cDist / cursorRadius) * 0.3;
+          if (cursorActive) {
+            const dx = cx - p.x;
+            const dy = cy - p.y;
+            if (Math.abs(dx) < cursorRadius && Math.abs(dy) < cursorRadius) {
+              const distSq = dx * dx + dy * dy;
+              if (distSq > 1 && distSq < cursorRadiusSq) {
+                const dist = Math.sqrt(distSq);
+                const near = 1 - dist * invCursorRadius;
+                p.near = near;
+                const force = near * forceScale * p.depth;
+                p.x += dx * force;
+                p.y += dy * force;
               }
             }
-            const alpha = closeness * 0.24 * ((a.depth + b.depth) * 0.5) + boost;
-            ctx.strokeStyle = boost > 0.05
-              ? `rgba(169, 184, 194, ${Math.min(0.45, alpha)})`
-              : `rgba(52, 73, 86, ${Math.min(0.42, alpha * 1.65)})`;
-            ctx.beginPath();
-            ctx.moveTo(a.x, a.y);
-            ctx.lineTo(b.x, b.y);
-            ctx.stroke();
           }
+
+          if (p.x < -18) p.x = width + 18;
+          else if (p.x > width + 18) p.x = -18;
+          if (p.y < -18) p.y = height + 18;
+          else if (p.y > height + 18) p.y = -18;
         }
       }
 
-      if (cursor.active && !isCoarsePointer && !reducedMotion) {
-        for (let i = 0; i < nodes.length; i++) {
-          const p = nodes[i];
-          const d = Math.hypot(cursor.x - p.x, cursor.y - p.y);
-          if (d < cursorRadius * 0.85) {
-            const alpha = (1 - d / (cursorRadius * 0.85)) * 0.28;
-            ctx.strokeStyle = `rgba(169, 184, 194, ${alpha})`;
-            ctx.beginPath();
-            ctx.moveTo(cursor.x, cursor.y);
-            ctx.lineTo(p.x, p.y);
-            ctx.stroke();
+      clearBuckets();
+
+      // 2. Collect edges into quantized style buckets (early bbox + squared dist + degree cap)
+      const spokeRadius = cursorRadius * 0.84;
+      const spokeRadiusSq = spokeRadius * spokeRadius;
+      const invSpokeRadius = 1 / spokeRadius;
+      const showSpokes = cursorActive && graphBlend < 0.85;
+
+      for (let i = 0; i < activeCount; i++) {
+        const a = nodes[i];
+
+        if (showSpokes && a.near > 0) {
+          const dx = cx - a.x;
+          const dy = cy - a.y;
+          const distSq = dx * dx + dy * dy;
+          if (distSq < spokeRadiusSq) {
+            const closeness = 1 - Math.sqrt(distSq) * invSpokeRadius;
+            const weight = closeness * (1 - graphBlend * 0.85);
+            const idx = Math.min(SPOKE_STEPS - 1, Math.floor(weight * SPOKE_STEPS));
+            spokeBuckets[idx].push(cx, cy, a.x, a.y);
           }
         }
 
-        if (cursor.rippleAlpha > 0.01) {
-          cursor.rippleRadius += 2.3;
-          cursor.rippleAlpha *= 0.94;
-          ctx.strokeStyle = `rgba(169, 184, 194, ${cursor.rippleAlpha})`;
-          ctx.lineWidth = 1;
+        if (a.linkCount >= maxLinksPerNode) continue;
+
+        for (let j = i + 1; j < activeCount; j++) {
+          const b = nodes[j];
+          if (b.linkCount >= maxLinksPerNode) continue;
+
+          const dx = a.x - b.x;
+          if (dx > maxDist || dx < -maxDist) continue;
+          const dy = a.y - b.y;
+          if (dy > maxDist || dy < -maxDist) continue;
+
+          const distSq = dx * dx + dy * dy;
+          if (distSq >= maxDistSq) continue;
+
+          a.linkCount++;
+          b.linkCount++;
+
+          const closeness = 1 - Math.sqrt(distSq) * invMaxDist;
+          let boost = 0;
+
+          if (cursorActive && graphBlend < 0.9) {
+            const midX = (a.x + b.x) * 0.5;
+            const midY = (a.y + b.y) * 0.5;
+            const cdx = cx - midX;
+            const cdy = cy - midY;
+            if (Math.abs(cdx) < cursorRadius && Math.abs(cdy) < cursorRadius) {
+              const cDistSq = cdx * cdx + cdy * cdy;
+              if (cDistSq < cursorRadiusSq) {
+                boost = (1 - Math.sqrt(cDistSq) * invCursorRadius) * (1 - graphBlend * 0.8);
+              }
+            }
+          }
+
+          const depthAvg = (a.depth + b.depth) * 0.5;
+          const intensity = Math.min(1, closeness * depthAvg * (1 - graphBlend * 0.25));
+
+          if (boost > 0.16) {
+            const combined = Math.min(0.99, intensity * 0.55 + boost * 0.65);
+            const idx = Math.min(BOOST_EDGE_STEPS - 1, Math.floor(combined * BOOST_EDGE_STEPS));
+            boostBuckets[idx].push(a.x, a.y, b.x, b.y);
+          } else {
+            const idx = Math.min(BASE_EDGE_STEPS - 1, Math.floor(intensity * BASE_EDGE_STEPS));
+            baseBuckets[idx].push(a.x, a.y, b.x, b.y);
+          }
+
+          if (a.linkCount >= maxLinksPerNode) break;
+        }
+      }
+
+      // 3. Collect particle fills into quantized buckets
+      const drawHalos = graphBlend < 0.7;
+      for (let i = 0; i < activeCount; i++) {
+        const p = nodes[i];
+        const near = p.near;
+        const radius = p.baseRadius + near * (1.05 - graphBlend * 0.6);
+
+        if (drawHalos && (near > 0.18 || p.depth > 0.82)) {
+          const haloWeight = Math.min(0.99, (p.depth * 0.35 + near * 0.65) * (1 - graphBlend));
+          const hIdx = Math.min(HALO_STEPS - 1, Math.floor(haloWeight * HALO_STEPS));
+          haloBuckets[hIdx].push(p.x, p.y, radius * 2.35);
+        }
+
+        if (near > 0.22 && graphBlend < 0.9) {
+          const wIdx = Math.min(WARM_STEPS - 1, Math.floor(near * WARM_STEPS));
+          warmBuckets[wIdx].push(p.x, p.y, radius);
+        } else {
+          const coreWeight = Math.min(0.99, p.depth * (1 - graphBlend * 0.28) + near * 0.35);
+          const cIdx = Math.min(CORE_STEPS - 1, Math.floor(coreWeight * CORE_STEPS));
+          coreBuckets[cIdx].push(p.x, p.y, radius);
+        }
+      }
+
+      // 4. Batched Canvas Rendering (clear full pixel buffer cleanly)
+      ctx.save();
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      ctx.restore();
+      ctx.save();
+      ctx.globalAlpha = introReveal;
+      ctx.lineWidth = isGraphActive ? 0.75 : 0.9;
+
+      for (let b = 0; b < BASE_EDGE_STEPS; b++) {
+        const coords = baseBuckets[b];
+        if (coords.length === 0) continue;
+        ctx.strokeStyle = BASE_EDGE_COLORS[b];
+        ctx.beginPath();
+        for (let k = 0; k < coords.length; k += 4) {
+          ctx.moveTo(coords[k], coords[k + 1]);
+          ctx.lineTo(coords[k + 2], coords[k + 3]);
+        }
+        ctx.stroke();
+      }
+
+      for (let b = 0; b < BOOST_EDGE_STEPS; b++) {
+        const coords = boostBuckets[b];
+        if (coords.length === 0) continue;
+        ctx.strokeStyle = currentMode === "intro" ? INTRO_BOOST_COLORS[b] : BOOST_EDGE_COLORS[b];
+        ctx.beginPath();
+        for (let k = 0; k < coords.length; k += 4) {
+          ctx.moveTo(coords[k], coords[k + 1]);
+          ctx.lineTo(coords[k + 2], coords[k + 3]);
+        }
+        ctx.stroke();
+      }
+
+      if (showSpokes) {
+        for (let b = 0; b < SPOKE_STEPS; b++) {
+          const coords = spokeBuckets[b];
+          if (coords.length === 0) continue;
+          ctx.strokeStyle = SPOKE_COLORS[b];
           ctx.beginPath();
-          ctx.arc(cursor.x, cursor.y, cursor.rippleRadius, 0, Math.PI * 2);
+          for (let k = 0; k < coords.length; k += 4) {
+            ctx.moveTo(coords[k], coords[k + 1]);
+            ctx.lineTo(coords[k + 2], coords[k + 3]);
+          }
           ctx.stroke();
         }
       }
 
-      for (let i = 0; i < nodes.length; i++) {
-        const p = nodes[i];
-        let near = 0;
-        if (cursor.active && !isCoarsePointer) {
-          const d = Math.hypot(cursor.x - p.x, cursor.y - p.y);
-          if (d < cursorRadius) near = 1 - d / cursorRadius;
-        }
-        const radius = p.baseRadius + near * 1.1;
-        const alpha = 0.24 * p.depth + near * 0.4;
+      // Subtle ripple only in normal mode
+      if (cursorActive && graphBlend < 0.4 && cursor.rippleAlpha > 0.015) {
+        cursor.rippleRadius += 2.2 * dtFrames;
+        cursor.rippleAlpha *= Math.pow(0.94, dtFrames);
+        ctx.strokeStyle = `rgba(169, 184, 194, ${(cursor.rippleAlpha * (1 - graphBlend * 2)).toFixed(3)})`;
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.arc(cursor.rippleX, cursor.rippleY, cursor.rippleRadius, 0, Math.PI * 2);
+        ctx.stroke();
+      }
 
-        if (near > 0.15 || p.depth > 0.8) {
-          ctx.fillStyle = `rgba(169, 184, 194, ${Math.min(0.16, alpha * 0.25)})`;
+      if (drawHalos) {
+        for (let b = 0; b < HALO_STEPS; b++) {
+          const items = haloBuckets[b];
+          if (items.length === 0) continue;
+          ctx.fillStyle = HALO_COLORS[b];
           ctx.beginPath();
-          ctx.arc(p.x, p.y, radius * 2.5, 0, Math.PI * 2);
+          for (let k = 0; k < items.length; k += 3) {
+            const x = items[k];
+            const y = items[k + 1];
+            const r = items[k + 2];
+            ctx.moveTo(x + r, y);
+            ctx.arc(x, y, r, 0, Math.PI * 2);
+          }
           ctx.fill();
         }
+      }
 
-        ctx.fillStyle = near > 0.2
-          ? `rgba(255, 243, 229, ${Math.min(0.65, alpha)})`
-          : `rgba(169, 184, 194, ${Math.min(0.46, alpha)})`;
+      for (let b = 0; b < CORE_STEPS; b++) {
+        const items = coreBuckets[b];
+        if (items.length === 0) continue;
+        ctx.fillStyle = CORE_COLORS[b];
         ctx.beginPath();
-        ctx.arc(p.x, p.y, radius, 0, Math.PI * 2);
+        for (let k = 0; k < items.length; k += 3) {
+          const x = items[k];
+          const y = items[k + 1];
+          const r = items[k + 2];
+          ctx.moveTo(x + r, y);
+          ctx.arc(x, y, r, 0, Math.PI * 2);
+        }
         ctx.fill();
       }
 
-      if (!reducedMotion && !document.hidden) {
-        animId = window.requestAnimationFrame(renderFrame);
+      for (let b = 0; b < WARM_STEPS; b++) {
+        const items = warmBuckets[b];
+        if (items.length === 0) continue;
+        ctx.fillStyle = WARM_COLORS[b];
+        ctx.beginPath();
+        for (let k = 0; k < items.length; k += 3) {
+          const x = items[k];
+          const y = items[k + 1];
+          const r = items[k + 2];
+          ctx.moveTo(x + r, y);
+          ctx.arc(x, y, r, 0, Math.PI * 2);
+        }
+        ctx.fill();
+      }
+
+      ctx.restore();
+    };
+
+    const scheduleNext = () => {
+      if (disposed || reducedMotion || document.hidden || animId !== null) return;
+      animId = window.requestAnimationFrame(tick);
+    };
+
+    const tick = (now) => {
+      animId = null;
+      if (disposed || document.hidden) return;
+
+      if (modeChangedRef.current) {
+        modeChangedRef.current = false;
+        applyCanvasSize(false);
+      }
+
+      if (!lastTimestamp) {
+        lastTimestamp = now;
+        lastDrawTimestamp = now;
+        drawFrame(1 / 60);
+        scheduleNext();
+        return;
+      }
+
+      // Adaptive frame pacing: ~60fps on normal pages, ~30fps on graph pages,
+      // and ~20fps briefly during active graph zoom/drag bursts so D3 gets priority.
+      const isGraph = modeRef.current === "graph";
+      let minInterval = 0;
+      if (isGraph) {
+        minInterval = now < graphBusyUntil ? 46 : 31;
+      }
+
+      const sinceDraw = now - lastDrawTimestamp;
+      if (minInterval > 0 && sinceDraw < minInterval) {
+        scheduleNext();
+        return;
+      }
+
+      const dtSec = Math.min(0.05, Math.max(0.004, sinceDraw / 1000));
+      lastTimestamp = now;
+      lastDrawTimestamp = now;
+
+      drawFrame(dtSec);
+      scheduleNext();
+    };
+
+    applyCanvasSize(true);
+
+    const onResize = () => {
+      if (resizeTimer !== null) window.clearTimeout(resizeTimer);
+      resizeTimer = window.setTimeout(() => {
+        resizeTimer = null;
+        if (!disposed && applyCanvasSize(false) && reducedMotion) {
+          drawFrame(1 / 60);
+        }
+      }, 120);
+    };
+
+    const onMouseMove = (e) => {
+      if (isCoarsePointer || reducedMotion) return;
+      if (!cursor.active) {
+        cursor.x = e.clientX;
+        cursor.y = e.clientY;
+        cursor.targetX = e.clientX;
+        cursor.targetY = e.clientY;
+        cursor.active = true;
+        return;
+      }
+
+      const dx = e.clientX - cursor.targetX;
+      const dy = e.clientY - cursor.targetY;
+      if (modeRef.current !== "graph" && dx * dx + dy * dy > 2400 && cursor.rippleAlpha <= 0.08) {
+        cursor.rippleRadius = 12;
+        cursor.rippleAlpha = 0.24;
+        cursor.rippleX = e.clientX;
+        cursor.rippleY = e.clientY;
+      }
+
+      cursor.targetX = e.clientX;
+      cursor.targetY = e.clientY;
+    };
+
+    const onCursorLeave = () => {
+      cursor.active = false;
+    };
+
+    // Detect active wheel/pointer gestures inside graph canvases to yield frame budget
+    const onGraphGesture = (e) => {
+      if (modeRef.current !== "graph") return;
+      if (e.target && typeof e.target.closest === "function" && e.target.closest(".mo-graph-canvas")) {
+        graphBusyUntil = performance.now() + 260;
       }
     };
 
     const onVisibility = () => {
-      if (!document.hidden && !reducedMotion && !animId) {
-        animId = window.requestAnimationFrame(renderFrame);
-      } else if (document.hidden && animId) {
-        window.cancelAnimationFrame(animId);
-        animId = null;
+      if (document.hidden) {
+        if (animId !== null) {
+          window.cancelAnimationFrame(animId);
+          animId = null;
+        }
+      } else if (!reducedMotion) {
+        lastTimestamp = 0;
+        lastDrawTimestamp = 0;
+        scheduleNext();
       }
     };
 
-    window.addEventListener("resize", resize);
+    window.addEventListener("resize", onResize, { passive: true });
     window.addEventListener("mousemove", onMouseMove, { passive: true });
-    window.addEventListener("mouseleave", onMouseLeave);
+    window.addEventListener("wheel", onGraphGesture, { passive: true });
+    window.addEventListener("pointerdown", onGraphGesture, { passive: true });
+    document.addEventListener("mouseleave", onCursorLeave, { passive: true });
+    window.addEventListener("blur", onCursorLeave, { passive: true });
     document.addEventListener("visibilitychange", onVisibility);
 
     if (reducedMotion) {
-      renderFrame();
+      drawFrame(1 / 60);
     } else {
-      animId = window.requestAnimationFrame(renderFrame);
+      scheduleNext();
     }
 
     return () => {
-      if (animId) window.cancelAnimationFrame(animId);
-      window.removeEventListener("resize", resize);
+      disposed = true;
+      if (animId !== null) {
+        window.cancelAnimationFrame(animId);
+        animId = null;
+      }
+      if (resizeTimer !== null) {
+        window.clearTimeout(resizeTimer);
+        resizeTimer = null;
+      }
+      window.removeEventListener("resize", onResize);
       window.removeEventListener("mousemove", onMouseMove);
-      window.removeEventListener("mouseleave", onMouseLeave);
+      window.removeEventListener("wheel", onGraphGesture);
+      window.removeEventListener("pointerdown", onGraphGesture);
+      document.removeEventListener("mouseleave", onCursorLeave);
+      window.removeEventListener("blur", onCursorLeave);
       document.removeEventListener("visibilitychange", onVisibility);
     };
   }, []);
@@ -231,7 +611,8 @@ export default function InteractiveMesh() {
     <canvas
       ref={canvasRef}
       aria-hidden="true"
-      className="pointer-events-none fixed inset-0 z-0"
+      className="pointer-events-none fixed inset-0 z-0 block h-full w-full"
+      style={{ willChange: "transform" }}
     />
   );
 }

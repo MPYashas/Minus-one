@@ -50,8 +50,124 @@
 .mo-midnight-grid {
   background-color: transparent;
   background-image:
-    radial-gradient(circle at 20% 10%, rgba(52, 73, 86, 0.18) 0%, transparent 45%),
-    radial-gradient(circle at 80% 90%, rgba(38, 55, 68, 0.2) 0%, transparent 48%);
+    radial-gradient(circle at 20% 10%, rgba(13, 26, 47, 0.45) 0%, transparent 50%),
+    radial-gradient(circle at 80% 85%, rgba(34, 211, 238, 0.06) 0%, transparent 45%),
+    radial-gradient(circle at 50% 45%, rgba(13, 26, 47, 0.35) 0%, rgba(7, 23, 33, 0.55) 100%);
+}
+
+/* ── Cinematic Opening Animations (Scenes 1–3) ───────────────────────────── */
+@keyframes mo-logo-reveal {
+  0% {
+    opacity: 0;
+    transform: scale(0.84);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.mo-logo-reveal {
+  animation: mo-logo-reveal 1.05s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@keyframes mo-tagline-rise {
+  0% {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.mo-tagline-rise {
+  animation: mo-tagline-rise 0.85s cubic-bezier(0.16, 1, 0.3, 1) 0.48s both;
+}
+
+@keyframes mo-light-sweep {
+  0% {
+    opacity: 0;
+    transform: translateX(-110%) skewX(-16deg);
+  }
+  25% {
+    opacity: 0.9;
+  }
+  100% {
+    opacity: 0;
+    transform: translateX(130%) skewX(-16deg);
+  }
+}
+
+.mo-light-sweep {
+  animation: mo-light-sweep 1.25s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes mo-float-folder {
+  0%, 100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-6px);
+  }
+}
+
+.mo-float-folder {
+  animation: mo-float-folder 4s ease-in-out infinite;
+}
+
+@keyframes mo-border-flow {
+  0% {
+    background-position: 0% 50%;
+  }
+  50% {
+    background-position: 100% 50%;
+  }
+  100% {
+    background-position: 0% 50%;
+  }
+}
+
+.mo-upload-frame {
+  position: relative;
+  border-radius: 18px;
+  padding: 1px;
+  background: linear-gradient(
+    120deg,
+    rgba(74, 75, 83, 0.55),
+    rgba(34, 211, 238, 0.32),
+    rgba(13, 26, 47, 0.8),
+    rgba(45, 212, 191, 0.28),
+    rgba(74, 75, 83, 0.55)
+  );
+  background-size: 240% 240%;
+  animation: mo-border-flow 9s ease infinite;
+  box-shadow:
+    0 24px 64px rgba(2, 8, 14, 0.62),
+    0 0 36px rgba(34, 211, 238, 0.06);
+  transition: box-shadow 0.35s ease, transform 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.mo-upload-frame:hover {
+  box-shadow:
+    0 28px 72px rgba(2, 8, 14, 0.7),
+    0 0 44px rgba(34, 211, 238, 0.14);
+}
+
+.mo-upload-surface {
+  border-radius: 17px;
+  background: linear-gradient(
+    155deg,
+    rgba(13, 26, 47, 0.82) 0%,
+    rgba(7, 23, 33, 0.78) 62%,
+    rgba(74, 75, 83, 0.22) 100%
+  );
+  backdrop-filter: blur(24px) saturate(135%);
+  -webkit-backdrop-filter: blur(24px) saturate(135%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.12),
+    inset 1px 0 0 rgba(34, 211, 238, 0.08);
 }
 
 .mo-graph-canvas {
@@ -61,6 +177,7 @@
     rgba(38, 55, 68, 0.2) 0%,
     rgba(7, 23, 33, 0.45) 82%
   );
+  contain: layout paint;
 }
 
 /* ── Strong Layered Glassmorphism Cards & Hover Lift ────────────────────── */

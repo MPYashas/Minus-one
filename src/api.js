@@ -27,10 +27,55 @@ async function request(path, options = {}, timeoutMs = DEFAULT_TIMEOUT_MS) {
   }
 }
 
-export async function uploadRepo(file) {
+export async function uploadRepo(file, { onUploadProgress } = {}) {
   const formData = new FormData();
   formData.append("file", file);
-  return request("/api/upload", { method: "POST", body: formData });
+
+  if (typeof onUploadProgress !== "function") {
+    return request("/api/upload", { method: "POST", body: formData });
+  }
+
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open("POST", `${BASE_URL}/api/upload`);
+    xhr.timeout = DEFAULT_TIMEOUT_MS;
+
+    xhr.upload.onprogress = (event) => {
+      if (event.lengthComputable && event.total > 0) {
+        const pct = Math.min(100, Math.round((event.loaded / event.total) * 100));
+        onUploadProgress(pct);
+      }
+    };
+
+    xhr.upload.onload = () => {
+      onUploadProgress(100);
+    };
+
+    xhr.onload = () => {
+      let data = null;
+      try {
+        data = JSON.parse(xhr.responseText || "{}");
+      } catch {
+        data = { detail: "Request failed" };
+      }
+
+      if (xhr.status >= 200 && xhr.status < 300) {
+        resolve(data);
+      } else {
+        reject(new Error(data?.detail || "Request failed"));
+      }
+    };
+
+    xhr.onerror = () => {
+      reject(new Error("Could not reach the Minus One backend."));
+    };
+
+    xhr.ontimeout = () => {
+      reject(new Error("The analysis request timed out. Try a smaller repository."));
+    };
+
+    xhr.send(formData);
+  });
 }
 
 export async function uploadGithubUrl(url) {

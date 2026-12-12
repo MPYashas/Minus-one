@@ -51,7 +51,9 @@ const VIEW_TITLES = {
   detail: "Analysis Breakdown",
 };
 
-export default function MainLayout({ data, sessionId, onReset }) {
+const GRAPH_VIEWS = new Set(["functions", "dependencies", "graph"]);
+
+export default function MainLayout({ data, sessionId, onReset, onMeshModeChange }) {
   const [activeView, setActiveView] = useState("overview");
   const [viewParams, setViewParams] = useState({});
   const [sidebarOpen, setSidebarOpen] = useState(false);
@@ -137,6 +139,13 @@ export default function MainLayout({ data, sessionId, onReset }) {
     setSidebarOpen(false);
     if (view === "explorer" && params.dir != null) setSelectedDir(params.dir);
   }, []);
+
+  useEffect(() => {
+    onMeshModeChange?.(GRAPH_VIEWS.has(activeView) ? "graph" : "normal");
+    return () => {
+      onMeshModeChange?.("normal");
+    };
+  }, [activeView, onMeshModeChange]);
 
   const selectDir = useCallback((dir) => {
     setSelectedDir(dir || "");

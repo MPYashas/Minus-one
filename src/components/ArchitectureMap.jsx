@@ -8,6 +8,7 @@ import {
   fitGraphToView,
   createTooltip,
   showTooltip,
+  moveTooltip,
   hideTooltip,
   addDrag,
   createLegend,
@@ -18,6 +19,18 @@ import {
 export default function ArchitectureMap({ graph, selectedNodeId, onNodeSelect }) {
   const containerRef = useRef(null);
   const controlsRef = useRef(null);
+  const selectedNodeIdRef = useRef(selectedNodeId);
+  const onNodeSelectRef = useRef(onNodeSelect);
+  const selectionUpdaterRef = useRef(null);
+
+  useEffect(() => {
+    onNodeSelectRef.current = onNodeSelect;
+  }, [onNodeSelect]);
+
+  useEffect(() => {
+    selectedNodeIdRef.current = selectedNodeId;
+    selectionUpdaterRef.current?.(selectedNodeId);
+  }, [selectedNodeId]);
 
   useEffect(() => {
     if (!containerRef.current || !graph?.nodes?.length) return;
@@ -59,18 +72,24 @@ export default function ArchitectureMap({ graph, selectedNodeId, onNodeSelect })
         .attr("fill", "#A9B8C2")
         .attr("fill-opacity", 0.78);
 
+      const animateEdges = edges.length <= 180;
+      const animateNodes = nodes.length <= 150;
+
       const link = g
         .append("g")
         .selectAll("line")
         .data(edges)
         .join("line")
-        .attr("class", "mo-edge-draw")
-        .style("animation-delay", (_d, i) => `${Math.min(i * 6, 240)}ms`)
         .attr("stroke", COLORS.depends_on)
         .attr("stroke-opacity", 0.54)
         .attr("stroke-width", 1.5)
-        .attr("marker-end", "url(#arch-arrow)")
-        .style("transition", "stroke-opacity 0.18s ease, stroke 0.18s ease");
+        .attr("marker-end", "url(#arch-arrow)");
+
+      if (animateEdges) {
+        link
+          .attr("class", "mo-edge-draw")
+          .style("animation-delay", (_d, i) => `${Math.min(i * 6, 240)}ms`);
+      }
 
       const node = g
         .append("g")
@@ -78,26 +97,29 @@ export default function ArchitectureMap({ graph, selectedNodeId, onNodeSelect })
         .data(nodes)
         .join("g")
         .style("cursor", "pointer")
-        .style("transition", "opacity 0.2s ease")
         .call(addDrag(simulation));
 
+      const isImportant = (d, selId = selectedNodeIdRef.current) =>
+        d.id === selId || !!d.metadata?.has_entry_point;
+
       node.each(function (d, i) {
-        const el = d3.select(this)
-          .append("g")
-          .attr("class", "mo-graph-node-enter")
-          .style("animation-delay", `${Math.min(i * 12, 300)}ms`);
+        const el = d3.select(this).append("g");
+        if (animateNodes) {
+          el.attr("class", "mo-graph-node-enter")
+            .style("animation-delay", `${Math.min(i * 12, 300)}ms`);
+        }
 
         const color = COLORS[d.metadata?.layer] || COLORS.Core;
         const r = nodeRadius(d);
-        const important = d.id === selectedNodeId || !!d.metadata?.has_entry_point;
+        const important = isImportant(d);
 
         el.append("circle")
-          .attr("class", `mo-arch-halo ${important ? "mo-node-pulse" : ""}`)
+          .attr("class", `mo-arch-halo ${animateNodes && important ? "mo-node-pulse" : ""}`)
           .attr("r", r + 5.5)
           .attr("fill", "none")
           .attr("stroke", "#FFF3E5")
           .attr("stroke-width", 1.4)
-          .attr("stroke-opacity", d.id === selectedNodeId ? 0.9 : important ? 0.42 : 0)
+          .attr("stroke-opacity", d.id === selectedNodeIdRef.current ? 0.9 : important ? 0.42 : 0)
           .style("pointer-events", "none");
 
         if (d.metadata?.has_entry_point) {
@@ -132,6 +154,13 @@ export default function ArchitectureMap({ graph, selectedNodeId, onNodeSelect })
           .style("pointer-events", "none");
       });
 
+      const halos = node.selectAll(".mo-arch-halo");
+      selectionUpdaterRef.current = (nextSelId) => {
+        halos
+          .attr("class", (d) => `mo-arch-halo ${animateNodes && isImportant(d, nextSelId) ? "mo-node-pulse" : ""}`)
+          .attr("stroke-opacity", (d) => (d.id === nextSelId ? 0.9 : isImportant(d, nextSelId) ? 0.42 : 0));
+      };
+
       node
         .on("mouseover", function (event, d) {
           const layer = escapeHtml(d.metadata?.layer || "Core");
@@ -148,17 +177,17 @@ export default function ArchitectureMap({ graph, selectedNodeId, onNodeSelect })
             .attr("stroke", (l) => (l.source.id === d.id || l.target.id === d.id ? "#FFF3E5" : COLORS.depends_on));
         })
         .on("click", (_event, d) => {
-          onNodeSelect?.(d);
+          onNodeSelectRef.current?.(d);
         })
         .on("mousemove", (event) => {
-          showTooltip(tooltip, event, tooltip.html());
+          moveTooltip(tooltip, event);
         })
         .on("mouseout", function (_event, d) {
           hideTooltip(tooltip);
-          const important = d.id === selectedNodeId || !!d.metadata?.has_entry_point;
+          const important = isImportant(d);
           d3.select(this)
             .select(".mo-arch-halo")
-            .attr("stroke-opacity", d.id === selectedNodeId ? 0.9 : important ? 0.42 : 0);
+            .attr("stroke-opacity", d.id === selectedNodeIdRef.current ? 0.9 : important ? 0.42 : 0);
           link
             .classed("mo-edge-flow", false)
             .attr("stroke-opacity", 0.54)
@@ -174,39 +203,57 @@ export default function ArchitectureMap({ graph, selectedNodeId, onNodeSelect })
         node.attr("transform", (d) => `translate(${d.x},${d.y})`);
       });
 
+      let currentWidth = width;
+      let currentHeight = height;
+
       const fitTimer = window.setTimeout(() => {
-        fitGraphToView(svg, g, zoom, width, height, 68);
+        fitGraphToView(svg, g, zoom, currentWidth, currentHeight, 68);
       }, 380);
 
       const layers = [...new Set(nodes.map((n) => n.metadata?.layer).filter(Boolean))];
-      if (layers.length > 0) {
-        createLegend(
-          svg,
-          layers.map((l) => ({ label: l, color: COLORS[l] || COLORS.Core })),
-          { x: 24, y: Math.max(88, height - (layers.length * 24 + 26)) }
-        );
-      }
+      const legend = layers.length > 0
+        ? createLegend(
+            svg,
+            layers.map((l) => ({ label: l, color: COLORS[l] || COLORS.Core })),
+            { x: 24, y: Math.max(88, height - (layers.length * 24 + 26)) }
+          )
+        : null;
 
       controlsRef.current = {
         zoomIn: () => svg.transition().duration(220).call(zoom.scaleBy, 1.3),
         zoomOut: () => svg.transition().duration(220).call(zoom.scaleBy, 0.76),
-        fit: () => fitGraphToView(svg, g, zoom, width, height, 68),
+        fit: () => fitGraphToView(svg, g, zoom, currentWidth, currentHeight, 68),
         reheat: () => simulation.alpha(0.6).restart(),
+        resize: (nextW, nextH) => {
+          currentWidth = nextW;
+          currentHeight = nextH;
+          svg.attr("width", nextW).attr("height", nextH);
+          if (legend) {
+            legend.attr("transform", `translate(24, ${Math.max(88, nextH - (layers.length * 24 + 26))})`);
+          }
+        },
       };
 
       return () => {
         window.clearTimeout(fitTimer);
         simulation.stop();
         tooltip.remove();
+        selectionUpdaterRef.current = null;
         controlsRef.current = null;
       };
     }
 
     let cleanup;
+    let initialized = false;
     const ro = new ResizeObserver((entries) => {
       const { width, height } = entries[0].contentRect;
-      if (cleanup) cleanup();
-      cleanup = draw(width, height);
+      if (width < 10 || height < 10) return;
+      if (!initialized) {
+        initialized = true;
+        cleanup = draw(width, height);
+      } else {
+        controlsRef.current?.resize(width, height);
+      }
     });
     ro.observe(container);
 
@@ -214,7 +261,7 @@ export default function ArchitectureMap({ graph, selectedNodeId, onNodeSelect })
       ro.disconnect();
       if (cleanup) cleanup();
     };
-  }, [graph, selectedNodeId, onNodeSelect]);
+  }, [graph]);
 
   if (!graph?.nodes?.length) {
     return (

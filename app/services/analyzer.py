@@ -62,6 +62,11 @@ def analyze(repo_path: Path) -> tuple[AnalysisResult, dict, list]:
     ``source_files`` maps POSIX relative paths to text content (for the
     source viewer) and ``file_index`` describes every viewable file.
     """
+    try:
+        repo_path = repo_path.resolve(strict=True)
+    except OSError:
+        pass
+
     file_infos = []
     source_files: dict[str, str] = {}
     file_index: list[dict] = []
