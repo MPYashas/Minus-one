@@ -105,7 +105,9 @@ SYSTEM_PROMPT = textwrap.dedent("""\
 
 def _call_gemini(question: str, context: str) -> tuple[str, str]:
     """Call Google Gemini via the generativelanguage REST API (no SDK needed)."""
-    import urllib.request, urllib.error, json
+    import json
+    import urllib.error
+    import urllib.request
 
     api_key = os.getenv("GEMINI_API_KEY", "").strip()
     if not api_key:
