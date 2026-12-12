@@ -5,7 +5,7 @@ import MainLayout from "./components/MainLayout";
 import InteractiveMesh from "./components/InteractiveMesh";
 import { ToastProvider, useToast } from "./components/ui/ToastProvider";
 import { Button, Card } from "./components/ui/Primitives";
-import { getAnalysis, uploadGithubUrl, uploadRepo } from "./api";
+import { checkHealth, getAnalysis, uploadGithubUrl, uploadRepo } from "./api";
 import { packageFolderAsZip } from "./utils/zipFolder";
 
 class ErrorBoundary extends Component {
@@ -57,9 +57,17 @@ function AppShell({ onMeshModeChange }) {
   const toast = useToast();
 
   useEffect(() => {
-    fetch("/api/health", { signal: AbortSignal.timeout(5000) })
-      .then((r) => (r.ok ? setBackendOk(true) : setBackendOk(false)))
-      .catch(() => setBackendOk(false));
+    let cancelled = false;
+    checkHealth()
+      .then(() => {
+        if (!cancelled) setBackendOk(true);
+      })
+      .catch(() => {
+        if (!cancelled) setBackendOk(false);
+      });
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   useEffect(() => {

@@ -1,4 +1,4 @@
-const BASE_URL = import.meta.env.VITE_API_URL || "";
+const BASE_URL = (import.meta.env.VITE_API_URL || "").replace(/\/+$/, "");
 const DEFAULT_TIMEOUT_MS = 150_000;
 
 async function request(path, options = {}, timeoutMs = DEFAULT_TIMEOUT_MS) {
@@ -25,6 +25,10 @@ async function request(path, options = {}, timeoutMs = DEFAULT_TIMEOUT_MS) {
   } finally {
     window.clearTimeout(timer);
   }
+}
+
+export async function checkHealth() {
+  return request("/api/health", {}, 45_000);
 }
 
 export async function uploadRepo(file, { onUploadProgress } = {}) {
