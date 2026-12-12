@@ -28,7 +28,7 @@ services:
         fromService:
           type: web
           name: minus-one-api
-          property: host
+          envVarKey: RENDER_EXTERNAL_URL
     routes:
       - type: rewrite
         source: /*
