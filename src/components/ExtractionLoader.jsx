@@ -1,6 +1,6 @@
 import React from "react";
 import { CheckCircle2, AlertCircle, RotateCcw, ArrowLeft, Loader2 } from "lucide-react";
-import Logo from "./Logo";
+import MinusOneWordmark from "./MinusOneWordmark";
 import { Button } from "./ui/Primitives";
 
 const STAGES = [
@@ -118,7 +118,7 @@ export default function ExtractionLoader({
               ) : isComplete ? (
                 <CheckCircle2 className="h-7 w-7 text-teal-300" strokeWidth={1.8} />
               ) : (
-                <Logo size={30} />
+                <MinusOneWordmark size="xs" />
               )}
             </div>
           </div>

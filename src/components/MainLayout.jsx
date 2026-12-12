@@ -31,7 +31,7 @@ import ChangeImpact from "./views/ChangeImpact";
 import CodeHealth from "./views/CodeHealth";
 import DetailView from "./views/DetailView";
 import SourceViewer from "./SourceViewer";
-import Logo from "./Logo";
+import MinusOneWordmark from "./MinusOneWordmark";
 import { Badge, Button } from "./ui/Primitives";
 import { getFileIndex, resolveSymbolNavigation } from "../api";
 import {
@@ -465,19 +465,16 @@ export default function MainLayout({ data, sessionId, onReset, onMeshModeChange 
         {/* Brand Header */}
         <div className="flex h-14 items-center justify-between border-b border-[#344956]/60 px-4">
           <div className="flex min-w-0 items-center gap-2.5">
-            <Logo size={26} />
-            <div
-              className={`min-w-0 transition-all duration-200 ${
-                collapsed ? "w-0 overflow-hidden opacity-0" : "opacity-100"
-              }`}
-            >
-              <div className="truncate text-sm font-bold tracking-tight text-[#FFF3E5]">
-                Minus One
+            {collapsed ? (
+              <MinusOneWordmark size="sm" compact className="mx-auto" />
+            ) : (
+              <div className="min-w-0">
+                <MinusOneWordmark size="sm" />
+                <div className="mt-0.5 truncate text-[10.5px] text-[#8295A2]">
+                  Code Intelligence
+                </div>
               </div>
-              <div className="truncate text-[10.5px] text-[#8295A2]">
-                Code Intelligence
-              </div>
-            </div>
+            )}
           </div>
 
           <button

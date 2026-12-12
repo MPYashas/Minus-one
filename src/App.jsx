@@ -54,6 +54,7 @@ function AppShell({ onMeshModeChange }) {
   const [uploadError, setUploadError] = useState(null);
   const [backendOk, setBackendOk] = useState(null);
   const [introMeshMode, setIntroMeshMode] = useState("normal");
+  const [hasAnalyzedInSession, setHasAnalyzedInSession] = useState(false);
   const toast = useToast();
 
   useEffect(() => {
@@ -156,6 +157,7 @@ function AppShell({ onMeshModeChange }) {
 
   const handleReset = () => {
     onMeshModeChange?.("normal");
+    setHasAnalyzedInSession(true);
     setPhase("upload");
     setAnalysisData(null);
     setSessionId(null);
@@ -186,6 +188,7 @@ function AppShell({ onMeshModeChange }) {
       error={uploadError}
       backendOk={backendOk}
       onIntroModeChange={setIntroMeshMode}
+      skipIntroOnMount={hasAnalyzedInSession}
       isProcessing={phase === "loading"}
       loaderStage={loaderStage}
       uploadPercent={uploadPercent}

@@ -7,20 +7,16 @@ import {
   ArrowRight,
   AlertCircle,
   CheckCircle2,
-  RotateCcw,
   SkipForward,
   Upload,
   X,
 } from "lucide-react";
-import Logo from "./Logo";
 import MinusOneWordmark from "./MinusOneWordmark";
 import ExtractionLoader from "./ExtractionLoader";
 import { Button } from "./ui/Primitives";
 import { useToast } from "./ui/ToastProvider";
 import { collectDroppedEntries } from "../utils/zipFolder";
 import { MAX_ZIP_UPLOAD_MB, validateZipFile as validateZip } from "../utils/uploadLimits";
-
-const INTRO_SEEN_KEY = "minusone_intro_seen";
 
 function GitHubIcon({ className = "h-4 w-4" }) {
   return (
@@ -34,15 +30,10 @@ function GitHubIcon({ className = "h-4 w-4" }) {
   );
 }
 
-function getInitialScene() {
-  if (typeof window === "undefined") return "ready";
+function getInitialScene(skipIntroOnMount) {
+  if (typeof window === "undefined" || skipIntroOnMount) return "ready";
   const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-  if (reduced) return "ready";
-  try {
-    return window.localStorage.getItem(INTRO_SEEN_KEY) === "1" ? "returning" : "reveal";
-  } catch {
-    return "reveal";
-  }
+  return reduced ? "ready" : "reveal";
 }
 
 export default function UploadForm({
@@ -50,6 +41,7 @@ export default function UploadForm({
   error,
   backendOk,
   onIntroModeChange,
+  skipIntroOnMount = false,
   isProcessing = false,
   loaderStage = "uploading",
   uploadPercent = 0,
@@ -58,7 +50,7 @@ export default function UploadForm({
   onRetry,
   onBackToUpload,
 }) {
-  const [scene, setScene] = useState(getInitialScene); // "reveal" | "transition" | "returning" | "ready"
+  const [scene, setScene] = useState(() => getInitialScene(skipIntroOnMount)); // "reveal" | "transition" | "ready"
   const [logoFlightStyle, setLogoFlightStyle] = useState(null);
   const [mode, setMode] = useState("file"); // "file" | "github"
   const [selectedSource, setSelectedSource] = useState(null); // { kind: "zip", file } | { kind: "folder", entries, label, count }
@@ -73,14 +65,6 @@ export default function UploadForm({
   const introLogoRef = useRef(null);
   const toast = useToast();
 
-  const markIntroSeen = () => {
-    try {
-      window.localStorage.setItem(INTRO_SEEN_KEY, "1");
-    } catch {
-      // ignore storage failures
-    }
-  };
-
   // Drive Scenes 1 -> 2 -> 3 continuously without reloading
   useEffect(() => {
     if (isProcessing) {
@@ -94,18 +78,12 @@ export default function UploadForm({
       return;
     }
 
-    if (scene === "returning") {
-      onIntroModeChange?.("normal");
-      const t = window.setTimeout(() => setScene("ready"), 340);
-      return () => window.clearTimeout(t);
-    }
-
     if (scene === "reveal") {
-      onIntroModeChange?.("intro");
+      onIntroModeChange?.("normal");
       setLogoFlightStyle(null);
       const t = window.setTimeout(() => {
         setScene("transition");
-      }, 2850);
+      }, 3100);
       return () => window.clearTimeout(t);
     }
 
@@ -129,7 +107,6 @@ export default function UploadForm({
       }
 
       const doneTimer = window.setTimeout(() => {
-        markIntroSeen();
         setScene("ready");
         setLogoFlightStyle(null);
       }, 950);
@@ -138,15 +115,9 @@ export default function UploadForm({
   }, [scene, isProcessing, onIntroModeChange]);
 
   const handleSkipIntro = () => {
-    markIntroSeen();
     setLogoFlightStyle(null);
     setScene("ready");
     onIntroModeChange?.("normal");
-  };
-
-  const handleReplayIntro = () => {
-    setLogoFlightStyle(null);
-    setScene("reveal");
   };
 
   const displayError = error || localError;
@@ -264,8 +235,8 @@ export default function UploadForm({
     (mode === "file" && !!selectedSource) || (mode === "github" && !!githubUrl.trim());
 
   const showIntroOverlay = scene === "reveal" || scene === "transition";
-  const uploadVisible = isProcessing || scene === "transition" || scene === "ready" || scene === "returning";
-  const headerBrandVisible = isProcessing || scene === "ready" || scene === "returning";
+  const uploadVisible = isProcessing || scene === "transition" || scene === "ready";
+  const headerBrandVisible = isProcessing || scene === "ready";
   const folderOpen = isDragging || isDropHovered;
 
   return (
@@ -274,11 +245,11 @@ export default function UploadForm({
       {scene === "transition" && (
         <div
           aria-hidden="true"
-          className="mo-light-sweep pointer-events-none fixed inset-y-0 left-0 z-30 w-1/2 bg-gradient-to-r from-transparent via-white/10 to-transparent blur-2xl"
+          className="mo-light-sweep pointer-events-none fixed inset-y-0 left-0 z-30 w-1/2 bg-gradient-to-r from-transparent via-cyan-300/10 to-transparent blur-2xl"
         />
       )}
 
-      {/* Scene 1 & Scene 2 Continuous Monochrome Intro Overlay */}
+      {/* Scene 1 & Scene 2 Continuous Intro Overlay (blended over existing dark navy & teal background) */}
       {showIntroOverlay && (
         <div
           aria-hidden={scene === "transition"}
@@ -286,37 +257,37 @@ export default function UploadForm({
             scene === "transition" ? "pointer-events-none" : ""
           }`}
         >
-          {/* Pure #000000 backdrop during Stages 1-3, fading smoothly during transition */}
+          {/* Subtle atmospheric vignette that gently softens during transition without hiding mesh */}
           <div
             aria-hidden="true"
-            className={`pointer-events-none fixed inset-0 bg-[#000000] transition-opacity duration-700 ease-out ${
+            className={`pointer-events-none fixed inset-0 bg-[radial-gradient(circle_at_50%_50%,rgba(13,26,47,0.22)_0%,rgba(7,23,33,0.58)_100%)] transition-opacity duration-700 ease-out ${
               scene === "transition" ? "opacity-0" : "opacity-100"
             }`}
           />
 
-          {/* Centered "− one" Logo that glides smoothly to the top-left wordmark */}
+          {/* Centered "− one" Logo that glides smoothly to the top-left header lockup */}
           <div
             ref={introLogoRef}
             style={
               logoFlightStyle
                 ? {
                     ...logoFlightStyle,
-                    transition: "transform 820ms cubic-bezier(0.22, 1, 0.36, 1)",
+                    transition: "transform 860ms cubic-bezier(0.22, 1, 0.36, 1)",
                     willChange: "transform",
                   }
                 : { willChange: "transform" }
             }
             className="relative z-10 flex items-center justify-center"
           >
-            <MinusOneWordmark size="lg" animated />
+            <MinusOneWordmark size="hero" animated />
           </div>
 
-          {/* Skip Intro Button (monochrome) */}
+          {/* Skip Intro Button */}
           {scene === "reveal" && (
             <button
               type="button"
               onClick={handleSkipIntro}
-              className="fixed right-6 bottom-6 z-50 inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-white/20 bg-black/85 px-3.5 py-1.5 text-xs font-medium text-neutral-400 transition-all duration-200 hover:border-white/50 hover:text-white active:scale-[0.98]"
+              className="fixed right-6 bottom-6 z-50 inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-[#4A4B53]/75 bg-[#0D1A2F]/80 px-3.5 py-1.5 text-xs font-medium text-[#AAB5C5] backdrop-blur-md transition-all duration-200 hover:border-cyan-300/45 hover:text-white active:scale-[0.98]"
             >
               <span>Skip Intro</span>
               <SkipForward className="h-3.5 w-3.5" />
@@ -333,45 +304,24 @@ export default function UploadForm({
       >
         <div className="flex items-center gap-3">
           <div
-            className={`flex h-8 w-8 items-center justify-center rounded-[10px] border border-cyan-300/20 bg-[#071721]/85 shadow-[0_0_16px_rgba(34,211,238,0.12)] transition-opacity duration-500 ${
-              uploadVisible ? "opacity-100" : "opacity-0"
+            ref={headerLogoRef}
+            className={`flex items-center transition-opacity duration-200 ${
+              headerBrandVisible ? "opacity-100" : "opacity-0"
+            }`}
+            aria-label="Minus One"
+          >
+            <MinusOneWordmark size="sm" />
+          </div>
+          <span
+            className={`hidden rounded-full border border-[#4A4B53]/70 bg-[#071721]/80 px-2.5 py-0.5 text-[10.5px] font-medium text-[#AAB5C5] transition-opacity duration-500 sm:inline-block ${
+              headerBrandVisible ? "opacity-100" : "opacity-0"
             }`}
           >
-            <Logo size={22} />
-          </div>
-          <div className="flex items-center gap-2.5">
-            <div
-              ref={headerLogoRef}
-              className={`flex items-center transition-opacity duration-300 ${
-                headerBrandVisible ? "opacity-100" : "opacity-0"
-              }`}
-              aria-label="Minus One"
-            >
-              <MinusOneWordmark size="sm" />
-            </div>
-            <span
-              className={`hidden rounded-full border border-[#4A4B53]/70 bg-[#071721]/80 px-2.5 py-0.5 text-[10.5px] font-medium text-[#AAB5C5] transition-opacity duration-500 sm:inline-block ${
-                headerBrandVisible ? "opacity-100" : "opacity-0"
-              }`}
-            >
-              Code Intelligence
-            </span>
-          </div>
+            Code Intelligence
+          </span>
         </div>
 
         <div className="flex items-center gap-2.5">
-          {!isProcessing && scene === "ready" && (
-            <button
-              type="button"
-              onClick={handleReplayIntro}
-              className="hidden cursor-pointer items-center gap-1.5 rounded-full border border-[#4A4B53]/65 bg-[#071721]/65 px-3 py-1 text-[11px] font-medium text-[#AAB5C5] transition-colors hover:border-cyan-300/40 hover:text-white sm:inline-flex"
-              title="Replay opening animation"
-            >
-              <RotateCcw className="h-3 w-3" />
-              Replay Intro
-            </button>
-          )}
-
           <div className="flex items-center gap-2 rounded-full border border-[#4A4B53]/75 bg-[#071721]/75 px-3 py-1.5 text-xs">
             <span
               className={`h-2 w-2 rounded-full ${
