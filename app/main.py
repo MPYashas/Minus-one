@@ -15,9 +15,12 @@ except ImportError:
     pass
 
 from app.routers import ai, analysis, dataflow, files, insights, navigation, simplification, upload, workflows
+from app.services.repo_loader import MAX_UPLOAD_BYTES, MAX_UPLOAD_MB
 
 
-MAX_REQUEST_BYTES = 55 * 1024 * 1024
+MULTIPART_OVERHEAD_BYTES = 5 * 1024 * 1024
+MAX_REQUEST_BYTES = MAX_UPLOAD_BYTES + MULTIPART_OVERHEAD_BYTES
+MAX_REQUEST_MB = MAX_REQUEST_BYTES // (1024 * 1024)
 RATE_WINDOW_SECONDS = 60.0
 
 
@@ -76,7 +79,12 @@ class RequestBodyLimitMiddleware:
             if content_length > self.max_bytes:
                 response = JSONResponse(
                     status_code=413,
-                    content={"detail": "Request body exceeds the 55 MB limit."},
+                    content={
+                        "detail": (
+                            f"Request body exceeds the {MAX_REQUEST_MB} MB limit "
+                            f"(maximum ZIP upload is {MAX_UPLOAD_MB} MB)."
+                        )
+                    },
                 )
                 await response(scope, receive, send)
                 return
@@ -107,7 +115,12 @@ app.add_middleware(RequestBodyLimitMiddleware, max_bytes=MAX_REQUEST_BYTES)
 async def request_body_too_large(_request: Request, _exc: RequestBodyTooLarge):
     return JSONResponse(
         status_code=413,
-        content={"detail": "Request body exceeds the 55 MB limit."},
+        content={
+            "detail": (
+                f"Request body exceeds the {MAX_REQUEST_MB} MB limit "
+                f"(maximum ZIP upload is {MAX_UPLOAD_MB} MB)."
+            )
+        },
     )
 
 

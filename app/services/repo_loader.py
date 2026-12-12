@@ -12,7 +12,8 @@ from fastapi import UploadFile
 from starlette.concurrency import run_in_threadpool
 
 
-MAX_UPLOAD_BYTES = 50 * 1024 * 1024
+MAX_UPLOAD_MB = 100
+MAX_UPLOAD_BYTES = MAX_UPLOAD_MB * 1024 * 1024
 MAX_EXTRACTED_BYTES = 250 * 1024 * 1024
 MAX_EXTRACTED_FILES = 5000
 MAX_FILE_BYTES = 2 * 1024 * 1024
@@ -56,7 +57,7 @@ async def load_from_zip(upload_file: UploadFile) -> Path:
             while chunk := await upload_file.read(1024 * 1024):
                 size += len(chunk)
                 if size > MAX_UPLOAD_BYTES:
-                    raise ValueError("ZIP exceeds the 50 MB upload limit.")
+                    raise ValueError(f"ZIP exceeds the {MAX_UPLOAD_MB} MB upload limit.")
                 out.write(chunk)
 
         return await run_in_threadpool(_extract_zip_archive, zip_path, repo_dir)

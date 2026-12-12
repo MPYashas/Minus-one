@@ -153,7 +153,7 @@ Open `http://localhost:5173` in your browser.
 
 | Limit | Value |
 |---|---|
-| Max ZIP upload | 50 MB |
+| Max ZIP upload | 100 MB |
 | Max extracted size | 250 MB |
 | Max files analyzed | 5 000 |
 | Max source file | 2 MB |

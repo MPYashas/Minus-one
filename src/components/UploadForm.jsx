@@ -17,6 +17,7 @@ import ExtractionLoader from "./ExtractionLoader";
 import { Button } from "./ui/Primitives";
 import { useToast } from "./ui/ToastProvider";
 import { collectDroppedEntries } from "../utils/zipFolder";
+import { MAX_ZIP_UPLOAD_MB, validateZipFile as validateZip } from "../utils/uploadLimits";
 
 const INTRO_SEEN_KEY = "minusone_intro_seen";
 
@@ -150,16 +151,10 @@ export default function UploadForm({
   const displayError = error || localError;
 
   const validateZipFile = (f) => {
-    if (!f.name.toLowerCase().endsWith(".zip")) {
-      const msg = "Only .zip archives or repository folders are supported.";
-      setLocalError(msg);
-      toast.error(msg);
-      return false;
-    }
-    if (f.size > 50 * 1024 * 1024) {
-      const msg = "ZIP files must be 50 MB or smaller.";
-      setLocalError(msg);
-      toast.error(msg);
+    const { valid, error: validationError } = validateZip(f);
+    if (!valid) {
+      setLocalError(validationError);
+      toast.error(validationError);
       return false;
     }
     setLocalError(null);
@@ -542,7 +537,7 @@ export default function UploadForm({
                       </div>
 
                       <div className="mt-3 text-[11px] text-[#AAB5C5]/75">
-                        Supports repository folders &amp; <span className="mo-code">.zip</span> archives up to 50 MB
+                        Supports repository folders &amp; <span className="mo-code">.zip</span> archives up to {MAX_ZIP_UPLOAD_MB} MB
                       </div>
 
                       {/* Selected File / Folder Pill */}

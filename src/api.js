@@ -8,6 +8,7 @@ const BASE_URL =
     ? `https://${NORMALIZED_HOST}`
     : NORMALIZED_HOST;
 const DEFAULT_TIMEOUT_MS = 150_000;
+const UPLOAD_TIMEOUT_MS = 300_000;
 
 async function request(path, options = {}, timeoutMs = DEFAULT_TIMEOUT_MS) {
   const controller = new AbortController();
@@ -44,13 +45,13 @@ export async function uploadRepo(file, { onUploadProgress } = {}) {
   formData.append("file", file);
 
   if (typeof onUploadProgress !== "function") {
-    return request("/api/upload", { method: "POST", body: formData });
+    return request("/api/upload", { method: "POST", body: formData }, UPLOAD_TIMEOUT_MS);
   }
 
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();
     xhr.open("POST", `${BASE_URL}/api/upload`);
-    xhr.timeout = DEFAULT_TIMEOUT_MS;
+    xhr.timeout = UPLOAD_TIMEOUT_MS;
 
     xhr.upload.onprogress = (event) => {
       if (event.lengthComputable && event.total > 0) {

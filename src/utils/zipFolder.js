@@ -1,6 +1,12 @@
 // Pure-JS uncompressed (STORE) ZIP builder for folder uploads.
 // Produces standard UTF-8 ZIP archives compatible with Python's zipfile module.
 
+import {
+  MAX_FOLDER_PAYLOAD_BYTES,
+  MAX_ZIP_UPLOAD_BYTES,
+  MAX_ZIP_UPLOAD_MB,
+} from "./uploadLimits.js";
+
 const SKIP_DIRS = new Set([
   ".git",
   "node_modules",
@@ -26,7 +32,6 @@ const SKIP_DIRS = new Set([
 
 const MAX_FILES = 4500;
 const MAX_SINGLE_FILE_BYTES = 2 * 1024 * 1024;
-const MAX_TOTAL_BYTES = 45 * 1024 * 1024;
 
 // Precompute CRC-32 lookup table once
 const CRC_TABLE = (() => {
@@ -78,8 +83,10 @@ export async function packageFolderAsZip(entries) {
     if (filtered.length >= MAX_FILES) {
       throw new Error("Folder exceeds the 4,500-file analysis limit. Upload a smaller folder or .zip.");
     }
-    if (totalBytes + item.file.size > MAX_TOTAL_BYTES) {
-      throw new Error("Folder exceeds the 45 MB upload limit. Upload a compressed .zip archive instead.");
+    if (totalBytes + item.file.size > MAX_FOLDER_PAYLOAD_BYTES) {
+      throw new Error(
+        `Folder exceeds the ${MAX_ZIP_UPLOAD_MB} MB upload limit. Upload a compressed .zip archive instead.`
+      );
     }
 
     seen.add(rawPath);
@@ -160,6 +167,11 @@ export async function packageFolderAsZip(entries) {
   const blob = new Blob([...localParts, ...centralParts, new Uint8Array(eocd)], {
     type: "application/zip",
   });
+  if (blob.size > MAX_ZIP_UPLOAD_BYTES) {
+    throw new Error(
+      `Folder archive exceeds the ${MAX_ZIP_UPLOAD_MB} MB upload limit. Upload a compressed .zip archive instead.`
+    );
+  }
 
   const firstPart = filtered[0].path.split("/")[0] || "repository";
   return {
