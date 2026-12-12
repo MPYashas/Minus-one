@@ -13,6 +13,7 @@ import {
   X,
 } from "lucide-react";
 import Logo from "./Logo";
+import MinusOneWordmark from "./MinusOneWordmark";
 import ExtractionLoader from "./ExtractionLoader";
 import { Button } from "./ui/Primitives";
 import { useToast } from "./ui/ToastProvider";
@@ -104,7 +105,7 @@ export default function UploadForm({
       setLogoFlightStyle(null);
       const t = window.setTimeout(() => {
         setScene("transition");
-      }, 1950);
+      }, 2850);
       return () => window.clearTimeout(t);
     }
 
@@ -273,27 +274,27 @@ export default function UploadForm({
       {scene === "transition" && (
         <div
           aria-hidden="true"
-          className="mo-light-sweep pointer-events-none fixed inset-y-0 left-0 z-30 w-1/2 bg-gradient-to-r from-transparent via-cyan-300/12 to-transparent blur-2xl"
+          className="mo-light-sweep pointer-events-none fixed inset-y-0 left-0 z-30 w-1/2 bg-gradient-to-r from-transparent via-white/10 to-transparent blur-2xl"
         />
       )}
 
-      {/* Scene 1 & Scene 2 Continuous Intro Overlay */}
+      {/* Scene 1 & Scene 2 Continuous Monochrome Intro Overlay */}
       {showIntroOverlay && (
         <div
           aria-hidden={scene === "transition"}
-          className={`fixed inset-0 z-40 flex flex-col items-center justify-center px-6 transition-opacity duration-500 ${
+          className={`fixed inset-0 z-40 flex flex-col items-center justify-center px-6 ${
             scene === "transition" ? "pointer-events-none" : ""
           }`}
         >
-          {/* Ambient radial glow behind centered logo */}
+          {/* Pure #000000 backdrop during Stages 1-3, fading smoothly during transition */}
           <div
             aria-hidden="true"
-            className={`pointer-events-none absolute h-72 w-72 rounded-full bg-cyan-400/10 blur-[72px] transition-opacity duration-700 ${
+            className={`pointer-events-none fixed inset-0 bg-[#000000] transition-opacity duration-700 ease-out ${
               scene === "transition" ? "opacity-0" : "opacity-100"
             }`}
           />
 
-          {/* Centered Logo that glides smoothly to the top-left header */}
+          {/* Centered "− one" Logo that glides smoothly to the top-left wordmark */}
           <div
             ref={introLogoRef}
             style={
@@ -305,36 +306,17 @@ export default function UploadForm({
                   }
                 : { willChange: "transform" }
             }
-            className="relative flex items-center justify-center rounded-2xl p-3"
+            className="relative z-10 flex items-center justify-center"
           >
-            <div className="mo-logo-reveal relative flex items-center justify-center">
-              <div className="absolute inset-0 rounded-2xl bg-cyan-400/12 blur-xl" />
-              <div className="relative flex h-20 w-20 items-center justify-center rounded-2xl border border-cyan-300/20 bg-[#0D1A2F]/80 shadow-[0_0_40px_rgba(34,211,238,0.16)] backdrop-blur-xl">
-                <Logo size={46} />
-              </div>
-            </div>
+            <MinusOneWordmark size="lg" animated />
           </div>
 
-          {/* Brand & Tagline */}
-          <div
-            className={`mt-6 text-center transition-all duration-500 ${
-              scene === "transition" ? "translate-y-2 opacity-0" : "opacity-100"
-            }`}
-          >
-            <div className="mo-tagline-rise text-xs font-semibold tracking-[0.28em] text-[#AAB5C5] uppercase">
-              Minus One
-            </div>
-            <p className="mo-tagline-rise mt-2.5 text-lg font-medium tracking-tight text-white sm:text-xl">
-              Understand your code. Before you change it.
-            </p>
-          </div>
-
-          {/* Skip Intro Button */}
+          {/* Skip Intro Button (monochrome) */}
           {scene === "reveal" && (
             <button
               type="button"
               onClick={handleSkipIntro}
-              className="fixed right-6 bottom-6 z-50 inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-[#4A4B53]/75 bg-[#0D1A2F]/80 px-3.5 py-1.5 text-xs font-medium text-[#AAB5C5] backdrop-blur-md transition-all duration-200 hover:border-cyan-300/45 hover:text-white active:scale-[0.98]"
+              className="fixed right-6 bottom-6 z-50 inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-white/20 bg-black/85 px-3.5 py-1.5 text-xs font-medium text-neutral-400 transition-all duration-200 hover:border-white/50 hover:text-white active:scale-[0.98]"
             >
               <span>Skip Intro</span>
               <SkipForward className="h-3.5 w-3.5" />
@@ -351,22 +333,27 @@ export default function UploadForm({
       >
         <div className="flex items-center gap-3">
           <div
-            ref={headerLogoRef}
-            className={`flex h-8 w-8 items-center justify-center rounded-[10px] border border-cyan-300/20 bg-[#071721]/85 shadow-[0_0_16px_rgba(34,211,238,0.12)] transition-opacity duration-300 ${
-              headerBrandVisible ? "opacity-100" : "opacity-0"
+            className={`flex h-8 w-8 items-center justify-center rounded-[10px] border border-cyan-300/20 bg-[#071721]/85 shadow-[0_0_16px_rgba(34,211,238,0.12)] transition-opacity duration-500 ${
+              uploadVisible ? "opacity-100" : "opacity-0"
             }`}
           >
             <Logo size={22} />
           </div>
-          <div
-            className={`flex items-center gap-2.5 transition-opacity duration-500 ${
-              headerBrandVisible ? "opacity-100" : "opacity-0"
-            }`}
-          >
-            <span className="text-base font-bold tracking-tight text-white">
-              Minus One
-            </span>
-            <span className="hidden rounded-full border border-[#4A4B53]/70 bg-[#071721]/80 px-2.5 py-0.5 text-[10.5px] font-medium text-[#AAB5C5] sm:inline-block">
+          <div className="flex items-center gap-2.5">
+            <div
+              ref={headerLogoRef}
+              className={`flex items-center transition-opacity duration-300 ${
+                headerBrandVisible ? "opacity-100" : "opacity-0"
+              }`}
+              aria-label="Minus One"
+            >
+              <MinusOneWordmark size="sm" />
+            </div>
+            <span
+              className={`hidden rounded-full border border-[#4A4B53]/70 bg-[#071721]/80 px-2.5 py-0.5 text-[10.5px] font-medium text-[#AAB5C5] transition-opacity duration-500 sm:inline-block ${
+                headerBrandVisible ? "opacity-100" : "opacity-0"
+              }`}
+            >
               Code Intelligence
             </span>
           </div>
