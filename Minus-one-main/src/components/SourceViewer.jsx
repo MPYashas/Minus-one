@@ -177,12 +177,12 @@ export default function SourceViewer({
 
   return (
     <div
-      className="mo-modal-overlay fixed inset-0 z-[100] flex items-center justify-center bg-[#040D13]/82 p-3 sm:p-6"
+      className="mo-modal-overlay fixed inset-0 z-[100] flex items-center justify-center bg-[#040D13]/75 p-3 sm:p-6"
       onClick={(e) => e.target === e.currentTarget && onClose()}
     >
-      <div className="mo-modal-panel flex h-[min(88vh,900px)] w-[min(1120px,100%)] flex-col overflow-hidden rounded-[12px] border border-[#344956] bg-[#0C1E2A] shadow-2xl">
+      <div className="mo-modal-panel mo-glass-card flex h-[min(88vh,900px)] w-[min(1120px,100%)] flex-col overflow-hidden shadow-2xl">
         {/* Header */}
-        <div className="flex flex-wrap items-center gap-2.5 border-b border-[#344956] bg-[#0C1E2A] px-5 py-3.5">
+        <div className="flex flex-wrap items-center gap-2.5 border-b border-[#A9B8C2]/20 bg-[#0C1E2A]/55 px-5 py-3.5">
           <div className="flex h-8 w-8 items-center justify-center rounded-[10px] border border-[#344956] bg-[#071721] text-[#FFF3E5]">
             <FileCode2 className="h-4 w-4" />
           </div>

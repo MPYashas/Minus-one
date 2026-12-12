@@ -238,7 +238,7 @@ export default function ChangeImpact({ data, sessionId, initialNodeId }) {
               />
             </div>
 
-            <div className="flex items-start gap-2.5 rounded-[12px] border border-[#344956] bg-[#0C1E2A] px-4 py-3 text-xs text-[#A9B8C2]">
+            <div className="mo-glass-card flex items-start gap-2.5 px-4 py-3 text-xs text-[#A9B8C2]">
               <Info className="mt-0.5 h-4 w-4 shrink-0 text-[#FFF3E5]" />
               <span>{result.note}</span>
             </div>

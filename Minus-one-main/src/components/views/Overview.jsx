@@ -1,4 +1,4 @@
-import React, { useMemo } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import {
   Files,
   Box,
@@ -21,16 +21,92 @@ import DirectoryTree from "../DirectoryTree";
 import DirTreemap from "../DirTreemap";
 import { Badge, Button, Card, PageHeader } from "../ui/Primitives";
 
-const STAT_CARDS = [
-  { key: "file_count", label: "Files", icon: Files, type: "files", hint: "Browse files" },
-  { key: "class_count", label: "Classes", icon: Box, type: "classes", hint: "Inspect classes" },
-  { key: "function_count", label: "Functions", icon: Code2, type: "functions", hint: "Inspect functions" },
-  { key: "variable_count", label: "Variables", icon: Bookmark, type: "variables", hint: "Inspect variables" },
-  { key: "import_count", label: "Imports", icon: Link2, type: "imports", hint: "Trace imports" },
-];
+// Tracks which analyzed repository sessions have already played their entrance counter animation
+const animatedOverviewSessions = new Set();
+
+function useAnimatedCounters(targets, sessionId, enabled) {
+  const shouldAnimate =
+    enabled &&
+    !!sessionId &&
+    !animatedOverviewSessions.has(sessionId) &&
+    typeof window !== "undefined" &&
+    !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  const [counts, setCounts] = useState(() =>
+    shouldAnimate ? targets.map(() => 0) : targets
+  );
+  const [countingFlags, setCountingFlags] = useState(() =>
+    shouldAnimate ? targets.map((t) => t > 0) : targets.map(() => false)
+  );
+
+  useEffect(() => {
+    if (!enabled) return;
+
+    if (!shouldAnimate) {
+      if (sessionId) animatedOverviewSessions.add(sessionId);
+      setCounts(targets);
+      setCountingFlags(targets.map(() => false));
+      return;
+    }
+
+    let rafId = null;
+    const startTime = performance.now();
+
+    const durations = targets.map((val) => {
+      const magnitude = Math.log10(Math.max(1, val) + 1);
+      return Math.round(1250 + Math.min(650, magnitude * 190));
+    });
+    const staggers = targets.map((_, idx) => idx * 75);
+
+    const tick = (now) => {
+      let anyActive = false;
+      const nextCounts = new Array(targets.length);
+      const nextFlags = new Array(targets.length);
+
+      for (let i = 0; i < targets.length; i++) {
+        const target = Math.max(0, Number(targets[i]) || 0);
+        const elapsed = now - startTime - staggers[i];
+
+        if (elapsed <= 0) {
+          nextCounts[i] = 0;
+          nextFlags[i] = target > 0;
+          anyActive = true;
+        } else if (elapsed >= durations[i] || target === 0) {
+          nextCounts[i] = target;
+          nextFlags[i] = false;
+        } else {
+          const t = elapsed / durations[i];
+          const eased = 1 - Math.pow(1 - t, 3.5);
+          nextCounts[i] = Math.round(target * eased);
+          nextFlags[i] = true;
+          anyActive = true;
+        }
+      }
+
+      setCounts(nextCounts);
+      setCountingFlags(nextFlags);
+
+      if (anyActive) {
+        rafId = window.requestAnimationFrame(tick);
+      } else {
+        animatedOverviewSessions.add(sessionId);
+      }
+    };
+
+    rafId = window.requestAnimationFrame(tick);
+    return () => {
+      if (rafId !== null) window.cancelAnimationFrame(rafId);
+    };
+    // Re-run only when sessionId or validity changes
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sessionId, enabled]);
+
+  return { counts, countingFlags };
+}
 
 export default function Overview({
   data,
+  sessionId,
   fileIndex,
   selectedDir,
   onSelectDir,
@@ -47,6 +123,64 @@ export default function Overview({
   const summary = data?.summary || {};
   const architecture_map = data?.architecture_map || { nodes: [], edges: [] };
   const dependency_graph = data?.dependency_graph || { nodes: [], edges: [] };
+
+  const statDefinitions = useMemo(
+    () => [
+      {
+        label: "Files",
+        value: Number(summary.file_count ?? 0),
+        icon: Files,
+        type: "files",
+        hint: "Browse files",
+      },
+      {
+        label: "Classes",
+        value: Number(summary.class_count ?? 0),
+        icon: Box,
+        type: "classes",
+        hint: "Inspect classes",
+      },
+      {
+        label: "Functions",
+        value: Number(summary.function_count ?? 0),
+        icon: Code2,
+        type: "functions",
+        hint: "Inspect functions",
+      },
+      {
+        label: "Variables",
+        value: Number(summary.variable_count ?? 0),
+        icon: Bookmark,
+        type: "variables",
+        hint: "Inspect variables",
+      },
+      {
+        label: "Imports",
+        value: Number(summary.import_count ?? 0),
+        icon: Link2,
+        type: "imports",
+        hint: "Trace imports",
+      },
+      {
+        label: "Arch Nodes",
+        value: Number(architecture_map.nodes?.length ?? 0),
+        icon: Layers,
+        type: "archnodes",
+        hint: "Directories",
+      },
+      {
+        label: "Dep Edges",
+        value: Number(dependency_graph.edges?.length ?? 0),
+        icon: GitFork,
+        type: "depedges",
+        hint: "Dependencies",
+      },
+    ],
+    [summary, architecture_map, dependency_graph]
+  );
+
+  const targets = useMemo(() => statDefinitions.map((s) => s.value), [statDefinitions]);
+  const { counts, countingFlags } = useAnimatedCounters(targets, sessionId, valid);
 
   const files = useMemo(() => fileIndex || [], [fileIndex]);
 
@@ -106,7 +240,7 @@ export default function Overview({
         />
 
         {summary.truncated && (
-          <div className="flex items-center gap-3 rounded-[12px] border border-amber-700/60 bg-amber-950/35 px-4 py-3 text-xs font-medium text-amber-200">
+          <div className="mo-glass-card flex items-center gap-3 border-amber-700/60 px-4 py-3 text-xs font-medium text-amber-200">
             <AlertTriangle className="h-4 w-4 shrink-0 text-amber-300" />
             <span>
               Large repository detected — analysis was capped at the first{" "}
@@ -115,77 +249,48 @@ export default function Overview({
           </div>
         )}
 
-        {/* Staggered Clickable KPI Cards */}
+        {/* Seven Animated Clickable KPI Cards */}
         <section className="mo-stagger grid grid-cols-2 gap-3.5 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-7">
-          {STAT_CARDS.map(({ key, label, icon: Icon, type, hint }) => (
-            <div
-              key={key}
-              className="mo-glass-card mo-clickable flex flex-col justify-between p-4"
-              onClick={() => onNavigate("detail", { type })}
-              title={`Open ${label} details`}
-              role="button"
-              tabIndex={0}
-              onKeyDown={(e) => e.key === "Enter" && onNavigate("detail", { type })}
-            >
-              <div className="flex items-center justify-between">
-                <span className="text-[11px] font-semibold tracking-wider text-[#8295A2] uppercase">
-                  {label}
-                </span>
-                <Icon className="h-4 w-4 text-[#A9B8C2]" strokeWidth={1.8} />
+          {statDefinitions.map(({ label, icon: Icon, type, hint }, idx) => {
+            const isCounting = countingFlags[idx];
+            const displayValue = counts[idx] ?? 0;
+            return (
+              <div
+                key={type}
+                className={`mo-glass-card mo-clickable flex flex-col justify-between p-4 ${
+                  isCounting ? "mo-counting-card" : ""
+                }`}
+                onClick={() => onNavigate("detail", { type })}
+                title={`Open ${label} details`}
+                role="button"
+                tabIndex={0}
+                onKeyDown={(e) => e.key === "Enter" && onNavigate("detail", { type })}
+              >
+                <div className="flex items-center justify-between">
+                  <span className="text-[11px] font-semibold tracking-wider text-[#8295A2] uppercase">
+                    {label}
+                  </span>
+                  <Icon
+                    className={`h-4 w-4 transition-colors duration-200 ${
+                      isCounting ? "text-[#FFF3E5]" : "text-[#A9B8C2]"
+                    }`}
+                    strokeWidth={1.8}
+                  />
+                </div>
+                <div
+                  className={`mt-3 text-2xl font-bold tracking-tight tabular-nums transition-colors duration-200 ${
+                    isCounting ? "text-[#FFF3E5]" : "text-[#FFF3E5]"
+                  }`}
+                >
+                  {displayValue.toLocaleString()}
+                </div>
+                <div className="mt-2 flex items-center gap-1 text-[11px] font-medium text-[#A9B8C2]">
+                  <span>{hint}</span>
+                  <ArrowRight className="h-3 w-3" />
+                </div>
               </div>
-              <div className="mt-3 text-2xl font-bold tracking-tight text-[#FFF3E5] tabular-nums">
-                {(summary[key] ?? 0).toLocaleString()}
-              </div>
-              <div className="mt-2 flex items-center gap-1 text-[11px] font-medium text-[#A9B8C2]">
-                <span>{hint}</span>
-                <ArrowRight className="h-3 w-3" />
-              </div>
-            </div>
-          ))}
-
-          <div
-            className="mo-glass-card mo-clickable flex flex-col justify-between p-4"
-            onClick={() => onNavigate("detail", { type: "archnodes" })}
-            role="button"
-            tabIndex={0}
-            onKeyDown={(e) => e.key === "Enter" && onNavigate("detail", { type: "archnodes" })}
-          >
-            <div className="flex items-center justify-between">
-              <span className="text-[11px] font-semibold tracking-wider text-[#8295A2] uppercase">
-                Arch Nodes
-              </span>
-              <Layers className="h-4 w-4 text-[#A9B8C2]" strokeWidth={1.8} />
-            </div>
-            <div className="mt-3 text-2xl font-bold tracking-tight text-[#FFF3E5] tabular-nums">
-              {architecture_map.nodes.length.toLocaleString()}
-            </div>
-            <div className="mt-2 flex items-center gap-1 text-[11px] font-medium text-[#A9B8C2]">
-              <span>Directories</span>
-              <ArrowRight className="h-3 w-3" />
-            </div>
-          </div>
-
-          <div
-            className="mo-glass-card mo-clickable flex flex-col justify-between p-4"
-            onClick={() => onNavigate("detail", { type: "depedges" })}
-            role="button"
-            tabIndex={0}
-            onKeyDown={(e) => e.key === "Enter" && onNavigate("detail", { type: "depedges" })}
-          >
-            <div className="flex items-center justify-between">
-              <span className="text-[11px] font-semibold tracking-wider text-[#8295A2] uppercase">
-                Dep Edges
-              </span>
-              <GitFork className="h-4 w-4 text-[#A9B8C2]" strokeWidth={1.8} />
-            </div>
-            <div className="mt-3 text-2xl font-bold tracking-tight text-[#FFF3E5] tabular-nums">
-              {dependency_graph.edges.length.toLocaleString()}
-            </div>
-            <div className="mt-2 flex items-center gap-1 text-[11px] font-medium text-[#A9B8C2]">
-              <span>Dependencies</span>
-              <ArrowRight className="h-3 w-3" />
-            </div>
-          </div>
+            );
+          })}
         </section>
 
         {/* Quick Workspace Navigation */}
@@ -227,7 +332,7 @@ export default function Overview({
           </Card>
 
           <Card className="flex h-[440px] flex-col overflow-hidden p-5">
-            <div className="mb-3 flex flex-wrap items-center gap-1.5 border-b border-[#344956]/70 pb-3 text-xs">
+            <div className="mb-3 flex flex-wrap items-center gap-1.5 border-b border-[#A9B8C2]/18 pb-3 text-xs">
               <button
                 type="button"
                 onClick={() => onSelectDir("")}
@@ -311,7 +416,7 @@ export default function Overview({
         {/* Entry Points & Summary */}
         <section className="grid grid-cols-1 gap-4 lg:grid-cols-2">
           <Card className="p-5">
-            <div className="mb-3 flex items-center justify-between border-b border-[#344956]/70 pb-2.5">
+            <div className="mb-3 flex items-center justify-between border-b border-[#A9B8C2]/18 pb-2.5">
               <h3 className="text-xs font-bold tracking-wider text-[#A9B8C2] uppercase">
                 Entry Points
               </h3>
@@ -345,12 +450,12 @@ export default function Overview({
 
           <Card className="flex flex-col justify-between p-5">
             <div>
-              <div className="mb-3 border-b border-[#344956]/70 pb-2.5">
+              <div className="mb-3 border-b border-[#A9B8C2]/18 pb-2.5">
                 <h3 className="text-xs font-bold tracking-wider text-[#A9B8C2] uppercase">
                   Analysis Summary
                 </h3>
               </div>
-              <div className="divide-y divide-[#344956]/55">
+              <div className="divide-y divide-[#344956]/50">
                 {[
                   ["Analyzed source files", summary.file_count],
                   ["Architecture nodes", architecture_map.nodes.length],
@@ -383,7 +488,7 @@ export default function Overview({
         {/* External Packages */}
         {externalPkgs.length > 0 && (
           <Card className="p-5">
-            <div className="mb-3 flex items-center justify-between border-b border-[#344956]/70 pb-2.5">
+            <div className="mb-3 flex items-center justify-between border-b border-[#A9B8C2]/18 pb-2.5">
               <h3 className="text-xs font-bold tracking-wider text-[#A9B8C2] uppercase">
                 External Dependencies
               </h3>

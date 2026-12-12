@@ -30,7 +30,7 @@ export default function NodeDetail({ node, onClose, onOpenFile, onAnalyzeImpact 
     node.type === "file" ? node.id : typeof m.file === "string" ? m.file : null;
 
   return (
-    <div className="mo-view-enter flex h-full flex-col bg-[#0C1E2A]/82 text-[#FFF3E5] backdrop-blur-xl">
+    <div className="mo-view-enter flex h-full flex-col bg-[#0C1E2A]/62 text-[#FFF3E5] backdrop-blur-2xl">
       <div className="flex items-start justify-between gap-3 border-b border-[#344956]/75 px-5 py-4">
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2.5">

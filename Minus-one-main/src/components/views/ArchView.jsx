@@ -28,7 +28,7 @@ export default function ArchView({
   return (
     <div className="mo-view-enter flex h-full w-full flex-col overflow-hidden bg-transparent">
       {/* Sub-header toolbar */}
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#344956]/70 bg-[#0C1E2A]/75 px-4 py-2.5 backdrop-blur-xl sm:px-6">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#A9B8C2]/18 bg-[#0C1E2A]/55 px-4 py-2.5 backdrop-blur-2xl sm:px-6">
         <div className="flex flex-wrap items-center gap-1.5">
           {TABS.map((tab) => {
             const Icon = tab.icon;

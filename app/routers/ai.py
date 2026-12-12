@@ -11,6 +11,9 @@ If neither key is set, returns a clear 503 so the frontend can display a
 
 import os
 import textwrap
+import urllib.request
+import urllib.error
+import json
 from typing import Any
 
 from fastapi import APIRouter, HTTPException
@@ -100,7 +103,6 @@ SYSTEM_PROMPT = textwrap.dedent("""\
 
 def _call_gemini(question: str, context: str) -> tuple[str, str]:
     """Call Google Gemini via the generativelanguage REST API (no SDK needed)."""
-    import urllib.request, urllib.error, json
 
     api_key = os.getenv("GEMINI_API_KEY", "").strip()
     if not api_key:

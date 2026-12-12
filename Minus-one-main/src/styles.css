@@ -50,50 +50,58 @@
 .mo-midnight-grid {
   background-color: transparent;
   background-image:
-    radial-gradient(circle at 20% 10%, rgba(52, 73, 86, 0.16) 0%, transparent 45%),
-    radial-gradient(circle at 80% 90%, rgba(38, 55, 68, 0.18) 0%, transparent 48%);
+    radial-gradient(circle at 20% 10%, rgba(52, 73, 86, 0.18) 0%, transparent 45%),
+    radial-gradient(circle at 80% 90%, rgba(38, 55, 68, 0.2) 0%, transparent 48%);
 }
 
 .mo-graph-canvas {
-  background-color: rgba(7, 23, 33, 0.35);
+  background-color: rgba(7, 23, 33, 0.22);
   background-image: radial-gradient(
     circle at 50% 45%,
-    rgba(38, 55, 68, 0.22) 0%,
-    rgba(7, 23, 33, 0.55) 80%
+    rgba(38, 55, 68, 0.2) 0%,
+    rgba(7, 23, 33, 0.45) 82%
   );
 }
 
-/* ── Glassmorphism Cards & Hover Lift ───────────────────────────────────── */
+/* ── Strong Layered Glassmorphism Cards & Hover Lift ────────────────────── */
 .mo-glass-card {
+  position: relative;
   background: linear-gradient(
     145deg,
-    rgba(12, 30, 42, 0.78) 0%,
-    rgba(12, 30, 42, 0.66) 100%
+    rgba(12, 30, 42, 0.56) 0%,
+    rgba(12, 30, 42, 0.40) 58%,
+    rgba(38, 55, 68, 0.34) 100%
   );
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
-  border: 1px solid rgba(52, 73, 86, 0.72);
+  backdrop-filter: blur(22px) saturate(135%);
+  -webkit-backdrop-filter: blur(22px) saturate(135%);
+  border: 1px solid rgba(169, 184, 194, 0.24);
   border-radius: 12px;
   color: #fff3e5;
   box-shadow:
-    0 12px 32px rgba(2, 8, 14, 0.45),
-    inset 0 1px 0 rgba(255, 243, 229, 0.06);
+    0 16px 40px rgba(2, 8, 14, 0.52),
+    0 2px 10px rgba(7, 23, 33, 0.35),
+    inset 0 1px 0 rgba(255, 243, 229, 0.16),
+    inset 1px 0 0 rgba(255, 243, 229, 0.08);
   transition:
-    transform 0.26s cubic-bezier(0.22, 1, 0.36, 1),
-    border-color 0.24s ease,
-    background 0.24s ease,
-    box-shadow 0.26s ease;
+    transform 0.28s cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 0.25s ease,
+    background 0.25s ease,
+    box-shadow 0.28s ease;
 }
 
 .mo-glass-hud {
-  background: rgba(12, 30, 42, 0.78);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
-  border: 1px solid rgba(52, 73, 86, 0.8);
+  background: linear-gradient(
+    145deg,
+    rgba(12, 30, 42, 0.64) 0%,
+    rgba(12, 30, 42, 0.48) 100%
+  );
+  backdrop-filter: blur(22px) saturate(135%);
+  -webkit-backdrop-filter: blur(22px) saturate(135%);
+  border: 1px solid rgba(169, 184, 194, 0.26);
   border-radius: 12px;
   box-shadow:
-    0 14px 36px rgba(2, 8, 14, 0.52),
-    inset 0 1px 0 rgba(255, 243, 229, 0.06);
+    0 16px 40px rgba(2, 8, 14, 0.55),
+    inset 0 1px 0 rgba(255, 243, 229, 0.15);
 }
 
 .mo-clickable {
@@ -101,21 +109,31 @@
 }
 
 .mo-clickable:hover {
-  transform: translateY(-3.5px);
-  border-color: rgba(169, 184, 194, 0.5);
+  transform: translateY(-4px);
+  border-color: rgba(255, 243, 229, 0.36);
   background: linear-gradient(
     145deg,
-    rgba(38, 55, 68, 0.84) 0%,
-    rgba(12, 30, 42, 0.78) 100%
+    rgba(38, 55, 68, 0.66) 0%,
+    rgba(12, 30, 42, 0.52) 100%
   );
   box-shadow:
-    0 18px 40px rgba(2, 8, 14, 0.58),
-    0 0 22px rgba(52, 73, 86, 0.32),
-    inset 0 1px 0 rgba(255, 243, 229, 0.1);
+    0 22px 48px rgba(2, 8, 14, 0.62),
+    0 0 28px rgba(52, 73, 86, 0.42),
+    inset 0 1px 0 rgba(255, 243, 229, 0.24),
+    inset 1px 0 0 rgba(255, 243, 229, 0.12);
 }
 
 .mo-clickable:active {
-  transform: translateY(-1px) scale(0.992);
+  transform: translateY(-1px) scale(0.99);
+}
+
+/* Subtle counting highlight for Overview stat cards */
+.mo-counting-card {
+  border-color: rgba(255, 243, 229, 0.34) !important;
+  box-shadow:
+    0 18px 42px rgba(2, 8, 14, 0.56),
+    0 0 24px rgba(169, 184, 194, 0.16),
+    inset 0 1px 0 rgba(255, 243, 229, 0.22) !important;
 }
 
 /* ── Page, Card, Dropdown & Modal Animations (300–450ms) ───────────────── */
@@ -131,13 +149,13 @@
 }
 
 .mo-view-enter {
-  animation: mo-view-enter 0.36s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: mo-view-enter 0.38s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 @keyframes mo-card-in {
   from {
     opacity: 0;
-    transform: translateY(12px) scale(0.985);
+    transform: translateY(14px) scale(0.985);
   }
   to {
     opacity: 1;
@@ -146,16 +164,16 @@
 }
 
 .mo-stagger > * {
-  animation: mo-card-in 0.38s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: mo-card-in 0.4s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
-.mo-stagger > *:nth-child(1) { animation-delay: 35ms; }
-.mo-stagger > *:nth-child(2) { animation-delay: 75ms; }
-.mo-stagger > *:nth-child(3) { animation-delay: 115ms; }
-.mo-stagger > *:nth-child(4) { animation-delay: 155ms; }
-.mo-stagger > *:nth-child(5) { animation-delay: 195ms; }
-.mo-stagger > *:nth-child(6) { animation-delay: 235ms; }
-.mo-stagger > *:nth-child(7) { animation-delay: 275ms; }
-.mo-stagger > *:nth-child(8) { animation-delay: 315ms; }
+.mo-stagger > *:nth-child(1) { animation-delay: 40ms; }
+.mo-stagger > *:nth-child(2) { animation-delay: 85ms; }
+.mo-stagger > *:nth-child(3) { animation-delay: 130ms; }
+.mo-stagger > *:nth-child(4) { animation-delay: 175ms; }
+.mo-stagger > *:nth-child(5) { animation-delay: 220ms; }
+.mo-stagger > *:nth-child(6) { animation-delay: 265ms; }
+.mo-stagger > *:nth-child(7) { animation-delay: 310ms; }
+.mo-stagger > *:nth-child(8) { animation-delay: 355ms; }
 
 @keyframes mo-popover-in {
   from {
@@ -235,12 +253,12 @@
 
 .mo-modal-overlay {
   animation: mo-modal-in 0.24s ease;
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
 }
 
 .mo-modal-panel {
-  animation: mo-modal-panel 0.3s cubic-bezier(0.22, 1, 0.36, 1);
+  animation: mo-modal-panel 0.32s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 /* ── Minimal Futuristic Loading Bar & Shimmer Skeletons ─────────────────── */
@@ -252,9 +270,9 @@
 .mo-skeleton {
   background: linear-gradient(
     90deg,
-    rgba(12, 30, 42, 0.72) 25%,
-    rgba(38, 55, 68, 0.85) 50%,
-    rgba(12, 30, 42, 0.72) 75%
+    rgba(12, 30, 42, 0.55) 25%,
+    rgba(52, 73, 86, 0.65) 50%,
+    rgba(12, 30, 42, 0.55) 75%
   );
   background-size: 1040px 100%;
   animation: mo-shimmer 1.4s linear infinite;
@@ -270,6 +288,18 @@
   animation: mo-scan-bar 1.5s cubic-bezier(0.4, 0, 0.2, 1) infinite;
 }
 
+@keyframes mo-orbit-spin {
+  to { transform: rotate(360deg); }
+}
+
+.mo-orbit-slow {
+  animation: mo-orbit-spin 12s linear infinite;
+}
+
+.mo-orbit-reverse {
+  animation: mo-orbit-spin 8s linear infinite reverse;
+}
+
 /* ── Primary Button Sheen ────────────────────────────────────────────────── */
 .mo-btn-sheen {
   position: relative;
@@ -282,7 +312,7 @@
   background: linear-gradient(
     115deg,
     transparent 20%,
-    rgba(255, 243, 229, 0.16) 50%,
+    rgba(255, 243, 229, 0.18) 50%,
     transparent 80%
   );
   transform: translateX(-120%);
@@ -370,10 +400,10 @@
   border-radius: 8px;
 }
 .mo-tree-row:hover {
-  background-color: rgba(38, 55, 68, 0.8);
+  background-color: rgba(38, 55, 68, 0.72);
 }
 .mo-tree-selected {
-  background-color: #344956 !important;
+  background-color: rgba(52, 73, 86, 0.85) !important;
   color: #fff3e5 !important;
 }
 .mo-arrow {
@@ -391,7 +421,7 @@
   transition: background-color 0.14s ease;
 }
 .mo-row-hover:hover {
-  background-color: rgba(38, 55, 68, 0.65);
+  background-color: rgba(38, 55, 68, 0.55);
 }
 
 /* ── Accessible reduced motion ──────────────────────────────────────────── */

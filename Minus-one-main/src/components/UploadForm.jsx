@@ -13,7 +13,6 @@ import {
   FolderTree,
   CheckCircle2,
 } from "lucide-react";
-import { uploadRepo, uploadGithubUrl } from "../api";
 import Logo from "./Logo";
 import { Button } from "./ui/Primitives";
 import { useToast } from "./ui/ToastProvider";
@@ -27,12 +26,11 @@ const FEATURES = [
   { label: "Code Health", icon: HeartPulse },
 ];
 
-export default function UploadForm({ onUploadComplete, error, backendOk }) {
+export default function UploadForm({ onStartAnalysis, error, backendOk }) {
   const [mode, setMode] = useState("file");
   const [file, setFile] = useState(null);
   const [githubUrl, setGithubUrl] = useState("");
   const [isDragging, setIsDragging] = useState(false);
-  const [submitting, setSubmitting] = useState(false);
   const [localError, setLocalError] = useState(null);
   const fileInputRef = useRef(null);
   const toast = useToast();
@@ -74,51 +72,37 @@ export default function UploadForm({ onUploadComplete, error, backendOk }) {
     }
   };
 
-  const handleSubmit = async () => {
-    if (submitting) return;
+  const handleSubmit = () => {
     setLocalError(null);
-    setSubmitting(true);
-    try {
-      let result;
-      if (mode === "file" && file) {
-        result = await uploadRepo(file);
-      } else if (mode === "github" && githubUrl.trim()) {
-        result = await uploadGithubUrl(githubUrl.trim());
-      } else {
-        setLocalError("Please provide a file or GitHub URL.");
-        setSubmitting(false);
-        return;
-      }
-      onUploadComplete(result.session_id);
-    } catch (err) {
-      const msg = err.message || "Upload failed. Check the backend is running.";
-      setLocalError(msg);
-      toast.error(msg);
-      setSubmitting(false);
+    if (mode === "file" && file) {
+      onStartAnalysis({ mode: "file", file, label: file.name });
+    } else if (mode === "github" && githubUrl.trim()) {
+      const url = githubUrl.trim();
+      onStartAnalysis({ mode: "github", githubUrl: url, label: url });
+    } else {
+      setLocalError("Please provide a file or GitHub URL.");
     }
   };
 
-  const canSubmit =
-    !submitting &&
-    ((mode === "file" && file) || (mode === "github" && githubUrl.trim()));
+  const canSubmit = (mode === "file" && !!file) || (mode === "github" && !!githubUrl.trim());
 
   return (
     <div className="mo-midnight-grid flex min-h-screen flex-col text-[#FFF3E5]">
       {/* Top Navigation */}
-      <header className="flex items-center justify-between border-b border-[#344956]/70 bg-[#0C1E2A]/85 px-5 py-3.5 backdrop-blur-md sm:px-10">
+      <header className="flex items-center justify-between border-b border-[#A9B8C2]/18 bg-[#0C1E2A]/60 px-5 py-3.5 backdrop-blur-2xl sm:px-10">
         <div className="flex items-center gap-3">
           <Logo size={28} />
           <div className="flex items-center gap-2.5">
             <span className="text-base font-bold tracking-tight text-[#FFF3E5]">
               Minus One
             </span>
-            <span className="hidden rounded-full border border-[#344956] bg-[#071721] px-2.5 py-0.5 text-[10.5px] font-medium text-[#A9B8C2] sm:inline-block">
+            <span className="hidden rounded-full border border-[#344956] bg-[#071721]/80 px-2.5 py-0.5 text-[10.5px] font-medium text-[#A9B8C2] sm:inline-block">
               Code Intelligence
             </span>
           </div>
         </div>
 
-        <div className="flex items-center gap-2 rounded-full border border-[#344956] bg-[#071721] px-3 py-1.5 text-xs">
+        <div className="flex items-center gap-2 rounded-full border border-[#344956] bg-[#071721]/75 px-3 py-1.5 text-xs">
           <span
             className={`h-2 w-2 rounded-full ${
               backendOk === null
@@ -141,7 +125,7 @@ export default function UploadForm({ onUploadComplete, error, backendOk }) {
       {/* Main Content */}
       <main className="mx-auto flex w-full max-w-5xl flex-1 flex-col items-center justify-center px-5 py-12 sm:py-16">
         <div className="mo-view-enter mb-10 max-w-2xl text-center">
-          <div className="mb-4 inline-flex items-center gap-2 rounded-full border border-[#344956] bg-[#0C1E2A] px-3.5 py-1 text-xs font-medium text-[#A9B8C2]">
+          <div className="mo-glass-hud mb-4 inline-flex items-center gap-2 px-3.5 py-1 text-xs font-medium text-[#A9B8C2]">
             <Sparkles className="h-3.5 w-3.5 text-[#FFF3E5]" />
             Minus One · Code Intelligence Platform
           </div>
@@ -159,7 +143,7 @@ export default function UploadForm({ onUploadComplete, error, backendOk }) {
             {FEATURES.map(({ label, icon: Icon }) => (
               <span
                 key={label}
-                className="inline-flex items-center gap-1.5 rounded-[10px] border border-[#344956] bg-[#0C1E2A]/90 px-3 py-1.5 text-xs font-medium text-[#A9B8C2]"
+                className="mo-glass-hud inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-[#A9B8C2]"
               >
                 <Icon className="h-3.5 w-3.5 text-[#FFF3E5]/85" strokeWidth={1.8} />
                 {label}
@@ -180,7 +164,7 @@ export default function UploadForm({ onUploadComplete, error, backendOk }) {
           </div>
 
           {/* Mode Tabs */}
-          <div className="mb-5 grid grid-cols-2 gap-1.5 rounded-[10px] border border-[#344956] bg-[#071721] p-1">
+          <div className="mb-5 grid grid-cols-2 gap-1.5 rounded-[10px] border border-[#344956] bg-[#071721]/75 p-1">
             <button
               type="button"
               onClick={() => setMode("file")}
@@ -221,11 +205,11 @@ export default function UploadForm({ onUploadComplete, error, backendOk }) {
               onKeyDown={(e) => e.key === "Enter" && fileInputRef.current?.click()}
               className={`cursor-pointer rounded-[12px] border-2 border-dashed px-6 py-9 text-center transition-all duration-200 ${
                 isDragging
-                  ? "border-[#FFF3E5]/70 bg-[#263744]"
-                  : "border-[#344956] bg-[#071721]/65 hover:border-[#A9B8C2]/55 hover:bg-[#263744]/55"
+                  ? "border-[#FFF3E5]/75 bg-[#263744]/70"
+                  : "border-[#344956] bg-[#071721]/55 hover:border-[#A9B8C2]/55 hover:bg-[#263744]/50"
               }`}
             >
-              <div className="mx-auto mb-3 flex h-11 w-11 items-center justify-center rounded-[12px] border border-[#344956] bg-[#0C1E2A] text-[#FFF3E5]">
+              <div className="mx-auto mb-3 flex h-11 w-11 items-center justify-center rounded-[12px] border border-[#A9B8C2]/25 bg-[#0C1E2A]/80 text-[#FFF3E5] backdrop-blur-md">
                 <UploadCloud className="h-5 w-5" strokeWidth={1.8} />
               </div>
               <div className="text-sm font-semibold text-[#FFF3E5]">
@@ -252,7 +236,7 @@ export default function UploadForm({ onUploadComplete, error, backendOk }) {
                 value={githubUrl}
                 onChange={(e) => setGithubUrl(e.target.value)}
                 onKeyDown={(e) => e.key === "Enter" && canSubmit && handleSubmit()}
-                className="mo-code w-full rounded-[10px] border border-[#344956] bg-[#071721] px-3.5 py-2.5 text-sm text-[#FFF3E5] placeholder:text-[#8295A2] focus:border-[#A9B8C2]/65 focus:outline-none"
+                className="mo-code w-full rounded-[10px] border border-[#344956] bg-[#071721]/75 px-3.5 py-2.5 text-sm text-[#FFF3E5] placeholder:text-[#8295A2] focus:border-[#A9B8C2]/65 focus:outline-none"
               />
               <p className="text-[11px] text-[#8295A2]">
                 Analyzes Python, JavaScript, and TypeScript modules in the repository.
@@ -275,24 +259,12 @@ export default function UploadForm({ onUploadComplete, error, backendOk }) {
             disabled={!canSubmit}
             onClick={handleSubmit}
           >
-            {submitting ? (
-              <>Analyzing Repository…</>
-            ) : (
-              <>
-                Analyze Repository
-                <ArrowRight className="h-4 w-4" />
-              </>
-            )}
+            Analyze Repository
+            <ArrowRight className="h-4 w-4" />
           </Button>
 
-          {submitting && (
-            <div className="mt-3 h-1 w-full overflow-hidden rounded-full bg-[#071721]">
-              <div className="mo-scan-bar h-full w-1/2 rounded-full bg-[#A9B8C2]" />
-            </div>
-          )}
-
           {displayError && (
-            <div className="mt-4 flex items-start gap-2.5 rounded-[10px] border border-rose-700/60 bg-rose-950/40 px-3.5 py-2.5 text-xs text-rose-200">
+            <div className="mt-4 flex items-start gap-2.5 rounded-[10px] border border-rose-700/60 bg-rose-950/45 px-3.5 py-2.5 text-xs text-rose-200">
               <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-rose-300" />
               <span>{displayError}</span>
             </div>

@@ -27,10 +27,10 @@ export default function InteractiveMesh() {
 
     const computeCount = () => {
       const area = width * height;
-      const base = Math.round(area / 26000);
+      const base = Math.round(area / 21000);
       const cores = navigator.hardwareConcurrency || 4;
-      const cap = cores <= 4 ? 46 : 68;
-      return Math.max(24, Math.min(cap, base));
+      const cap = cores <= 4 ? 54 : 78;
+      return Math.max(28, Math.min(cap, base));
     };
 
     let nodes = [];
@@ -41,9 +41,9 @@ export default function InteractiveMesh() {
         return {
           x: Math.random() * width,
           y: Math.random() * height,
-          vx: (Math.random() - 0.5) * 0.34 * depth,
-          vy: (Math.random() - 0.5) * 0.34 * depth,
-          baseRadius: 1.1 + depth * 1.35,
+          vx: (Math.random() - 0.5) * 0.38 * depth,
+          vy: (Math.random() - 0.5) * 0.38 * depth,
+          baseRadius: 1.2 + depth * 1.45,
           depth,
           phase: Math.random() * Math.PI * 2,
         };
@@ -68,9 +68,9 @@ export default function InteractiveMesh() {
       if (isCoarsePointer || reducedMotion) return;
       const dx = e.clientX - cursor.x;
       const dy = e.clientY - cursor.y;
-      if (Math.hypot(dx, dy) > 48 && cursor.active) {
-        cursor.rippleRadius = 10;
-        cursor.rippleAlpha = 0.22;
+      if (Math.hypot(dx, dy) > 42 && cursor.active) {
+        cursor.rippleRadius = 12;
+        cursor.rippleAlpha = 0.28;
       }
       cursor.x = e.clientX;
       cursor.y = e.clientY;
@@ -81,26 +81,25 @@ export default function InteractiveMesh() {
       cursor.active = false;
     };
 
-    const maxDist = 155;
-    const cursorRadius = 185;
+    const maxDist = 170;
+    const cursorRadius = 210;
 
-    const renderFrame = (time = 0) => {
+    const renderFrame = () => {
       ctx.clearRect(0, 0, width, height);
 
-      // Update particles
       for (let i = 0; i < nodes.length; i++) {
         const p = nodes[i];
         if (!reducedMotion) {
-          p.phase += 0.008 * p.depth;
-          p.x += p.vx + Math.cos(p.phase) * 0.08 * p.depth;
-          p.y += p.vy + Math.sin(p.phase) * 0.08 * p.depth;
+          p.phase += 0.009 * p.depth;
+          p.x += p.vx + Math.cos(p.phase) * 0.09 * p.depth;
+          p.y += p.vy + Math.sin(p.phase) * 0.09 * p.depth;
 
           if (cursor.active && !isCoarsePointer) {
             const dx = cursor.x - p.x;
             const dy = cursor.y - p.y;
             const dist = Math.hypot(dx, dy);
             if (dist > 1 && dist < cursorRadius) {
-              const force = (1 - dist / cursorRadius) * 0.022 * p.depth;
+              const force = (1 - dist / cursorRadius) * 0.026 * p.depth;
               p.x += dx * force;
               p.y += dy * force;
             }
@@ -113,8 +112,7 @@ export default function InteractiveMesh() {
         }
       }
 
-      // Draw network connections
-      ctx.lineWidth = 0.85;
+      ctx.lineWidth = 0.9;
       for (let i = 0; i < nodes.length; i++) {
         const a = nodes[i];
         for (let j = i + 1; j < nodes.length; j++) {
@@ -130,13 +128,13 @@ export default function InteractiveMesh() {
               const midY = (a.y + b.y) * 0.5;
               const cDist = Math.hypot(cursor.x - midX, cursor.y - midY);
               if (cDist < cursorRadius) {
-                boost = (1 - cDist / cursorRadius) * 0.24;
+                boost = (1 - cDist / cursorRadius) * 0.3;
               }
             }
-            const alpha = closeness * 0.16 * ((a.depth + b.depth) * 0.5) + boost;
+            const alpha = closeness * 0.24 * ((a.depth + b.depth) * 0.5) + boost;
             ctx.strokeStyle = boost > 0.05
-              ? `rgba(169, 184, 194, ${Math.min(0.36, alpha)})`
-              : `rgba(52, 73, 86, ${Math.min(0.32, alpha * 1.45)})`;
+              ? `rgba(169, 184, 194, ${Math.min(0.45, alpha)})`
+              : `rgba(52, 73, 86, ${Math.min(0.42, alpha * 1.65)})`;
             ctx.beginPath();
             ctx.moveTo(a.x, a.y);
             ctx.lineTo(b.x, b.y);
@@ -145,13 +143,12 @@ export default function InteractiveMesh() {
         }
       }
 
-      // Subtle cursor links & ripple
       if (cursor.active && !isCoarsePointer && !reducedMotion) {
         for (let i = 0; i < nodes.length; i++) {
           const p = nodes[i];
           const d = Math.hypot(cursor.x - p.x, cursor.y - p.y);
           if (d < cursorRadius * 0.85) {
-            const alpha = (1 - d / (cursorRadius * 0.85)) * 0.22;
+            const alpha = (1 - d / (cursorRadius * 0.85)) * 0.28;
             ctx.strokeStyle = `rgba(169, 184, 194, ${alpha})`;
             ctx.beginPath();
             ctx.moveTo(cursor.x, cursor.y);
@@ -161,7 +158,7 @@ export default function InteractiveMesh() {
         }
 
         if (cursor.rippleAlpha > 0.01) {
-          cursor.rippleRadius += 2.2;
+          cursor.rippleRadius += 2.3;
           cursor.rippleAlpha *= 0.94;
           ctx.strokeStyle = `rgba(169, 184, 194, ${cursor.rippleAlpha})`;
           ctx.lineWidth = 1;
@@ -171,7 +168,6 @@ export default function InteractiveMesh() {
         }
       }
 
-      // Draw particles
       for (let i = 0; i < nodes.length; i++) {
         const p = nodes[i];
         let near = 0;
@@ -179,12 +175,21 @@ export default function InteractiveMesh() {
           const d = Math.hypot(cursor.x - p.x, cursor.y - p.y);
           if (d < cursorRadius) near = 1 - d / cursorRadius;
         }
-        const alpha = 0.18 * p.depth + near * 0.32;
+        const radius = p.baseRadius + near * 1.1;
+        const alpha = 0.24 * p.depth + near * 0.4;
+
+        if (near > 0.15 || p.depth > 0.8) {
+          ctx.fillStyle = `rgba(169, 184, 194, ${Math.min(0.16, alpha * 0.25)})`;
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, radius * 2.5, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
         ctx.fillStyle = near > 0.2
-          ? `rgba(255, 243, 229, ${Math.min(0.52, alpha)})`
-          : `rgba(169, 184, 194, ${Math.min(0.36, alpha)})`;
+          ? `rgba(255, 243, 229, ${Math.min(0.65, alpha)})`
+          : `rgba(169, 184, 194, ${Math.min(0.46, alpha)})`;
         ctx.beginPath();
-        ctx.arc(p.x, p.y, p.baseRadius + near * 0.9, 0, Math.PI * 2);
+        ctx.arc(p.x, p.y, radius, 0, Math.PI * 2);
         ctx.fill();
       }
 
@@ -208,7 +213,7 @@ export default function InteractiveMesh() {
     document.addEventListener("visibilitychange", onVisibility);
 
     if (reducedMotion) {
-      renderFrame(0);
+      renderFrame();
     } else {
       animId = window.requestAnimationFrame(renderFrame);
     }

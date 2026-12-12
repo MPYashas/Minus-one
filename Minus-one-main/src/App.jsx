@@ -1,12 +1,12 @@
-import React, { useState, useEffect, Component } from "react";
+import React, { useState, useEffect, useCallback, Component } from "react";
 import { AlertTriangle } from "lucide-react";
 import UploadForm from "./components/UploadForm";
 import MainLayout from "./components/MainLayout";
 import InteractiveMesh from "./components/InteractiveMesh";
-import Logo from "./components/Logo";
+import ExtractionLoader from "./components/ExtractionLoader";
 import { ToastProvider, useToast } from "./components/ui/ToastProvider";
-import { Button, Card, Skeleton } from "./components/ui/Primitives";
-import { getAnalysis } from "./api";
+import { Button, Card } from "./components/ui/Primitives";
+import { getAnalysis, uploadGithubUrl, uploadRepo } from "./api";
 
 class ErrorBoundary extends Component {
   constructor(props) {
@@ -43,34 +43,10 @@ class ErrorBoundary extends Component {
   }
 }
 
-function LoadingScreen({ message }) {
-  return (
-    <div className="mo-midnight-grid flex min-h-screen flex-col items-center justify-center gap-6 px-6">
-      <div className="mo-glass-card mo-view-enter w-full max-w-md space-y-4 p-6">
-        <div className="flex items-center gap-3">
-          <Logo size={28} />
-          <div>
-            <div className="text-sm font-bold text-[#FFF3E5]">Minus One</div>
-            <div className="text-xs text-[#A9B8C2]">
-              {message || "Analyzing repository…"}
-            </div>
-          </div>
-        </div>
-        <div className="h-1 w-full overflow-hidden rounded-full bg-[#071721]">
-          <div className="mo-scan-bar h-full w-1/2 rounded-full bg-[#A9B8C2]" />
-        </div>
-        <div className="space-y-2 pt-1">
-          <Skeleton className="h-3 w-full" />
-          <Skeleton className="h-3 w-4/5" />
-          <Skeleton className="h-3 w-3/5" />
-        </div>
-      </div>
-    </div>
-  );
-}
-
 function AppShell() {
   const [phase, setPhase] = useState("upload"); // "upload" | "loading" | "dashboard"
+  const [loaderStage, setLoaderStage] = useState("uploading"); // "uploading" | "preparing" | "complete" | "error"
+  const [lastRequest, setLastRequest] = useState(null);
   const [sessionId, setSessionId] = useState(null);
   const [analysisData, setAnalysisData] = useState(null);
   const [uploadError, setUploadError] = useState(null);
@@ -83,34 +59,59 @@ function AppShell() {
       .catch(() => setBackendOk(false));
   }, []);
 
-  const handleUploadComplete = async (sid) => {
-    setUploadError(null);
-    setPhase("loading");
-    try {
-      const data = await getAnalysis(sid);
-      setSessionId(sid);
-      setAnalysisData(data);
-      setPhase("dashboard");
-      toast.success(
-        `Analyzed ${(data?.summary?.file_count ?? 0).toLocaleString()} files`
-      );
-    } catch (err) {
-      const msg = err.message || "Failed to load analysis results.";
-      setUploadError(msg);
-      toast.error(msg);
-      setPhase("upload");
-    }
-  };
+  const runAnalysis = useCallback(
+    async (req) => {
+      setLastRequest(req);
+      setUploadError(null);
+      setLoaderStage("uploading");
+      setPhase("loading");
+
+      try {
+        const uploadRes =
+          req.mode === "file"
+            ? await uploadRepo(req.file)
+            : await uploadGithubUrl(req.githubUrl);
+
+        setLoaderStage("preparing");
+        const data = await getAnalysis(uploadRes.session_id);
+
+        setLoaderStage("complete");
+        await new Promise((r) => window.setTimeout(r, 420));
+
+        setSessionId(uploadRes.session_id);
+        setAnalysisData(data);
+        setPhase("dashboard");
+        toast.success(
+          `Analyzed ${(data?.summary?.file_count ?? 0).toLocaleString()} files`
+        );
+      } catch (err) {
+        const msg = err.message || "Repository extraction and analysis failed.";
+        setUploadError(msg);
+        setLoaderStage("error");
+        toast.error(msg);
+      }
+    },
+    [toast]
+  );
 
   const handleReset = () => {
     setPhase("upload");
     setAnalysisData(null);
     setSessionId(null);
     setUploadError(null);
+    setLastRequest(null);
   };
 
   if (phase === "loading") {
-    return <LoadingScreen message="Building architecture, dependency & function maps…" />;
+    return (
+      <ExtractionLoader
+        sourceLabel={lastRequest?.label}
+        stageHint={loaderStage}
+        error={uploadError}
+        onRetry={lastRequest ? () => runAnalysis(lastRequest) : null}
+        onBack={() => setPhase("upload")}
+      />
+    );
   }
 
   if (phase === "dashboard" && analysisData) {
@@ -127,7 +128,7 @@ function AppShell() {
 
   return (
     <UploadForm
-      onUploadComplete={handleUploadComplete}
+      onStartAnalysis={runAnalysis}
       error={uploadError}
       backendOk={backendOk}
     />

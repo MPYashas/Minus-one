@@ -221,7 +221,7 @@ export default function MainLayout({ data, sessionId, onReset }) {
 
       {/* Glassmorphic Collapsible Sidebar */}
       <aside
-        className={`fixed inset-y-0 left-0 z-50 flex flex-col border-r border-[#344956]/65 bg-[#0C1E2A]/82 backdrop-blur-xl transition-[width,transform] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] lg:static ${
+        className={`fixed inset-y-0 left-0 z-50 flex flex-col border-r border-[#A9B8C2]/20 bg-[#0C1E2A]/62 backdrop-blur-2xl transition-[width,transform] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] lg:static ${
           sidebarOpen ? "translate-x-0 shadow-2xl" : "-translate-x-full lg:translate-x-0"
         } ${collapsed ? "w-[74px]" : "w-[250px]"}`}
       >
@@ -333,7 +333,7 @@ export default function MainLayout({ data, sessionId, onReset }) {
       {/* Main Column */}
       <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
         {/* Consistent Glassmorphic Top Navigation Bar */}
-        <header className="relative z-30 flex h-14 shrink-0 items-center justify-between gap-3 border-b border-[#344956]/65 bg-[#0C1E2A]/75 px-4 backdrop-blur-xl sm:px-6">
+        <header className="relative z-30 flex h-14 shrink-0 items-center justify-between gap-3 border-b border-[#A9B8C2]/20 bg-[#0C1E2A]/58 px-4 backdrop-blur-2xl sm:px-6">
           <div className="flex min-w-0 items-center gap-3">
             <button
               type="button"
