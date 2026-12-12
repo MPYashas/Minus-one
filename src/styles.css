@@ -511,6 +511,19 @@
   border-radius: 3px;
 }
 
+@keyframes mo-line-emphasis {
+  0% {
+    background-color: rgba(110, 168, 199, 0.42);
+  }
+  100% {
+    background-color: rgba(110, 168, 199, 0.16);
+  }
+}
+
+.mo-line-emphasis {
+  animation: mo-line-emphasis 1.35s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
 /* ── Tree & Table Row Hover Helpers ─────────────────────────────────────── */
 .mo-tree-row {
   transition: background-color 0.16s ease, color 0.16s ease;

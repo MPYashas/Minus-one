@@ -43,11 +43,37 @@ def _line_of(source: str, offset: int) -> int:
     return source.count("\n", 0, offset) + 1
 
 
+def _estimate_block_end_line(source: str, start_offset: int, max_scan: int = 20_000) -> int:
+    """Estimate closing brace line for a JS/TS declaration with bounded scan."""
+    start_line = _line_of(source, start_offset)
+    limit = min(len(source), start_offset + max_scan)
+    brace_pos = source.find("{", start_offset, limit)
+    if brace_pos == -1:
+        return start_line
+    depth = 0
+    for idx in range(brace_pos, limit):
+        ch = source[idx]
+        if ch == "{":
+            depth += 1
+        elif ch == "}":
+            depth -= 1
+            if depth == 0:
+                return _line_of(source, idx)
+    return start_line
+
+
 def parse_file(filepath: Path, repo_root: Path) -> dict:
     """Extract a bounded set of JS/TS declarations from a source file."""
     rel_path = filepath.relative_to(repo_root).as_posix()
-    module_path = rel_path.replace("/", ".").removesuffix(".js").removesuffix(".ts")
-    module_path = module_path.removesuffix(".jsx").removesuffix(".tsx")
+    module_path = (
+        rel_path.replace("/", ".")
+        .removesuffix(".js")
+        .removesuffix(".mjs")
+        .removesuffix(".cjs")
+        .removesuffix(".ts")
+        .removesuffix(".jsx")
+        .removesuffix(".tsx")
+    )
 
     try:
         source = filepath.read_text(encoding="utf-8", errors="ignore")
@@ -76,10 +102,12 @@ def parse_file(filepath: Path, repo_root: Path) -> dict:
     for match in _find_bounded(CLASS_RE, clean_source):
         name = match.group(1)[:MAX_IDENTIFIER_CHARS]
         parent = match.group(2)[:MAX_IDENTIFIER_CHARS] if match.group(2) else None
+        start_ln = _line_of(clean_source, match.start())
         classes.append({
             "name": name,
             "fqn": f"{module_path}.{name}",
-            "line": _line_of(clean_source, match.start()),
+            "line": start_ln,
+            "end_line": _estimate_block_end_line(clean_source, match.start()),
             "bases": [parent] if parent else [],
             "methods": [],
             "decorators": [],
@@ -93,10 +121,12 @@ def parse_file(filepath: Path, repo_root: Path) -> dict:
             if name in seen_names:
                 continue
             seen_names.add(name)
+            start_ln = _line_of(clean_source, match.start())
             functions.append({
                 "name": name,
                 "fqn": f"{module_path}.{name}",
-                "line": _line_of(clean_source, match.start()),
+                "line": start_ln,
+                "end_line": _estimate_block_end_line(clean_source, match.start()),
                 "params": [],
                 "returns": None,
                 "calls": [],
@@ -112,10 +142,12 @@ def parse_file(filepath: Path, repo_root: Path) -> dict:
     for match in _find_bounded(CONST_RE, clean_source):
         name = match.group(1)[:MAX_IDENTIFIER_CHARS]
         if name not in seen_names:
+            start_ln = _line_of(clean_source, match.start())
             variables.append({
                 "name": name,
                 "fqn": f"{module_path}.{name}",
-                "line": _line_of(clean_source, match.start()),
+                "line": start_ln,
+                "end_line": start_ln,
                 "scope": "module",
                 "type": None,
             })

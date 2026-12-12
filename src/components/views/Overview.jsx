@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   Files,
   Box,
@@ -8,7 +8,10 @@ import {
   Layers,
   GitFork,
   Workflow,
+  Route,
   FolderTree,
+  SlidersHorizontal,
+  ArrowRightLeft,
   Sparkles,
   Zap,
   HeartPulse,
@@ -19,6 +22,7 @@ import {
 } from "lucide-react";
 import DirectoryTree from "../DirectoryTree";
 import DirTreemap from "../DirTreemap";
+import ExportMenu from "../ExportMenu";
 import { Badge, Button, Card, PageHeader } from "../ui/Primitives";
 
 // Tracks which analyzed repository sessions have already played their entrance counter animation
@@ -120,6 +124,7 @@ export default function Overview({
     data.dependency_graph &&
     data.knowledge_graph
   );
+  const treemapWrapRef = useRef(null);
   const summary = data?.summary || {};
   const architecture_map = data?.architecture_map || { nodes: [], edges: [] };
   const dependency_graph = data?.dependency_graph || { nodes: [], edges: [] };
@@ -230,9 +235,42 @@ export default function Overview({
           subtitle="Structural telemetry across files, symbols, call relationships, and module dependencies."
           actions={
             <div className="flex flex-wrap items-center gap-2">
-              {(summary.languages || []).map((lang) => (
-                <Badge key={lang} tone="ui">
-                  {lang}
+              {summary.analysis_status && (
+                <Badge
+                  tone={
+                    summary.analysis_status === "complete"
+                      ? "emerald"
+                      : summary.analysis_status === "partial"
+                      ? "amber"
+                      : "rose"
+                  }
+                >
+                  {summary.analysis_status === "complete"
+                    ? "Analysis Complete"
+                    : summary.analysis_status === "partial"
+                    ? "Partial Analysis"
+                    : "Unsupported Only"}
+                </Badge>
+              )}
+              {(summary.language_breakdown?.length > 0
+                ? summary.language_breakdown
+                : (summary.languages || []).map((lang) => ({
+                    id: lang,
+                    name: lang,
+                    files: null,
+                    supported: true,
+                    status: "supported",
+                    parse_errors: 0,
+                  }))
+              ).map((lang) => (
+                <Badge
+                  key={lang.id || lang.name}
+                  tone={lang.supported ? "ui" : lang.status === "planned" ? "amber" : "neutral"}
+                >
+                  {lang.name}
+                  {lang.files != null ? ` · ${lang.files}` : ""}
+                  {!lang.supported ? ` (${lang.status})` : ""}
+                  {lang.parse_errors > 0 ? ` · ${lang.parse_errors} err` : ""}
                 </Badge>
               ))}
             </div>
@@ -246,6 +284,24 @@ export default function Overview({
               Large repository detected — analysis was capped at the first{" "}
               <strong>{summary.file_count.toLocaleString()}</strong> files.
             </span>
+          </div>
+        )}
+
+        {summary.parse_errors?.length > 0 && (
+          <div className="mo-glass-card flex items-start gap-3 border-amber-700/60 px-4 py-3 text-xs text-amber-200">
+            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-300" />
+            <div className="space-y-1">
+              <div className="font-semibold">
+                {summary.parse_errors.length} file(s) had syntax or parsing errors (remaining valid files were analyzed):
+              </div>
+              <div className="mo-code flex flex-wrap gap-2 text-[11px] text-amber-100/90">
+                {summary.parse_errors.slice(0, 5).map((pe, idx) => (
+                  <span key={idx} className="rounded bg-[#071721]/70 px-2 py-0.5">
+                    {pe.file}: {pe.error}
+                  </span>
+                ))}
+              </div>
+            </div>
           </div>
         )}
 
@@ -300,7 +356,10 @@ export default function Overview({
           </div>
           <div className="flex flex-wrap gap-2.5">
             {[
+              { label: "Simplified Map", view: "simplified", icon: SlidersHorizontal, primary: true },
               { label: "Function Map", view: "functions", icon: Workflow, primary: true },
+              { label: "Workflow Explorer", view: "workflows", icon: Route, primary: true },
+              { label: "Data Flow", view: "dataflow", icon: ArrowRightLeft, primary: true },
               { label: "Dependency Graph", view: "dependencies", icon: GitFork, primary: true },
               { label: "Project Explorer", view: "explorer", icon: FolderTree },
               { label: "AI Assistant", view: "ai", icon: Sparkles },
@@ -402,15 +461,36 @@ export default function Overview({
 
         {/* Directory Treemap */}
         <Card className="p-5">
-          <div className="mb-3">
-            <h3 className="text-xs font-bold tracking-wider text-[#A9B8C2] uppercase">
-              Directory Distribution
-            </h3>
-            <p className="mt-0.5 text-xs text-[#8295A2]">
-              Click any module block to filter the directory explorer above.
-            </p>
+          <div className="mb-3 flex flex-wrap items-start justify-between gap-2">
+            <div>
+              <h3 className="text-xs font-bold tracking-wider text-[#A9B8C2] uppercase">
+                Directory Distribution
+              </h3>
+              <p className="mt-0.5 text-xs text-[#8295A2]">
+                Click any module block to filter the directory explorer above.
+              </p>
+            </div>
+            <ExportMenu
+              getSvg={() => treemapWrapRef.current?.querySelector("svg")}
+              getGraphData={() => ({
+                nodes: (architecture_map.nodes || []).map((n) => ({
+                  id: n.id,
+                  label: n.label,
+                  type: "directory",
+                  metadata: n.metadata,
+                })),
+                edges: [],
+              })}
+              visualizationName="Directory Treemap"
+              vizSlug="directory-treemap"
+              title="Directory Distribution Treemap"
+              subtitle={`${files.length} files across analyzed directories`}
+              disabled={!treemapWrapRef.current?.querySelector("svg") && files.length === 0}
+            />
           </div>
-          <DirTreemap files={files} onSelectDir={onSelectDir} />
+          <div ref={treemapWrapRef}>
+            <DirTreemap files={files} onSelectDir={onSelectDir} />
+          </div>
         </Card>
 
         {/* Entry Points & Summary */}

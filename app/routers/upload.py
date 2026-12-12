@@ -12,8 +12,8 @@ from app.services.repo_loader import cleanup_repository, load_from_github, load_
 router = APIRouter()
 
 
-async def _analyze_repository(repo_path):
-    result, sources, file_index = await run_in_threadpool(analyze, repo_path)
+async def _analyze_repository(repo_path, repo_name: str | None = None):
+    result, sources, file_index = await run_in_threadpool(analyze, repo_path, repo_name)
     session_id = str(uuid.uuid4())
     try:
         await run_in_threadpool(store.save_session, session_id, result)
@@ -37,11 +37,20 @@ async def upload_repo(
 
     repo_path = None
     try:
+        repo_label = None
         if file is not None:
             repo_path = await load_from_zip(file)
+            if file.filename:
+                repo_label = file.filename.removesuffix(".zip")
         else:
             repo_path = await run_in_threadpool(load_from_github, github_url)
-        return await _analyze_repository(repo_path)
+            repo_label = (
+                github_url.strip()
+                .rstrip("/")
+                .removeprefix("https://github.com/")
+                .removesuffix(".git")
+            )
+        return await _analyze_repository(repo_path, repo_label)
     except HTTPException:
         raise
     except ValueError as exc:
@@ -66,7 +75,14 @@ async def upload_github(request: GithubUrlRequest):
         repo_path = await run_in_threadpool(
             load_from_github, str(request.github_url)
         )
-        return await _analyze_repository(repo_path)
+        repo_label = (
+            str(request.github_url)
+            .strip()
+            .rstrip("/")
+            .removeprefix("https://github.com/")
+            .removesuffix(".git")
+        )
+        return await _analyze_repository(repo_path, repo_label)
     except HTTPException:
         raise
     except ValueError as exc:

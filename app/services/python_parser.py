@@ -93,11 +93,13 @@ def parse_file(filepath: Path, repo_root: Path) -> dict:
                     continue
                 methods.append({
                     "name": _safe_name(item.name),
+                    "fqn": f"{module_path}.{_safe_name(node.name)}.{_safe_name(item.name)}",
                     "params": [
                         _safe_name(arg.arg)
                         for arg in item.args.args[:MAX_SYMBOL_REFERENCES]
                     ],
                     "line": item.lineno,
+                    "end_line": getattr(item, "end_lineno", None) or item.lineno,
                     "is_async": isinstance(item, ast.AsyncFunctionDef),
                     "calls": _extract_calls(item),
                 })
@@ -108,6 +110,7 @@ def parse_file(filepath: Path, repo_root: Path) -> dict:
                 "name": _safe_name(node.name),
                 "fqn": f"{module_path}.{_safe_name(node.name)}",
                 "line": node.lineno,
+                "end_line": getattr(node, "end_lineno", None) or node.lineno,
                 "bases": bases,
                 "methods": methods,
                 "decorators": [
@@ -127,6 +130,7 @@ def parse_file(filepath: Path, repo_root: Path) -> dict:
                 "name": _safe_name(node.name),
                 "fqn": f"{module_path}.{_safe_name(node.name)}",
                 "line": node.lineno,
+                "end_line": getattr(node, "end_lineno", None) or node.lineno,
                 "returns": returns,
                 "params": [
                     _safe_name(arg.arg)
@@ -149,6 +153,7 @@ def parse_file(filepath: Path, repo_root: Path) -> dict:
                         "name": name,
                         "fqn": f"{module_path}.{name}",
                         "line": node.lineno,
+                        "end_line": getattr(node, "end_lineno", None) or node.lineno,
                         "scope": "module",
                         "type": None,
                     })
@@ -166,6 +171,7 @@ def parse_file(filepath: Path, repo_root: Path) -> dict:
                     "name": name,
                     "fqn": f"{module_path}.{name}",
                     "line": node.lineno,
+                    "end_line": getattr(node, "end_lineno", None) or node.lineno,
                     "scope": "module",
                     "type": annotation,
                 })

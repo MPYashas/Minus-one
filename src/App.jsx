@@ -115,8 +115,14 @@ function AppShell({ onMeshModeChange }) {
           (data?.knowledge_graph?.nodes?.length ?? 0) === 0;
 
         if (isEmptyRepo) {
+          const unsupported = (data?.summary?.language_breakdown || [])
+            .filter((l) => !l.supported)
+            .map((l) => l.name);
+          const extra = unsupported.length
+            ? ` Detected unsupported language(s): ${unsupported.join(", ")}.`
+            : "";
           throw new Error(
-            "This repository is empty or contains no supported Python, JavaScript, or TypeScript files."
+            `This repository is empty or contains no supported Python, JavaScript/TypeScript, or Java files.${extra}`
           );
         }
 

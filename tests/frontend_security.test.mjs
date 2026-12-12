@@ -2,6 +2,26 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import { escapeHtml } from "../src/utils/graphHelpers.js";
+import {
+  buildNodeTooltipHtml,
+  filterWorkflowGraph,
+  layoutWorkflowGraph,
+} from "../src/utils/workflowLayout.js";
+import {
+  buildLocalSymbolFallback,
+  pushNavigationHistory,
+} from "../src/utils/symbolNavigation.js";
+import {
+  buildSimplifiedTooltipHtml,
+  simplifyGraphData,
+} from "../src/utils/graphSimplification.js";
+import {
+  buildDataflowTooltipHtml,
+  computeDataJourney,
+  filterDataflowGraph,
+  layoutDataflowGraph,
+} from "../src/utils/dataflowLayout.js";
+import { HIGHLIGHT_LANGS, highlightCode } from "../src/utils/highlight.js";
 
 test("repository-controlled tooltip values are HTML escaped", () => {
   const payload = '<img src=x onerror="alert(1)">&' + "'";
@@ -37,4 +57,192 @@ test("all D3 tooltip components escape repository-controlled values", () => {
   assert.match(dependencies, /escapeHtml\(d\.metadata\?\.module/);
   assert.match(knowledge, /escapeHtml\(d\.label\)/);
   assert.match(knowledge, /\.map\(escapeHtml\)/);
+});
+
+test("workflow node tooltips escape repository-controlled values", () => {
+  const workflowCanvas = fs.readFileSync(
+    new URL("../src/components/WorkflowCanvas.jsx", import.meta.url),
+    "utf8",
+  );
+  assert.match(workflowCanvas, /buildNodeTooltipHtml\(d\)/);
+
+  const html = buildNodeTooltipHtml({
+    type: "function_call",
+    label: '<script>alert(1)</script>',
+    file: 'dir/<img src=x>.py',
+    line_start: 10,
+    line_end: 15,
+    inputs: ['<bad>'],
+    outputs: ['ok&1'],
+  });
+  assert.doesNotMatch(html, /<script>/);
+  assert.doesNotMatch(html, /<img/);
+  assert.match(html, /&lt;script&gt;alert\(1\)&lt;\/script&gt;/);
+  assert.match(html, /&lt;bad&gt;/);
+  assert.match(html, /ok&amp;1/);
+});
+
+test("filterWorkflowGraph contracts hidden nodes cleanly and layoutWorkflowGraph handles cycles", () => {
+  const nodes = [
+    { id: "n1", type: "start", label: "START", abstraction_level: "high" },
+    { id: "n2", type: "condition", label: "x > 0?", abstraction_level: "detail" },
+    { id: "n3", type: "loop", label: "for i in items", abstraction_level: "detail" },
+    { id: "n4", type: "function_call", label: "save(i)", abstraction_level: "high" },
+    { id: "n5", type: "end", label: "END", abstraction_level: "high" },
+  ];
+  const edges = [
+    { id: "e1", source: "n1", target: "n2", type: "sequential", label: "" },
+    { id: "e2", source: "n2", target: "n3", type: "true_branch", label: "YES" },
+    { id: "e3", source: "n3", target: "n4", type: "loop", label: "LOOP" },
+    { id: "e4", source: "n4", target: "n3", type: "loop", label: "NEXT" },
+    { id: "e5", source: "n3", target: "n5", type: "false_branch", label: "DONE" },
+  ];
+
+  const highView = filterWorkflowGraph(nodes, edges, { level: "high", nodeFilter: "all" });
+  assert.deepEqual(highView.nodes.map((n) => n.id), ["n1", "n4", "n5"]);
+  assert.ok(highView.edges.some((e) => e.source === "n1" && e.target === "n4"));
+  assert.ok(highView.edges.some((e) => e.source === "n4" && e.target === "n5"));
+
+  const layout = layoutWorkflowGraph(nodes, edges);
+  assert.equal(layout.nodes.length, 5);
+  assert.equal(layout.edges.length, 5);
+  for (const n of layout.nodes) {
+    assert.ok(Number.isFinite(n.x) && Number.isFinite(n.y));
+  }
+  assert.ok(layout.edges.some((e) => e.isBack));
+});
+
+test("pushNavigationHistory records deduplicated bounded entries and buildLocalSymbolFallback resolves cross-view IDs", () => {
+  let state = { entries: [], index: -1 };
+  state = pushNavigationHistory(state, { view: "functions", symbolId: "pricing.calculate_total" });
+  state = pushNavigationHistory(state, { view: "functions", symbolId: "pricing.calculate_total" });
+  assert.equal(state.entries.length, 1);
+
+  state = pushNavigationHistory(state, { view: "dependencies", symbolId: "pricing.py" });
+  assert.equal(state.entries.length, 2);
+  assert.equal(state.index, 1);
+
+  const mockData = {
+    knowledge_graph: {
+      nodes: [
+        {
+          id: "pricing.calculate_total",
+          label: "calculate_total",
+          type: "function",
+          metadata: { file: "pricing.py", line: 5, end_line: 8 },
+        },
+      ],
+    },
+    dependency_graph: {
+      nodes: [{ id: "pricing.py", label: "pricing.py", type: "file", metadata: {} }],
+    },
+    architecture_map: {
+      nodes: [{ id: ".", label: "root", type: "directory", metadata: {} }],
+    },
+  };
+
+  const resolved = buildLocalSymbolFallback(mockData, mockData.knowledge_graph.nodes[0]);
+  assert.equal(resolved.symbol.file, "pricing.py");
+  assert.equal(resolved.symbol.line_start, 5);
+  assert.equal(resolved.symbol.line_end, 8);
+  assert.equal(resolved.representations.function_map.node_id, "pricing.calculate_total");
+  assert.equal(resolved.representations.dependency_graph.node_id, "pricing.py");
+  assert.equal(resolved.representations.architecture_map.node_id, ".");
+});
+
+test("simplifyGraphData filters external packages, connectivity tiers, and directional neighborhoods", () => {
+  const nodes = [
+    { id: "a", label: "a.py", type: "file", metadata: { is_entry_point: true, connectivity: { tier: "High Connectivity" } } },
+    { id: "b", label: "b.py", type: "file", metadata: { connectivity: { tier: "Moderate Connectivity" } } },
+    { id: "c", label: "c.py", type: "file", metadata: { connectivity: { tier: "Low Connectivity" } } },
+    { id: "pkg:requests", label: "requests", type: "package", metadata: { connectivity: { tier: "Low Connectivity" } } },
+  ];
+  const edges = [
+    { source: "a", target: "b", type: "imports" },
+    { source: "b", target: "c", type: "calls" },
+    { source: "a", target: "pkg:requests", type: "imports" },
+  ];
+
+  const noExt = simplifyGraphData(nodes, edges, { hideExternal: true });
+  assert.ok(!noExt.nodes.some((n) => n.type === "package"));
+
+  const highOnly = simplifyGraphData(nodes, edges, { importanceFilter: "high_only" });
+  assert.deepEqual(highOnly.nodes.map((n) => n.id), ["a"]);
+
+  const outgoingFromB = simplifyGraphData(nodes, edges, {
+    relationshipFilter: "outgoing",
+    selectedNodeId: "b",
+  });
+  assert.deepEqual(outgoingFromB.nodes.map((n) => n.id).sort(), ["b", "c"]);
+
+  const tooltip = buildSimplifiedTooltipHtml({
+    label: '<img onerror=1>',
+    type: "module_group",
+    metadata: {
+      file_count: 2,
+      function_count: 4,
+      responsibility: '<b>Auth</b>',
+      grouping_confidence: "high",
+      connectivity: { tier: "High Connectivity" },
+    },
+  });
+  assert.doesNotMatch(tooltip, /<img/);
+  assert.match(tooltip, /&lt;img onerror=1&gt;/);
+  assert.match(tooltip, /&lt;b&gt;Auth&lt;\/b&gt;/);
+});
+
+test("dataflow layout, journey trace, filtering, and tooltip escaping work accurately", () => {
+  const dataFlowCanvas = fs.readFileSync(
+    new URL("../src/components/DataFlowCanvas.jsx", import.meta.url),
+    "utf8",
+  );
+  assert.match(dataFlowCanvas, /buildDataflowTooltipHtml\(d\)/);
+
+  const nodes = [
+    { id: "p", type: "parameter", label: "price", line_start: 1 },
+    { id: "s", type: "transform", label: "subtotal", operation: "price * qty", line_start: 2 },
+    { id: "r", type: "return", label: "return subtotal", line_start: 3 },
+  ];
+  const edges = [
+    { id: "e1", source: "p", target: "s", type: "transformation", label: "×" },
+    { id: "e2", source: "s", target: "r", type: "return_flow", label: "return" },
+  ];
+
+  const journey = computeDataJourney(nodes, edges, "s");
+  assert.ok(journey.upstreamIds.has("p"));
+  assert.ok(journey.downstreamIds.has("r"));
+  assert.equal(journey.journeyEdgeIds.size, 2);
+
+  const filtered = filterDataflowGraph(nodes, edges, { nodeType: "parameter" });
+  assert.deepEqual(filtered.nodes.map((n) => n.id), ["p"]);
+
+  const layout = layoutDataflowGraph(nodes, edges);
+  assert.equal(layout.nodes.length, 3);
+  assert.ok(layout.nodes[0].x < layout.nodes[1].x && layout.nodes[1].x < layout.nodes[2].x);
+
+  const tip = buildDataflowTooltipHtml({
+    type: "transform",
+    label: '<script>x</script>',
+    version: 2,
+    operation: 'a & <b',
+    file: 'a.py',
+    line_start: 4,
+    col_start: 5,
+  });
+  assert.doesNotMatch(tip, /<script>/);
+  assert.match(tip, /&lt;script&gt;x&lt;\/script&gt;/);
+  assert.match(tip, /a &amp; &lt;b/);
+});
+
+test("highlightCode supports Java keywords, annotations, comments, and strings", () => {
+  assert.ok(HIGHLIGHT_LANGS.has("java"));
+  const lines = highlightCode(
+    'package com.shop;\n@Override\npublic class Order { // comment\n  String s = "ok";\n}',
+    "java",
+  );
+  assert.equal(lines.length, 5);
+  assert.ok(lines[0].some((t) => t.text === "package" && t.cls === "kw"));
+  assert.ok(lines[1].some((t) => t.text === "@Override" && t.cls === "dec"));
+  assert.ok(lines[2].some((t) => t.text === "// comment" && t.cls === "cmt"));
+  assert.ok(lines[3].some((t) => t.text === '"ok"' && t.cls === "str"));
 });

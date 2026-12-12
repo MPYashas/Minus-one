@@ -14,7 +14,7 @@ try:
 except ImportError:
     pass
 
-from app.routers import ai, analysis, files, insights, upload
+from app.routers import ai, analysis, dataflow, files, insights, navigation, simplification, upload, workflows
 
 
 MAX_REQUEST_BYTES = 55 * 1024 * 1024
@@ -177,6 +177,10 @@ app.include_router(analysis.router, prefix="/api")
 app.include_router(files.router, prefix="/api")
 app.include_router(ai.router, prefix="/api")
 app.include_router(insights.router, prefix="/api")
+app.include_router(workflows.router, prefix="/api")
+app.include_router(navigation.router, prefix="/api")
+app.include_router(simplification.router, prefix="/api")
+app.include_router(dataflow.router, prefix="/api")
 
 
 @app.get("/api/health")

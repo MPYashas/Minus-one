@@ -70,25 +70,39 @@ def _build_architecture_map(file_infos: list[dict]) -> Graph:
 
     file_to_dir = {}
     module_to_dir = {}
+    package_to_dirs: dict[str, set[str]] = {}
     for info in file_infos:
         path = PurePosixPath(info["file"])
         directory = str(path.parent) if len(path.parts) > 1 else "."
         file_to_dir[info["file"]] = directory
         module_to_dir[info["module"]] = directory
+        for cls in info.get("classes", []):
+            if cls.get("fqn"):
+                module_to_dir.setdefault(cls["fqn"], directory)
+        pkg = info.get("package")
+        if pkg:
+            package_to_dirs.setdefault(pkg, set()).add(directory)
 
     for info in file_infos:
         source_dir = file_to_dir.get(info["file"], ".")
         if source_dir not in nodes_map:
             continue
         for imported in info["imports"]:
-            target_dir = _resolve_import_to_dir(imported["module"], module_to_dir)
-            if (
-                target_dir
-                and target_dir != source_dir
-                and target_dir in nodes_map
-                and len(edges_set) < MAX_GRAPH_EDGES
-            ):
-                edges_set.add((source_dir, target_dir))
+            mod = imported["module"]
+            target_dirs: list[str] = []
+            if imported.get("wildcard") and mod in package_to_dirs:
+                target_dirs.extend(sorted(package_to_dirs[mod]))
+            else:
+                td = _resolve_import_to_dir(mod, module_to_dir)
+                if td:
+                    target_dirs.append(td)
+            for target_dir in target_dirs:
+                if (
+                    target_dir != source_dir
+                    and target_dir in nodes_map
+                    and len(edges_set) < MAX_GRAPH_EDGES
+                ):
+                    edges_set.add((source_dir, target_dir))
 
         if info.get("is_entry_point"):
             nodes_map[source_dir].metadata["has_entry_point"] = True
@@ -105,11 +119,18 @@ def _build_dependency_graph(file_infos: list[dict]) -> Graph:
     edges_map: dict[tuple[str, str], int] = {}
     external_packages: set[str] = set()
     module_to_file = {}
+    package_to_files: dict[str, list[str]] = {}
 
     for info in file_infos:
         if len(nodes_map) >= MAX_GRAPH_NODES:
             break
         module_to_file[info["module"]] = info["file"]
+        for cls in info.get("classes", []):
+            if cls.get("fqn"):
+                module_to_file.setdefault(cls["fqn"], info["file"])
+        pkg = info.get("package")
+        if pkg:
+            package_to_files.setdefault(pkg, []).append(info["file"])
         nodes_map[info["file"]] = Node(
             id=info["file"],
             label=PurePosixPath(info["file"]).name[:512],
@@ -118,6 +139,7 @@ def _build_dependency_graph(file_infos: list[dict]) -> Graph:
                 "layer": classify_layer(info["file"]),
                 "is_entry_point": info.get("is_entry_point", False),
                 "module": info["module"][:1024],
+                "language": info.get("language"),
             },
         )
 
@@ -127,17 +149,35 @@ def _build_dependency_graph(file_infos: list[dict]) -> Graph:
             continue
         for imported in info["imports"]:
             module = imported["module"]
-            target_file = _resolve_import_to_file(module, module_to_file)
-            if target_file:
-                edge_key = (source_file, target_file)
+            target_files: list[str] = []
+            if imported.get("wildcard") and module in package_to_files:
+                target_files.extend(package_to_files[module])
             else:
-                package = module.split(".")[0].split("/")[0][:256]
-                if not package or package.startswith("."):
-                    continue
-                if len(external_packages) >= MAX_GRAPH_NODES:
-                    continue
-                external_packages.add(package)
-                edge_key = (source_file, f"pkg:{package}")
+                tf = _resolve_import_to_file(module, module_to_file)
+                if tf:
+                    target_files.append(tf)
+                elif imported.get("type") == "static_import" and "." in module:
+                    tf = _resolve_import_to_file(module.rsplit(".", 1)[0], module_to_file)
+                    if tf:
+                        target_files.append(tf)
+
+            if target_files:
+                for tf in target_files:
+                    if tf != source_file:
+                        edge_key = (source_file, tf)
+                        if edge_key in edges_map:
+                            edges_map[edge_key] += 1
+                        elif len(edges_map) < MAX_GRAPH_EDGES:
+                            edges_map[edge_key] = 1
+                continue
+
+            package = module.split(".")[0].split("/")[0][:256]
+            if not package or package.startswith("."):
+                continue
+            if len(external_packages) >= MAX_GRAPH_NODES:
+                continue
+            external_packages.add(package)
+            edge_key = (source_file, f"pkg:{package}")
 
             if edge_key in edges_map:
                 edges_map[edge_key] += 1
@@ -202,13 +242,17 @@ def _build_knowledge_graph(file_infos: list[dict]) -> Graph:
                 type="class",
                 metadata={
                     "file": info["file"],
+                    "module": info["module"][:1024],
                     "line": cls.get("line"),
+                    "end_line": cls.get("end_line") or cls.get("line"),
                     "bases": cls.get("bases", [])[:32],
                     "methods": [
                         {
                             "name": method["name"][:256],
+                            "fqn": method.get("fqn") or f"{fqn}.{method['name'][:256]}",
                             "params": [p[:64] for p in method.get("params", [])[:32]],
                             "line": method.get("line"),
+                            "end_line": method.get("end_line") or method.get("line"),
                             "is_async": method.get("is_async", False),
                         }
                         for method in cls.get("methods", [])[:32]
@@ -239,7 +283,9 @@ def _build_knowledge_graph(file_infos: list[dict]) -> Graph:
                 type="function",
                 metadata={
                     "file": info["file"],
+                    "module": info["module"][:1024],
                     "line": function.get("line"),
+                    "end_line": function.get("end_line") or function.get("line"),
                     "params": function.get("params", [])[:32],
                     "returns": function.get("returns"),
                     "decorators": function.get("decorators", [])[:32],
@@ -264,7 +310,9 @@ def _build_knowledge_graph(file_infos: list[dict]) -> Graph:
                 type="variable",
                 metadata={
                     "file": info["file"],
+                    "module": info["module"][:1024],
                     "line": variable.get("line"),
+                    "end_line": variable.get("end_line") or variable.get("line"),
                     "scope": variable.get("scope", "module"),
                     "type": variable.get("type"),
                 },

@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import * as d3 from "d3";
-import { Search, ZoomIn, ZoomOut, Maximize2, RotateCcw, X } from "lucide-react";
+import { Search, ZoomIn, ZoomOut, Maximize2, RotateCcw, X, Crosshair } from "lucide-react";
 import {
   COLORS,
   addZoom,
@@ -13,6 +13,11 @@ import {
   createLegend,
   escapeHtml,
 } from "../utils/graphHelpers";
+import {
+  computeFallbackConnectivity,
+  simplifyGraphData,
+} from "../utils/graphSimplification";
+import ExportMenu from "./ExportMenu";
 
 const FILTER_MODES = [
   { id: "all", label: "All Symbols" },
@@ -21,18 +26,32 @@ const FILTER_MODES = [
   { id: "class", label: "Classes" },
 ];
 
-export default function KnowledgeGraph({ graph, selectedNodeId, onNodeSelect }) {
+export default function KnowledgeGraph({
+  graph,
+  selectedNodeId,
+  focusRequest,
+  onNodeSelect,
+  onNodeOpenSource,
+}) {
   const containerRef = useRef(null);
   const controlsRef = useRef(null);
   const selectedNodeIdRef = useRef(selectedNodeId);
   const onNodeSelectRef = useRef(onNodeSelect);
+  const onNodeOpenSourceRef = useRef(onNodeOpenSource);
   const selectionUpdaterRef = useRef(null);
   const [filter, setFilter] = useState("");
   const [mode, setMode] = useState("all");
+  const [importanceFilter, setImportanceFilter] = useState("all");
+  const [relationshipFilter, setRelationshipFilter] = useState("all");
+  const [focusSelected, setFocusSelected] = useState(false);
 
   useEffect(() => {
     onNodeSelectRef.current = onNodeSelect;
   }, [onNodeSelect]);
+
+  useEffect(() => {
+    onNodeOpenSourceRef.current = onNodeOpenSource;
+  }, [onNodeOpenSource]);
 
   useEffect(() => {
     selectedNodeIdRef.current = selectedNodeId;
@@ -82,31 +101,15 @@ export default function KnowledgeGraph({ graph, selectedNodeId, onNodeSelect }) 
       });
     }
 
-    const q = filter.trim().toLowerCase();
-    if (q) {
-      const matchIds = new Set(
-        nodes
-          .filter(
-            (n) =>
-              n.label.toLowerCase().includes(q) ||
-              n.id.toLowerCase().includes(q) ||
-              (n.metadata?.file || "").toLowerCase().includes(q)
-          )
-          .map((n) => n.id)
-      );
-      edges.forEach((e) => {
-        const src = typeof e.source === "string" ? e.source : e.source.id;
-        const tgt = typeof e.target === "string" ? e.target : e.target.id;
-        if (matchIds.has(src)) matchIds.add(tgt);
-        if (matchIds.has(tgt)) matchIds.add(src);
-      });
-      nodes = nodes.filter((n) => matchIds.has(n.id));
-      edges = edges.filter((e) => {
-        const src = typeof e.source === "string" ? e.source : e.source.id;
-        const tgt = typeof e.target === "string" ? e.target : e.target.id;
-        return matchIds.has(src) && matchIds.has(tgt);
-      });
-    }
+    const simplified = simplifyGraphData(nodes, edges, {
+      importanceFilter,
+      relationshipFilter,
+      focusSelected,
+      selectedNodeId,
+      searchQuery: filter,
+    });
+    nodes = simplified.nodes;
+    edges = simplified.edges;
 
     return {
       filteredNodes: nodes,
@@ -118,7 +121,7 @@ export default function KnowledgeGraph({ graph, selectedNodeId, onNodeSelect }) 
         classes: nodes.filter((n) => n.type === "class").length,
       },
     };
-  }, [graph, filter, mode]);
+  }, [graph, filter, mode, importanceFilter, relationshipFilter, focusSelected, selectedNodeId]);
 
   useEffect(() => {
     if (!containerRef.current || !graph?.nodes?.length) return;
@@ -207,6 +210,8 @@ export default function KnowledgeGraph({ graph, selectedNodeId, onNodeSelect }) 
         .selectAll("line")
         .data(edges)
         .join("line")
+        .attr("data-export-source", (d) => (typeof d.source === "object" ? d.source.id : d.source))
+        .attr("data-export-target", (d) => (typeof d.target === "object" ? d.target.id : d.target))
         .attr("stroke", (d) => edgeStyles[d.type]?.color || "#4F6878")
         .attr("stroke-opacity", (d) => edgeStyles[d.type]?.opacity ?? 0.45)
         .attr("stroke-width", (d) => edgeStyles[d.type]?.width ?? 1.2)
@@ -226,6 +231,7 @@ export default function KnowledgeGraph({ graph, selectedNodeId, onNodeSelect }) 
         .selectAll("g")
         .data(nodes)
         .join("g")
+        .attr("data-export-node-id", (d) => d.id)
         .style("cursor", "pointer")
         .call(addDrag(simulation));
 
@@ -313,6 +319,8 @@ export default function KnowledgeGraph({ graph, selectedNodeId, onNodeSelect }) 
             if (params.length) html += `<br><span style="color:#A9B8C2">Params:</span> ${params.slice(0, 8).map(escapeHtml).join(", ")}`;
             if (d.metadata?.is_async) html += `<br><b>async</b>`;
           }
+          const conn = computeFallbackConnectivity(d, edges);
+          html += `<br><span style="color:#84B59A">${escapeHtml(conn.tier)}</span>`;
           showTooltip(tooltip, event, html);
 
           const adj = neighborSet.get(d.id) || new Set([d.id]);
@@ -337,6 +345,9 @@ export default function KnowledgeGraph({ graph, selectedNodeId, onNodeSelect }) 
         })
         .on("click", (_event, d) => {
           onNodeSelectRef.current?.(d);
+        })
+        .on("dblclick", (_event, d) => {
+          onNodeOpenSourceRef.current?.(d);
         })
         .on("mousemove", (event) => {
           moveTooltip(tooltip, event);
@@ -380,11 +391,25 @@ export default function KnowledgeGraph({ graph, selectedNodeId, onNodeSelect }) 
         { x: 24, y: Math.max(88, height - 118) }
       );
 
+      const nodeById = new Map(nodes.map((n) => [n.id, n]));
+
       controlsRef.current = {
         zoomIn: () => svg.transition().duration(220).call(zoom.scaleBy, 1.3),
         zoomOut: () => svg.transition().duration(220).call(zoom.scaleBy, 0.76),
         fit: () => fitGraphToView(svg, g, zoom, currentWidth, currentHeight, 68),
         reheat: () => simulation.alpha(0.6).restart(),
+        focusNode: (nodeId) => {
+          const target = nodeById.get(nodeId);
+          if (!target || !Number.isFinite(target.x) || !Number.isFinite(target.y)) return;
+          const curScale = d3.zoomTransform(svg.node()).k || 1;
+          const scale = Math.max(1.05, Math.min(1.6, curScale));
+          const tx = currentWidth / 2 - scale * target.x;
+          const ty = currentHeight / 2 - scale * target.y;
+          svg
+            .transition()
+            .duration(360)
+            .call(zoom.transform, d3.zoomIdentity.translate(tx, ty).scale(scale));
+        },
         resize: (nextW, nextH) => {
           currentWidth = nextW;
           currentHeight = nextH;
@@ -421,6 +446,19 @@ export default function KnowledgeGraph({ graph, selectedNodeId, onNodeSelect }) 
       if (cleanup) cleanup();
     };
   }, [graph, filteredNodes, filteredEdges]);
+
+  useEffect(() => {
+    if (!focusRequest?.nodeId) return;
+    if (!filteredNodes.some((n) => n.id === focusRequest.nodeId)) {
+      if (mode !== "all") setMode("all");
+      if (filter) setFilter("");
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      controlsRef.current?.focusNode?.(focusRequest.nodeId);
+    }, 440);
+    return () => window.clearTimeout(timer);
+  }, [focusRequest, filteredNodes, mode, filter]);
 
   if (!graph?.nodes?.length) {
     return (
@@ -463,7 +501,51 @@ export default function KnowledgeGraph({ graph, selectedNodeId, onNodeSelect }) 
           </span>
         </div>
 
-        <div className="pointer-events-auto flex items-center gap-2">
+        <div className="pointer-events-auto flex flex-wrap items-center gap-2">
+          <div className="mo-glass-hud flex items-center gap-1.5 px-2 py-1">
+            <select
+              value={importanceFilter}
+              onChange={(e) => setImportanceFilter(e.target.value)}
+              aria-label="Filter by connectivity"
+              className="cursor-pointer rounded-[6px] bg-[#071721]/80 px-2 py-1 text-[11px] font-medium text-[#FFF3E5] focus:outline-none"
+            >
+              <option value="all">All Importance</option>
+              <option value="moderate_plus">Moderate+ Conn.</option>
+              <option value="high_only">High Connectivity</option>
+            </select>
+
+            <select
+              value={relationshipFilter}
+              onChange={(e) => setRelationshipFilter(e.target.value)}
+              aria-label="Filter by relationship"
+              className="cursor-pointer rounded-[6px] bg-[#071721]/80 px-2 py-1 text-[11px] font-medium text-[#FFF3E5] focus:outline-none"
+            >
+              <option value="all">All Links</option>
+              <option value="calls">Function Calls</option>
+              <option value="inherits">Inheritance</option>
+              <option value="direct" disabled={!selectedNodeId}>Direct (Selected)</option>
+              <option value="indirect" disabled={!selectedNodeId}>Indirect (Selected)</option>
+              <option value="incoming" disabled={!selectedNodeId}>Incoming (Selected)</option>
+              <option value="outgoing" disabled={!selectedNodeId}>Outgoing (Selected)</option>
+            </select>
+
+            {selectedNodeId && (
+              <button
+                type="button"
+                onClick={() => setFocusSelected((v) => !v)}
+                className={`inline-flex cursor-pointer items-center gap-1 rounded-[6px] px-2 py-1 text-[11px] font-semibold transition-colors ${
+                  focusSelected
+                    ? "bg-[#344956] text-[#FFF3E5]"
+                    : "text-[#A9B8C2] hover:bg-[#263744] hover:text-[#FFF3E5]"
+                }`}
+                title="Hide unrelated nodes and focus on selected node neighborhood"
+              >
+                <Crosshair className="h-3 w-3" />
+                Focus
+              </button>
+            )}
+          </div>
+
           <div className="mo-glass-hud relative flex items-center">
             <Search className="pointer-events-none absolute left-3 h-3.5 w-3.5 text-[#8295A2]" />
             <input
@@ -523,6 +605,16 @@ export default function KnowledgeGraph({ graph, selectedNodeId, onNodeSelect }) 
               <RotateCcw className="h-3.5 w-3.5" />
             </button>
           </div>
+
+          <ExportMenu
+            getSvg={() => containerRef.current?.querySelector("svg")}
+            getGraphData={() => ({ nodes: filteredNodes, edges: filteredEdges })}
+            visualizationName={mode === "calls" ? "Call Graph" : "Function Map"}
+            vizSlug={mode === "calls" ? "call-graph" : "function-map"}
+            title={mode === "calls" ? "Call Graph" : "Function Map"}
+            subtitle={`${stats.functions} functions · ${stats.classes} classes · ${stats.edges} relationships`}
+            disabled={filteredNodes.length === 0}
+          />
         </div>
       </div>
 

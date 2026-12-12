@@ -3,7 +3,9 @@ import {
   LayoutDashboard,
   FolderTree,
   Workflow,
+  Route,
   GitFork,
+  ArrowRightLeft,
   Sparkles,
   Zap,
   HeartPulse,
@@ -16,10 +18,14 @@ import {
   FileCode2,
   Box,
   Code2,
+  ArrowLeft,
+  ArrowRight,
 } from "lucide-react";
 import Overview from "./views/Overview";
 import RepoExplorer from "./views/RepoExplorer";
 import ArchView from "./views/ArchView";
+import WorkflowExplorer from "./views/WorkflowExplorer";
+import DataFlowExplorer from "./views/DataFlowExplorer";
 import AIAssistant from "./views/AIAssistant";
 import ChangeImpact from "./views/ChangeImpact";
 import CodeHealth from "./views/CodeHealth";
@@ -27,12 +33,18 @@ import DetailView from "./views/DetailView";
 import SourceViewer from "./SourceViewer";
 import Logo from "./Logo";
 import { Badge, Button } from "./ui/Primitives";
-import { getFileIndex } from "../api";
+import { getFileIndex, resolveSymbolNavigation } from "../api";
+import {
+  buildLocalSymbolFallback,
+  pushNavigationHistory,
+} from "../utils/symbolNavigation";
 
 const NAV_ITEMS = [
   { id: "overview", icon: LayoutDashboard, label: "Repository Overview" },
   { id: "explorer", icon: FolderTree, label: "Project Explorer" },
   { id: "functions", icon: Workflow, label: "Function Map" },
+  { id: "workflows", icon: Route, label: "Workflow Explorer" },
+  { id: "dataflow", icon: ArrowRightLeft, label: "Data Flow" },
   { id: "dependencies", icon: GitFork, label: "Dependency Graph" },
   { id: "ai", icon: Sparkles, label: "AI Assistant" },
   { id: "impact", icon: Zap, label: "Change Impact" },
@@ -42,7 +54,10 @@ const NAV_ITEMS = [
 const VIEW_TITLES = {
   overview: "Repository Overview",
   explorer: "Project Explorer",
+  simplified: "Simplified Map",
   functions: "Function Map",
+  workflows: "Workflow Explorer",
+  dataflow: "Data Flow Visualization",
   dependencies: "Dependency Graph",
   graph: "Dependency Graph",
   ai: "AI Assistant",
@@ -51,7 +66,7 @@ const VIEW_TITLES = {
   detail: "Analysis Breakdown",
 };
 
-const GRAPH_VIEWS = new Set(["functions", "dependencies", "graph"]);
+const GRAPH_VIEWS = new Set(["simplified", "functions", "workflows", "dataflow", "dependencies", "graph"]);
 
 export default function MainLayout({ data, sessionId, onReset, onMeshModeChange }) {
   const [activeView, setActiveView] = useState("overview");
@@ -63,6 +78,10 @@ export default function MainLayout({ data, sessionId, onReset, onMeshModeChange 
   const [fileIndex, setFileIndex] = useState(null);
   const [fileIndexLoading, setFileIndexLoading] = useState(true);
   const [viewer, setViewer] = useState(null);
+  const [activeSymbolContext, setActiveSymbolContext] = useState(null);
+  const [symbolLoading, setSymbolLoading] = useState(false);
+  const [focusRequest, setFocusRequest] = useState(null);
+  const [navHistory, setNavHistory] = useState({ entries: [], index: -1 });
 
   // Topbar search popover state with smooth enter/exit
   const [searchOpen, setSearchOpen] = useState(false);
@@ -133,12 +152,28 @@ export default function MainLayout({ data, sessionId, onReset, onMeshModeChange 
     };
   }, [sessionId, data]);
 
-  const navigate = useCallback((view, params = {}) => {
-    setActiveView(view);
-    setViewParams(params);
-    setSidebarOpen(false);
-    if (view === "explorer" && params.dir != null) setSelectedDir(params.dir);
+  const recordHistory = useCallback((entry) => {
+    setNavHistory((prev) => pushNavigationHistory(prev, entry));
   }, []);
+
+  const navigate = useCallback(
+    (view, params = {}, { skipHistory = false } = {}) => {
+      if (!skipHistory) {
+        recordHistory({
+          view: activeView,
+          viewParams,
+          symbolId: activeSymbolContext?.symbol?.id || null,
+          viewerPath: viewer?.path || null,
+          viewerLine: viewer?.line || null,
+        });
+      }
+      setActiveView(view);
+      setViewParams(params);
+      setSidebarOpen(false);
+      if (view === "explorer" && params.dir != null) setSelectedDir(params.dir);
+    },
+    [activeView, viewParams, activeSymbolContext, viewer, recordHistory]
+  );
 
   useEffect(() => {
     onMeshModeChange?.(GRAPH_VIEWS.has(activeView) ? "graph" : "normal");
@@ -151,12 +186,203 @@ export default function MainLayout({ data, sessionId, onReset, onMeshModeChange 
     setSelectedDir(dir || "");
   }, []);
 
-  const openFileAndExplore = useCallback((path, line) => {
-    const dir = path.includes("/") ? path.slice(0, path.lastIndexOf("/")) : "";
-    setSelectedDir(dir);
-    setSelectedFile(path);
-    setViewer({ path, line: line || null });
-  }, []);
+  const syncSymbolById = useCallback(
+    (symbolId, fallbackNode = null) => {
+      if (!symbolId) return Promise.resolve(null);
+      if (fallbackNode) {
+        const local = buildLocalSymbolFallback(data, fallbackNode);
+        if (local) setActiveSymbolContext(local);
+      }
+      setSymbolLoading(true);
+      return resolveSymbolNavigation(sessionId, symbolId)
+        .then((res) => {
+          setActiveSymbolContext(res);
+          return res;
+        })
+        .catch(() => null)
+        .finally(() => setSymbolLoading(false));
+    },
+    [sessionId, data]
+  );
+
+  const handleSelectDiagramNode = useCallback(
+    (node) => {
+      if (!node) return;
+      const local = buildLocalSymbolFallback(data, node);
+      if (local) setActiveSymbolContext(local);
+      const symId =
+        node.type === "file"
+          ? node.id
+          : node.type === "directory"
+          ? `dir:${node.id}`
+          : node.id;
+      syncSymbolById(symId, node);
+    },
+    [data, syncSymbolById]
+  );
+
+  const openFileAndExplore = useCallback(
+    (path, line, lineEnd, symbolId) => {
+      recordHistory({
+        view: activeView,
+        viewParams,
+        symbolId: activeSymbolContext?.symbol?.id || symbolId || null,
+        viewerPath: viewer?.path || null,
+        viewerLine: viewer?.line || null,
+      });
+      const dir = path.includes("/") ? path.slice(0, path.lastIndexOf("/")) : "";
+      setSelectedDir(dir);
+      setSelectedFile(path);
+      setViewer({
+        path,
+        line: line || null,
+        symbolId: symbolId || null,
+        highlightRange: line ? { start: line, end: lineEnd || line } : null,
+        emphasizeKey: Date.now(),
+      });
+    },
+    [activeView, viewParams, activeSymbolContext, viewer, recordHistory]
+  );
+
+  const navigateToSymbolView = useCallback(
+    async (targetView, symbolOrContext) => {
+      recordHistory({
+        view: activeView,
+        viewParams,
+        symbolId: activeSymbolContext?.symbol?.id || null,
+        viewerPath: viewer?.path || null,
+        viewerLine: viewer?.line || null,
+      });
+
+      let resolved = symbolOrContext;
+      const candidateId = symbolOrContext?.symbol?.id || symbolOrContext?.id;
+      if (!resolved?.representations && candidateId) {
+        resolved = (await syncSymbolById(candidateId)) || resolved;
+      } else if (resolved?.representations) {
+        setActiveSymbolContext(resolved);
+      }
+
+      const viewMap = {
+        simplified: "simplified",
+        functions: "functions",
+        knowledge: "functions",
+        dependencies: "dependencies",
+        architecture: "graph",
+        graph: "graph",
+        workflows: "workflows",
+        dataflow: "dataflow",
+      };
+      const destView = viewMap[targetView] || targetView;
+      const ts = Date.now();
+      setFocusRequest({ view: destView, ts });
+
+      if (destView === "workflows") {
+        const wfRep = resolved?.representations?.workflow_explorer;
+        setActiveView("workflows");
+        setViewParams({
+          workflowTarget: {
+            workflowId: wfRep?.workflow_id || undefined,
+            nodeId: wfRep?.node_id || undefined,
+            file: resolved?.symbol?.file || undefined,
+            line: resolved?.symbol?.line_start || undefined,
+            functionFqn: resolved?.symbol?.id || candidateId || undefined,
+            functionName: resolved?.symbol?.name?.split(".").pop() || undefined,
+            ts,
+          },
+        });
+      } else {
+        setActiveView(destView);
+        setViewParams({});
+      }
+      setSidebarOpen(false);
+    },
+    [activeView, viewParams, activeSymbolContext, viewer, recordHistory, syncSymbolById]
+  );
+
+  const handleSelectRelatedSymbol = useCallback(
+    async (brief) => {
+      if (!brief?.id) return;
+      const res = await syncSymbolById(brief.id);
+      if (res) {
+        setFocusRequest({ view: activeView, ts: Date.now() });
+      }
+    },
+    [syncSymbolById, activeView]
+  );
+
+  const jumpToWorkflow = useCallback(
+    (target) => {
+      recordHistory({
+        view: activeView,
+        viewParams,
+        symbolId: activeSymbolContext?.symbol?.id || target?.functionFqn || null,
+        viewerPath: viewer?.path || null,
+        viewerLine: viewer?.line || null,
+      });
+      setActiveView("workflows");
+      setViewParams({ workflowTarget: { ...target, ts: Date.now() } });
+      setSidebarOpen(false);
+    },
+    [activeView, viewParams, activeSymbolContext, viewer, recordHistory]
+  );
+
+  const applyHistoryEntry = useCallback(
+    (entry) => {
+      if (!entry) return;
+      setActiveView(entry.view);
+      setViewParams(entry.viewParams || {});
+      if (entry.viewerPath) {
+        setViewer({
+          path: entry.viewerPath,
+          line: entry.viewerLine || null,
+          symbolId: entry.symbolId || null,
+          highlightRange: entry.viewerLine
+            ? { start: entry.viewerLine, end: entry.viewerLine }
+            : null,
+          emphasizeKey: Date.now(),
+        });
+      } else {
+        setViewer(null);
+      }
+      if (entry.symbolId) {
+        syncSymbolById(entry.symbolId).then((res) => {
+          if (res) setFocusRequest({ view: entry.view, ts: Date.now() });
+        });
+      }
+    },
+    [syncSymbolById]
+  );
+
+  const canGoBack = navHistory.index >= 0;
+  const canGoForward = navHistory.index < navHistory.entries.length - 1;
+
+  const handleGoBack = useCallback(() => {
+    if (navHistory.index < 0) return;
+    const currentSnapshot = {
+      view: activeView,
+      viewParams,
+      symbolId: activeSymbolContext?.symbol?.id || null,
+      viewerPath: viewer?.path || null,
+      viewerLine: viewer?.line || null,
+    };
+    const target = navHistory.entries[navHistory.index];
+    setNavHistory((prev) => {
+      const nextEntries = [...prev.entries];
+      if (prev.index === nextEntries.length - 1) {
+        nextEntries.push(currentSnapshot);
+      }
+      return { entries: nextEntries, index: Math.max(-1, prev.index - 1) };
+    });
+    applyHistoryEntry(target);
+  }, [navHistory, activeView, viewParams, activeSymbolContext, viewer, applyHistoryEntry]);
+
+  const handleGoForward = useCallback(() => {
+    if (navHistory.index >= navHistory.entries.length - 1) return;
+    const nextIdx = navHistory.index + 1;
+    const target = navHistory.entries[nextIdx];
+    setNavHistory((prev) => ({ ...prev, index: nextIdx }));
+    applyHistoryEntry(target);
+  }, [navHistory, applyHistoryEntry]);
 
   const relatedFor = useMemo(() => {
     if (!viewer || !fileIndex) return null;
@@ -216,6 +442,8 @@ export default function MainLayout({ data, sessionId, onReset, onMeshModeChange 
     onSelectDir: selectDir,
     onNavigate: navigate,
     onOpenFile: openFileAndExplore,
+    onViewWorkflow: jumpToWorkflow,
+    onNavigateToView: navigateToSymbolView,
   };
 
   return (
@@ -355,6 +583,48 @@ export default function MainLayout({ data, sessionId, onReset, onMeshModeChange 
             <div className="truncate text-sm font-semibold text-[#FFF3E5]">
               {VIEW_TITLES[activeView] || "Minus One"}
             </div>
+            {(canGoBack || canGoForward) && (
+              <div className="hidden items-center gap-1 sm:flex">
+                <button
+                  type="button"
+                  onClick={handleGoBack}
+                  disabled={!canGoBack}
+                  title="Navigate back"
+                  aria-label="Navigate back"
+                  className="cursor-pointer rounded-[8px] border border-[#344956] bg-[#071721]/65 p-1 text-[#A9B8C2] transition-colors hover:bg-[#263744] hover:text-[#FFF3E5] disabled:pointer-events-none disabled:opacity-35"
+                >
+                  <ArrowLeft className="h-3.5 w-3.5" />
+                </button>
+                <button
+                  type="button"
+                  onClick={handleGoForward}
+                  disabled={!canGoForward}
+                  title="Navigate forward"
+                  aria-label="Navigate forward"
+                  className="cursor-pointer rounded-[8px] border border-[#344956] bg-[#071721]/65 p-1 text-[#A9B8C2] transition-colors hover:bg-[#263744] hover:text-[#FFF3E5] disabled:pointer-events-none disabled:opacity-35"
+                >
+                  <ArrowRight className="h-3.5 w-3.5" />
+                </button>
+              </div>
+            )}
+            {activeSymbolContext?.symbol && (
+              <button
+                type="button"
+                onClick={() => {
+                  const s = activeSymbolContext.symbol;
+                  if (s.file) {
+                    openFileAndExplore(s.file, s.line_start, s.line_end, s.id);
+                  }
+                }}
+                title="Synchronized active component — click to open source"
+                className="hidden cursor-pointer items-center gap-1.5 rounded-[8px] border border-[#496373]/75 bg-[#344956]/45 px-2 py-0.5 text-[11px] font-medium text-[#FFF3E5] transition-colors hover:bg-[#344956] 2xl:inline-flex"
+              >
+                <Code2 className="h-3 w-3 text-[#6EA8C7]" />
+                <span className="mo-code max-w-[140px] truncate">
+                  {activeSymbolContext.symbol.name}
+                </span>
+              </button>
+            )}
             <div className="hidden items-center gap-1.5 xl:flex">
               <Badge tone="neutral">{(summary.file_count ?? 0).toLocaleString()} files</Badge>
               <Badge tone="neutral">{(summary.function_count ?? 0).toLocaleString()} functions</Badge>
@@ -478,14 +748,72 @@ export default function MainLayout({ data, sessionId, onReset, onMeshModeChange 
                 setSelectedFile={setSelectedFile}
               />
             )}
+            {activeView === "simplified" && (
+              <ArchView
+                {...viewProps}
+                defaultTab="simplified"
+                activeSymbolContext={activeSymbolContext}
+                symbolLoading={symbolLoading}
+                focusRequest={focusRequest}
+                simplificationScope={viewParams.simplificationScope}
+                onSelectDiagramNode={handleSelectDiagramNode}
+                onSelectSymbolId={(symId, node) => syncSymbolById(symId, node)}
+                onClearSelection={() => setActiveSymbolContext(null)}
+                onSelectRelatedSymbol={handleSelectRelatedSymbol}
+              />
+            )}
             {activeView === "functions" && (
-              <ArchView {...viewProps} defaultTab="knowledge" />
+              <ArchView
+                {...viewProps}
+                defaultTab="knowledge"
+                activeSymbolContext={activeSymbolContext}
+                symbolLoading={symbolLoading}
+                focusRequest={focusRequest}
+                onSelectDiagramNode={handleSelectDiagramNode}
+                onSelectSymbolId={(symId, node) => syncSymbolById(symId, node)}
+                onClearSelection={() => setActiveSymbolContext(null)}
+                onSelectRelatedSymbol={handleSelectRelatedSymbol}
+              />
+            )}
+            {activeView === "workflows" && (
+              <WorkflowExplorer
+                {...viewProps}
+                initialTarget={viewParams.workflowTarget}
+                activeSymbolContext={activeSymbolContext}
+                onSelectSymbolId={(symId, node) => syncSymbolById(symId, node)}
+              />
+            )}
+            {activeView === "dataflow" && (
+              <DataFlowExplorer
+                {...viewProps}
+                activeSymbolContext={activeSymbolContext}
+              />
             )}
             {activeView === "dependencies" && (
-              <ArchView {...viewProps} defaultTab="dependencies" />
+              <ArchView
+                {...viewProps}
+                defaultTab="dependencies"
+                activeSymbolContext={activeSymbolContext}
+                symbolLoading={symbolLoading}
+                focusRequest={focusRequest}
+                onSelectDiagramNode={handleSelectDiagramNode}
+                onSelectSymbolId={(symId, node) => syncSymbolById(symId, node)}
+                onClearSelection={() => setActiveSymbolContext(null)}
+                onSelectRelatedSymbol={handleSelectRelatedSymbol}
+              />
             )}
             {activeView === "graph" && (
-              <ArchView {...viewProps} defaultTab="architecture" />
+              <ArchView
+                {...viewProps}
+                defaultTab="architecture"
+                activeSymbolContext={activeSymbolContext}
+                symbolLoading={symbolLoading}
+                focusRequest={focusRequest}
+                onSelectDiagramNode={handleSelectDiagramNode}
+                onSelectSymbolId={(symId, node) => syncSymbolById(symId, node)}
+                onClearSelection={() => setActiveSymbolContext(null)}
+                onSelectRelatedSymbol={handleSelectRelatedSymbol}
+              />
             )}
             {activeView === "ai" && <AIAssistant {...viewProps} />}
             {activeView === "impact" && (
@@ -509,8 +837,15 @@ export default function MainLayout({ data, sessionId, onReset, onMeshModeChange 
           sessionId={sessionId}
           path={viewer.path}
           initialLine={viewer.line}
+          initialSymbolId={viewer.symbolId}
+          highlightRange={viewer.highlightRange}
+          emphasizeKey={viewer.emphasizeKey}
           related={relatedFor}
           onOpenRelated={onSelectFromViewer}
+          onNavigateToView={navigateToSymbolView}
+          onSymbolLocated={(ctx) => ctx && setActiveSymbolContext(ctx)}
+          canGoBack={canGoBack}
+          onBack={handleGoBack}
           onClose={() => setViewer(null)}
         />
       )}

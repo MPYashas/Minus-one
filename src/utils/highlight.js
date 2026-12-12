@@ -8,6 +8,9 @@ const PY_KEYWORDS =
 const JS_KEYWORDS =
   "function|return|if|else|for|while|do|switch|case|default|break|continue|const|let|var|class|extends|new|this|typeof|instanceof|in|of|delete|void|throw|try|catch|finally|async|await|yield|static|get|set|super|export|import|from|as|default|null|undefined|true|false|interface|type|enum|implements|private|public|protected|readonly|namespace|declare|abstract|keyof|satisfies";
 
+const JAVA_KEYWORDS =
+  "package|import|public|private|protected|class|interface|enum|record|extends|implements|permits|sealed|non-sealed|void|boolean|byte|short|int|long|float|double|char|var|static|final|abstract|synchronized|volatile|transient|native|strictfp|default|new|return|if|else|for|while|do|switch|case|break|continue|try|catch|finally|throw|throws|this|super|instanceof|assert|true|false|null";
+
 const PY_STRING = `(?:[frbuFRBU]{0,2})(?:"""[\\s\\S]*?"""|'''[\\s\\S]*?'''|"(?:\\\\.|[^"\\\\\\n])*"|'(?:\\\\.|[^'\\\\\\n])*')`;
 
 const JS_STRING =
@@ -26,6 +29,8 @@ function familyFor(language) {
     case "tsx":
     case "json":
       return "clike";
+    case "java":
+      return "java";
     case "css":
     case "scss":
     case "less":
@@ -61,6 +66,17 @@ function rulesFor(family) {
         ["\\b[a-z_]\\w*(?=\\s*\\()", "fn"],
         ["\\b[A-Z][A-Za-z0-9_]*\\b", "type"],
       ];
+    case "java":
+      return [
+        ["/\\*[\\s\\S]*?\\*/", "cmt"],
+        ["//[^\\n]*", "cmt"],
+        ['"""[\\s\\S]*?"""|"(?:\\\\.|[^"\\\\\\n])*"|\'(?:\\\\.|[^\'\\\\\\n])*\'', "str"],
+        ["@[A-Za-z_][\\w.]*", "dec"],
+        [NUM, "num"],
+        [`\\b(?:${JAVA_KEYWORDS})\\b`, "kw"],
+        ["\\b[a-z_][\\w]*(?=\\s*\\()", "fn"],
+        ["\\b[A-Z][A-Za-z0-9_]*\\b", "type"],
+      ];
     case "clike":
       return [
         ["/\\*[\\s\\S]*?\\*/", "cmt"],
@@ -70,6 +86,17 @@ function rulesFor(family) {
         [`\\b(?:${JS_KEYWORDS})\\b`, "kw"],
         ["@[A-Za-z_][\\w.]*", "dec"],
         ["\\b[a-z_$][\\w$]*(?=\\s*\\()", "fn"],
+        ["\\b[A-Z][A-Za-z0-9_]*\\b", "type"],
+      ];
+    case "java":
+      return [
+        ["/\\*[\\s\\S]*?\\*/", "cmt"],
+        ["//[^\\n]*", "cmt"],
+        ['"""[\\s\\S]*?"""|"(?:\\\\.|[^"\\\\\\n])*"|\'(?:\\\\.|[^\'\\\\\\n])*\'', "str"],
+        ["@[A-Za-z_][\\w.]*", "dec"],
+        [NUM, "num"],
+        [`\\b(?:${JAVA_KEYWORDS})\\b`, "kw"],
+        ["\\b[a-z_][\\w]*(?=\\s*\\()", "fn"],
         ["\\b[A-Z][A-Za-z0-9_]*\\b", "type"],
       ];
     case "css":
@@ -186,7 +213,7 @@ export function highlightCode(code, language) {
 }
 
 export const HIGHLIGHT_LANGS = new Set([
-  "python", "javascript", "jsx", "typescript", "tsx", "json",
+  "python", "javascript", "jsx", "typescript", "tsx", "java", "json",
   "css", "scss", "less", "html", "xml", "markdown", "yaml",
   "ini", "toml", "env", "bash", "batch", "powershell", "sql",
 ]);

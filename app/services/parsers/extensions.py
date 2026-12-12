@@ -1,0 +1,59 @@
+"""Documented extension specifications for planned legacy language adapters.
+
+Neither COBOL nor FORTRAN is marked as supported until a complete, tested
+parser adapter subclassing ``BaseLanguageParser`` is implemented and registered.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+
+@dataclass(frozen=True)
+class PlannedLanguageExtension:
+    """Metadata and integration contract for a future language adapter."""
+
+    language_id: str
+    display_name: str
+    extensions: tuple[str, ...]
+    adapter_class_name: str
+    mapping_guide: dict[str, str]
+    status: str = "planned"
+
+
+COBOL_EXTENSION_SPEC = PlannedLanguageExtension(
+    language_id="cobol",
+    display_name="COBOL",
+    extensions=(".cob", ".cbl", ".cpy"),
+    adapter_class_name="CobolLanguageParser",
+    mapping_guide={
+        "module": "PROGRAM-ID from IDENTIFICATION DIVISION",
+        "imports": "COPY <copybook> statements and dynamic/static CALL '<program>' targets",
+        "classes": "Program / Class-ID definitions (OO-COBOL)",
+        "functions": "PROCEDURE DIVISION SECTION and PARAGRAPH labels invoked via PERFORM",
+        "variables": "WORKING-STORAGE / LINKAGE SECTION level-01 and level-77 items",
+        "calls": "PERFORM <paragraph> and CALL <subprogram> edges",
+        "entry_point": "Main PROGRAM-ID containing STOP RUN / GOBACK without LINKAGE parameters",
+    },
+)
+
+FORTRAN_EXTENSION_SPEC = PlannedLanguageExtension(
+    language_id="fortran",
+    display_name="FORTRAN",
+    extensions=(".f", ".for", ".f90", ".f95", ".f03", ".f08"),
+    adapter_class_name="FortranLanguageParser",
+    mapping_guide={
+        "module": "MODULE or PROGRAM unit name",
+        "imports": "USE <module_name> and INCLUDE statements",
+        "classes": "Derived TYPE definitions",
+        "functions": "SUBROUTINE and FUNCTION program units with DUMMY arguments",
+        "variables": "Module-scope declarations and PARAMETER constants",
+        "calls": "CALL <subroutine> and function invocation expressions",
+        "entry_point": "PROGRAM <name> main program unit",
+    },
+)
+
+PLANNED_EXTENSIONS: tuple[PlannedLanguageExtension, ...] = (
+    COBOL_EXTENSION_SPEC,
+    FORTRAN_EXTENSION_SPEC,
+)

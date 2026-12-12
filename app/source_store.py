@@ -87,6 +87,17 @@ def get_source(session_id: str, path: str) -> str | None:
         return item["sources"].get(path)
 
 
+def get_all_sources(session_id: str) -> dict[str, str] | None:
+    now = time.monotonic()
+    with _lock:
+        _prune(now)
+        item = _sessions.get(session_id)
+        if item is None:
+            return None
+        _sessions.move_to_end(session_id)
+        return dict(item["sources"])
+
+
 def has_session(session_id: str) -> bool:
     now = time.monotonic()
     with _lock:

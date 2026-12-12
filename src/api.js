@@ -125,3 +125,103 @@ export async function askAI(sessionId, question) {
     body: JSON.stringify({ session_id: sessionId, question }),
   }, 60_000);
 }
+
+export async function getWorkflows(sessionId) {
+  return request(`/api/workflows/${encodeURIComponent(sessionId)}`, {}, 45_000);
+}
+
+export async function getWorkflowDetail(sessionId, workflowId) {
+  return request(
+    `/api/workflows/${encodeURIComponent(sessionId)}/${encodeURIComponent(workflowId)}`,
+    {},
+    30_000,
+  );
+}
+
+export async function getWorkflowNode(sessionId, nodeId) {
+  return request(
+    `/api/workflows/${encodeURIComponent(sessionId)}/node/${encodeURIComponent(nodeId)}`,
+    {},
+    30_000,
+  );
+}
+
+export async function getFileSymbols(sessionId, path) {
+  const qs = path ? `?path=${encodeURIComponent(path)}` : "";
+  return request(`/api/navigation/${encodeURIComponent(sessionId)}/symbols${qs}`, {}, 30_000);
+}
+
+export async function resolveSymbolNavigation(sessionId, symbolId) {
+  return request(
+    `/api/navigation/${encodeURIComponent(sessionId)}/symbol?symbol_id=${encodeURIComponent(symbolId)}`,
+    {},
+    30_000,
+  );
+}
+
+export async function locateSymbolFromSource(sessionId, path, line) {
+  const lineQs = line != null ? `&line=${encodeURIComponent(line)}` : "";
+  return request(
+    `/api/navigation/${encodeURIComponent(sessionId)}/locate?path=${encodeURIComponent(path)}${lineQs}`,
+    {},
+    30_000,
+  );
+}
+
+export async function getSimplificationOverview(sessionId) {
+  return request(`/api/simplification/${encodeURIComponent(sessionId)}`, {}, 30_000);
+}
+
+export async function getSimplificationView(
+  sessionId,
+  { level = "application", moduleId, fileId, functionId, expand } = {},
+) {
+  const params = new URLSearchParams();
+  params.set("level", level);
+  if (moduleId) params.set("module_id", moduleId);
+  if (fileId) params.set("file_id", fileId);
+  if (functionId) params.set("function_id", functionId);
+  if (Array.isArray(expand) && expand.length > 0) {
+    params.set("expand", expand.join(","));
+  }
+  return request(
+    `/api/simplification/${encodeURIComponent(sessionId)}/view?${params.toString()}`,
+    {},
+    30_000,
+  );
+}
+
+export async function getDataflowSummary(sessionId) {
+  return request(`/api/dataflow/${encodeURIComponent(sessionId)}`, {}, 45_000);
+}
+
+export async function getDataflowGraph(
+  sessionId,
+  { scope = "function", functionId, fileId } = {},
+) {
+  const params = new URLSearchParams();
+  params.set("scope", scope);
+  if (functionId) params.set("function_id", functionId);
+  if (fileId) params.set("file_id", fileId);
+  return request(
+    `/api/dataflow/${encodeURIComponent(sessionId)}/graph?${params.toString()}`,
+    {},
+    30_000,
+  );
+}
+
+export async function getDataflowJourney(
+  sessionId,
+  { nodeId, scope = "function", functionId, fileId } = {},
+) {
+  const params = new URLSearchParams();
+  params.set("node_id", nodeId);
+  params.set("scope", scope);
+  if (functionId) params.set("function_id", functionId);
+  if (fileId) params.set("file_id", fileId);
+  return request(
+    `/api/dataflow/${encodeURIComponent(sessionId)}/journey?${params.toString()}`,
+    {},
+    30_000,
+  );
+}

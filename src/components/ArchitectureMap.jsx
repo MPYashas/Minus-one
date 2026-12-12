@@ -15,17 +15,29 @@ import {
   nodeRadius,
   escapeHtml,
 } from "../utils/graphHelpers";
+import ExportMenu from "./ExportMenu";
 
-export default function ArchitectureMap({ graph, selectedNodeId, onNodeSelect }) {
+export default function ArchitectureMap({
+  graph,
+  selectedNodeId,
+  focusRequest,
+  onNodeSelect,
+  onNodeOpenSource,
+}) {
   const containerRef = useRef(null);
   const controlsRef = useRef(null);
   const selectedNodeIdRef = useRef(selectedNodeId);
   const onNodeSelectRef = useRef(onNodeSelect);
+  const onNodeOpenSourceRef = useRef(onNodeOpenSource);
   const selectionUpdaterRef = useRef(null);
 
   useEffect(() => {
     onNodeSelectRef.current = onNodeSelect;
   }, [onNodeSelect]);
+
+  useEffect(() => {
+    onNodeOpenSourceRef.current = onNodeOpenSource;
+  }, [onNodeOpenSource]);
 
   useEffect(() => {
     selectedNodeIdRef.current = selectedNodeId;
@@ -80,6 +92,8 @@ export default function ArchitectureMap({ graph, selectedNodeId, onNodeSelect })
         .selectAll("line")
         .data(edges)
         .join("line")
+        .attr("data-export-source", (d) => (typeof d.source === "object" ? d.source.id : d.source))
+        .attr("data-export-target", (d) => (typeof d.target === "object" ? d.target.id : d.target))
         .attr("stroke", COLORS.depends_on)
         .attr("stroke-opacity", 0.54)
         .attr("stroke-width", 1.5)
@@ -96,6 +110,7 @@ export default function ArchitectureMap({ graph, selectedNodeId, onNodeSelect })
         .selectAll("g")
         .data(nodes)
         .join("g")
+        .attr("data-export-node-id", (d) => d.id)
         .style("cursor", "pointer")
         .call(addDrag(simulation));
 
@@ -179,6 +194,9 @@ export default function ArchitectureMap({ graph, selectedNodeId, onNodeSelect })
         .on("click", (_event, d) => {
           onNodeSelectRef.current?.(d);
         })
+        .on("dblclick", (_event, d) => {
+          onNodeOpenSourceRef.current?.(d);
+        })
         .on("mousemove", (event) => {
           moveTooltip(tooltip, event);
         })
@@ -219,11 +237,25 @@ export default function ArchitectureMap({ graph, selectedNodeId, onNodeSelect })
           )
         : null;
 
+      const nodeById = new Map(nodes.map((n) => [n.id, n]));
+
       controlsRef.current = {
         zoomIn: () => svg.transition().duration(220).call(zoom.scaleBy, 1.3),
         zoomOut: () => svg.transition().duration(220).call(zoom.scaleBy, 0.76),
         fit: () => fitGraphToView(svg, g, zoom, currentWidth, currentHeight, 68),
         reheat: () => simulation.alpha(0.6).restart(),
+        focusNode: (nodeId) => {
+          const target = nodeById.get(nodeId);
+          if (!target || !Number.isFinite(target.x) || !Number.isFinite(target.y)) return;
+          const curScale = d3.zoomTransform(svg.node()).k || 1;
+          const scale = Math.max(1.05, Math.min(1.6, curScale));
+          const tx = currentWidth / 2 - scale * target.x;
+          const ty = currentHeight / 2 - scale * target.y;
+          svg
+            .transition()
+            .duration(360)
+            .call(zoom.transform, d3.zoomIdentity.translate(tx, ty).scale(scale));
+        },
         resize: (nextW, nextH) => {
           currentWidth = nextW;
           currentHeight = nextH;
@@ -262,6 +294,14 @@ export default function ArchitectureMap({ graph, selectedNodeId, onNodeSelect })
       if (cleanup) cleanup();
     };
   }, [graph]);
+
+  useEffect(() => {
+    if (!focusRequest?.nodeId) return;
+    const timer = window.setTimeout(() => {
+      controlsRef.current?.focusNode?.(focusRequest.nodeId);
+    }, 440);
+    return () => window.clearTimeout(timer);
+  }, [focusRequest]);
 
   if (!graph?.nodes?.length) {
     return (
@@ -313,6 +353,18 @@ export default function ArchitectureMap({ graph, selectedNodeId, onNodeSelect })
           >
             <RotateCcw className="h-3.5 w-3.5" />
           </button>
+        </div>
+
+        <div className="pointer-events-auto">
+          <ExportMenu
+            getSvg={() => containerRef.current?.querySelector("svg")}
+            getGraphData={() => ({ nodes: graph.nodes || [], edges: graph.edges || [] })}
+            visualizationName="Application Architecture"
+            vizSlug="architecture"
+            title="Application Architecture"
+            subtitle={`${graph.nodes?.length || 0} directory layers · ${graph.edges?.length || 0} dependencies`}
+            disabled={!graph?.nodes?.length}
+          />
         </div>
       </div>
       <div ref={containerRef} className="h-full w-full" />

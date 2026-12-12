@@ -2,8 +2,8 @@ import os
 from pathlib import Path
 
 from app.models.schemas import AnalysisResult, MAX_GRAPH_EDGES, MAX_GRAPH_NODES
-from app.services import graph_builder, js_parser, python_parser
-from app.services.graph_builder import build_graphs
+from app.services import graph_builder
+from app.services.parsers.registry import default_registry
 
 
 SKIP_DIRS = {
@@ -11,19 +11,22 @@ SKIP_DIRS = {
     ".env", "dist", "build", ".next", ".nuxt", "vendor", ".tox",
     ".mypy_cache", ".pytest_cache", ".ruff_cache", "egg-info",
     ".idea", ".vscode", "coverage", ".nyc_output",
+    ".gradle", ".mvn", "target",
 }
 PYTHON_EXTS = {".py"}
-JS_EXTS = {".js", ".jsx", ".ts", ".tsx", ".mjs"}
-CODE_EXTS = PYTHON_EXTS | JS_EXTS
+JS_EXTS = {".js", ".jsx", ".ts", ".tsx", ".mjs", ".cjs"}
+JAVA_EXTS = {".java"}
+CODE_EXTS = default_registry.supported_extensions() | PYTHON_EXTS | JS_EXTS | JAVA_EXTS
 # Extensions retained for the source viewer (beyond code files)
 TEXT_EXTS = {
     ".json", ".yml", ".yaml", ".toml", ".ini", ".cfg", ".conf",
     ".md", ".txt", ".css", ".scss", ".less", ".html", ".htm",
     ".xml", ".svg", ".sh", ".bat", ".ps1", ".sql", ".env",
+    ".properties", ".gradle",
 }
 MARKER_FILES = {
     ".gitignore", ".dockerignore", ".editorconfig", ".npmrc",
-    ".eslintrc", ".prettierrc", "Dockerfile", "Makefile",
+    ".eslintrc", ".prettierrc", "Dockerfile", "Makefile", "pom.xml",
 }
 
 MAX_FILES = 5000
@@ -36,14 +39,14 @@ MAX_ANALYZED_PATH_CHARS = 1024
 MAX_WALK_ENTRIES = 25_000
 
 EXT_LANGUAGE = {
-    ".py": "python", ".js": "javascript", ".mjs": "javascript",
-    ".jsx": "jsx", ".ts": "typescript", ".tsx": "tsx",
+    ".py": "python", ".js": "javascript", ".mjs": "javascript", ".cjs": "javascript",
+    ".jsx": "jsx", ".ts": "typescript", ".tsx": "tsx", ".java": "java",
     ".json": "json", ".css": "css", ".scss": "scss", ".less": "less",
     ".html": "html", ".htm": "html", ".md": "markdown", ".yml": "yaml",
     ".yaml": "yaml", ".toml": "toml", ".ini": "ini", ".cfg": "ini",
     ".conf": "ini", ".xml": "xml", ".svg": "xml", ".sql": "sql",
     ".sh": "bash", ".bat": "batch", ".ps1": "powershell",
-    ".env": "env", ".txt": "text",
+    ".env": "env", ".txt": "text", ".properties": "ini", ".gradle": "text",
 }
 
 
@@ -55,7 +58,7 @@ def _is_viewable(name: str, extension: str) -> bool:
     )
 
 
-def analyze(repo_path: Path) -> tuple[AnalysisResult, dict, list]:
+def analyze(repo_path: Path, repo_name: str | None = None) -> tuple[AnalysisResult, dict, list]:
     """Analyze a repository with explicit file, byte, and graph limits.
 
     Returns ``(analysis_result, source_files, file_index)`` where
@@ -67,6 +70,8 @@ def analyze(repo_path: Path) -> tuple[AnalysisResult, dict, list]:
     except OSError:
         pass
 
+    resolved_name = (repo_name or "").strip() or repo_path.name or "Repository"
+
     file_infos = []
     source_files: dict[str, str] = {}
     file_index: list[dict] = []
@@ -74,6 +79,8 @@ def analyze(repo_path: Path) -> tuple[AnalysisResult, dict, list]:
     source_bytes = 0
     view_bytes = 0
     languages = set()
+    language_stats: dict[str, dict] = {}
+    parse_errors: list[dict[str, str]] = []
     truncated = False
 
     walk_limited = False
@@ -103,21 +110,47 @@ def analyze(repo_path: Path) -> tuple[AnalysisResult, dict, list]:
 
         rel_posix = relative_path.as_posix()
         extension = filepath.suffix.lower()
+        detected = default_registry.detect_language(filepath)
 
         try:
-            if extension in PYTHON_EXTS:
-                info = python_parser.parse_file(filepath, repo_path)
-                languages.add("Python")
-            elif extension in JS_EXTS:
-                info = js_parser.parse_file(filepath, repo_path)
-                languages.add("JavaScript/TypeScript")
-            else:
-                info = None
-        except (OSError, ValueError, RecursionError, UnicodeError):
+            info = default_registry.parse_file(filepath, repo_path)
+        except (OSError, ValueError, RecursionError, UnicodeError) as exc:
             truncated = True
-            continue
+            if len(parse_errors) < 100:
+                parse_errors.append({
+                    "file": rel_posix,
+                    "language": detected["name"],
+                    "error": str(exc),
+                })
+            info = None
+
+        if detected["category"] in ("supported", "planned_unsupported", "unsupported_code"):
+            stat_key = detected["language_id"]
+            if stat_key not in language_stats:
+                parser_obj = default_registry.get_parser(filepath)
+                language_stats[stat_key] = {
+                    "id": stat_key,
+                    "name": detected["name"],
+                    "files": 0,
+                    "supported": detected["supported"],
+                    "status": "supported" if detected["supported"] else (
+                        "planned" if detected["category"] == "planned_unsupported" else "unsupported"
+                    ),
+                    "parse_errors": 0,
+                    "capabilities": dict(parser_obj.capabilities) if parser_obj else {},
+                }
+            language_stats[stat_key]["files"] += 1
+            if info is not None and info.get("parse_error"):
+                language_stats[stat_key]["parse_errors"] += 1
+                if len(parse_errors) < 100:
+                    parse_errors.append({
+                        "file": rel_posix,
+                        "language": detected["name"],
+                        "error": info["parse_error"],
+                    })
 
         if info is not None:
+            languages.add(info.get("language") or detected["name"])
             file_infos.append(info)
             file_count += 1
             source_bytes += file_size
@@ -153,7 +186,7 @@ def analyze(repo_path: Path) -> tuple[AnalysisResult, dict, list]:
                 "layer": graph_builder.classify_layer(rel_posix) if info else None,
             })
 
-    architecture_map, dependency_graph, knowledge_graph = build_graphs(file_infos)
+    architecture_map, dependency_graph, knowledge_graph = graph_builder.build_graphs(file_infos)
 
     total_classes = sum(len(info["classes"]) for info in file_infos)
     total_functions = sum(len(info["functions"]) for info in file_infos)
@@ -166,13 +199,31 @@ def analyze(repo_path: Path) -> tuple[AnalysisResult, dict, list]:
         for graph in graphs
     )
 
+    language_breakdown = sorted(
+        language_stats.values(),
+        key=lambda item: (-int(item["supported"]), -item["files"], item["name"]),
+    )
+    has_supported = any(item["supported"] for item in language_breakdown)
+    has_unsupported = any(not item["supported"] for item in language_breakdown)
+    if not has_supported and has_unsupported:
+        analysis_status = "unsupported_only"
+    elif parse_errors or truncated or has_unsupported:
+        analysis_status = "partial"
+    else:
+        analysis_status = "complete"
+
     summary = {
+        "repo_name": resolved_name[:256],
         "file_count": file_count,
         "class_count": total_classes,
         "function_count": total_functions,
         "variable_count": total_variables,
         "import_count": total_imports,
         "languages": sorted(languages),
+        "language_breakdown": language_breakdown,
+        "parse_errors": parse_errors,
+        "analysis_status": analysis_status,
+        "parser_registry": default_registry.describe_registry(),
         "architecture_nodes": len(architecture_map.nodes),
         "dependency_nodes": len(dependency_graph.nodes),
         "knowledge_nodes": len(knowledge_graph.nodes),

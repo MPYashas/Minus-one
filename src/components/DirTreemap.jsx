@@ -87,6 +87,7 @@ export default function DirTreemap({ files, onSelectDir, height = 220 }) {
           return (
             <g
               key={c.path}
+              data-export-node-id={c.path}
               onMouseEnter={() => setHover(c)}
               onMouseLeave={() => setHover(null)}
               onClick={() => onSelectDir?.(c.path)}

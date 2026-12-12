@@ -9,6 +9,9 @@ import {
   Box,
   Code2,
   Info,
+  GitFork,
+  Workflow,
+  SlidersHorizontal,
 } from "lucide-react";
 import { getImpact } from "../../api";
 import { Badge, Button, Card, EmptyState, PageHeader, Skeleton } from "../ui/Primitives";
@@ -64,7 +67,14 @@ function ImpactSection({ title, icon: Icon, items, emptyText, onSelectItem }) {
   );
 }
 
-export default function ChangeImpact({ data, sessionId, initialNodeId }) {
+export default function ChangeImpact({
+  data,
+  sessionId,
+  initialNodeId,
+  onOpenFile,
+  onNavigateToView,
+  onNavigate,
+}) {
   const [query, setQuery] = useState(initialNodeId || "");
   const [result, setResult] = useState(null);
   const [loading, setLoading] = useState(false);
@@ -217,7 +227,64 @@ export default function ChangeImpact({ data, sessionId, initialNodeId }) {
                   {result.source.id}
                 </div>
               </div>
-              <Badge tone="ui">{result.source.type}</Badge>
+              <div className="flex flex-wrap items-center gap-2">
+                <Badge tone="ui">{result.source.type}</Badge>
+                {onNavigateToView && (
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    onClick={() =>
+                      onNavigateToView("dependencies", {
+                        symbol: { id: result.source.id },
+                      })
+                    }
+                  >
+                    <GitFork className="h-3.5 w-3.5" />
+                    Dependency Graph
+                  </Button>
+                )}
+                {onNavigateToView && result.source.type !== "file" && (
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    onClick={() =>
+                      onNavigateToView("functions", {
+                        symbol: { id: result.source.id },
+                      })
+                    }
+                  >
+                    <Workflow className="h-3.5 w-3.5" />
+                    Function Map
+                  </Button>
+                )}
+                {onNavigate && (
+                  <Button
+                    size="sm"
+                    variant="primary"
+                    onClick={() =>
+                      onNavigate("simplified", {
+                        simplificationScope:
+                          result.source.type === "file"
+                            ? { level: "file", fileId: result.source.id }
+                            : { level: "function", functionId: result.source.id },
+                      })
+                    }
+                  >
+                    <SlidersHorizontal className="h-3.5 w-3.5" />
+                    Simplified View
+                  </Button>
+                )}
+                {onOpenFile && result.source.type === "file" && (
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    onClick={() => onOpenFile(result.source.id, 1)}
+                  >
+                    <FileCode2 className="h-3.5 w-3.5" />
+                    View Source
+                  </Button>
+                )}
+              </div>
             </Card>
 
             <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">

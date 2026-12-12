@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import * as d3 from "d3";
-import { Search, ZoomIn, ZoomOut, Maximize2, RotateCcw, X } from "lucide-react";
+import { Search, ZoomIn, ZoomOut, Maximize2, RotateCcw, X, Crosshair, EyeOff } from "lucide-react";
 import {
   COLORS,
   addZoom,
@@ -13,6 +13,11 @@ import {
   createLegend,
   escapeHtml,
 } from "../utils/graphHelpers";
+import {
+  computeFallbackConnectivity,
+  simplifyGraphData,
+} from "../utils/graphSimplification";
+import ExportMenu from "./ExportMenu";
 
 const DEP_FILTERS = [
   { id: "all", label: "All Nodes" },
@@ -21,18 +26,33 @@ const DEP_FILTERS = [
   { id: "entry", label: "Entry Points" },
 ];
 
-export default function DependencyGraph({ graph, selectedNodeId, onNodeSelect }) {
+export default function DependencyGraph({
+  graph,
+  selectedNodeId,
+  focusRequest,
+  onNodeSelect,
+  onNodeOpenSource,
+}) {
   const containerRef = useRef(null);
   const controlsRef = useRef(null);
   const selectedNodeIdRef = useRef(selectedNodeId);
   const onNodeSelectRef = useRef(onNodeSelect);
+  const onNodeOpenSourceRef = useRef(onNodeOpenSource);
   const selectionUpdaterRef = useRef(null);
   const [filter, setFilter] = useState("");
   const [kindFilter, setKindFilter] = useState("all");
+  const [hideExternal, setHideExternal] = useState(false);
+  const [importanceFilter, setImportanceFilter] = useState("all");
+  const [relationshipFilter, setRelationshipFilter] = useState("all");
+  const [focusSelected, setFocusSelected] = useState(false);
 
   useEffect(() => {
     onNodeSelectRef.current = onNodeSelect;
   }, [onNodeSelect]);
+
+  useEffect(() => {
+    onNodeOpenSourceRef.current = onNodeOpenSource;
+  }, [onNodeOpenSource]);
 
   useEffect(() => {
     selectedNodeIdRef.current = selectedNodeId;
@@ -77,25 +97,16 @@ export default function DependencyGraph({ graph, selectedNodeId, onNodeSelect })
       edges = relEdges;
     }
 
-    const q = filter.trim().toLowerCase();
-    if (q) {
-      const matchIds = new Set(
-        nodes
-          .filter(
-            (n) =>
-              n.label.toLowerCase().includes(q) ||
-              n.id.toLowerCase().includes(q) ||
-              (n.metadata?.module || "").toLowerCase().includes(q)
-          )
-          .map((n) => n.id)
-      );
-      edges.forEach((e) => {
-        if (matchIds.has(e.source)) matchIds.add(e.target);
-        if (matchIds.has(e.target)) matchIds.add(e.source);
-      });
-      nodes = nodes.filter((n) => matchIds.has(n.id));
-      edges = edges.filter((e) => matchIds.has(e.source) && matchIds.has(e.target));
-    }
+    const simplified = simplifyGraphData(nodes, edges, {
+      hideExternal,
+      importanceFilter,
+      relationshipFilter,
+      focusSelected,
+      selectedNodeId,
+      searchQuery: filter,
+    });
+    nodes = simplified.nodes;
+    edges = simplified.edges;
 
     return {
       filteredNodes: nodes,
@@ -106,7 +117,7 @@ export default function DependencyGraph({ graph, selectedNodeId, onNodeSelect })
         edges: edges.length,
       },
     };
-  }, [graph, filter, kindFilter]);
+  }, [graph, filter, kindFilter, hideExternal, importanceFilter, relationshipFilter, focusSelected, selectedNodeId]);
 
   useEffect(() => {
     if (!containerRef.current || !graph?.nodes?.length) return;
@@ -168,6 +179,8 @@ export default function DependencyGraph({ graph, selectedNodeId, onNodeSelect })
         .selectAll("line")
         .data(edges)
         .join("line")
+        .attr("data-export-source", (d) => (typeof d.source === "object" ? d.source.id : d.source))
+        .attr("data-export-target", (d) => (typeof d.target === "object" ? d.target.id : d.target))
         .attr("stroke", COLORS.imports)
         .attr("stroke-opacity", 0.52)
         .attr("stroke-width", (d) => Math.min(1 + (d.weight || 1) * 0.45, 3.6))
@@ -184,6 +197,7 @@ export default function DependencyGraph({ graph, selectedNodeId, onNodeSelect })
         .selectAll("g")
         .data(nodes)
         .join("g")
+        .attr("data-export-node-id", (d) => d.id)
         .style("cursor", "pointer")
         .call(addDrag(simulation));
 
@@ -259,11 +273,12 @@ export default function DependencyGraph({ graph, selectedNodeId, onNodeSelect })
       node
         .on("mouseover", function (event, d) {
           const c = connectionCount[d.id] || 0;
+          const conn = computeFallbackConnectivity(d, edges);
           const info =
             d.type === "package"
               ? `<b>${escapeHtml(d.label)}</b><br><span style="color:#A9B8C2">External Package</span><br>Imported by ${c} module${c === 1 ? "" : "s"}`
               : `<b>${escapeHtml(d.label)}</b><br><span style="color:#A9B8C2">Module:</span> ${escapeHtml(d.metadata?.module || d.id)}` +
-                `<br><span style="color:#A9B8C2">Connections:</span> ${c}${d.metadata?.is_entry_point ? "<br><b>Entry Point</b>" : ""}`;
+                `<br><span style="color:#A9B8C2">Connections:</span> ${c}<br><span style="color:#84B59A">${escapeHtml(conn.tier)}</span>${d.metadata?.is_entry_point ? "<br><b>Entry Point</b>" : ""}`;
           showTooltip(tooltip, event, info);
 
           const adj = neighborSet.get(d.id) || new Set([d.id]);
@@ -276,6 +291,9 @@ export default function DependencyGraph({ graph, selectedNodeId, onNodeSelect })
         })
         .on("click", (_event, d) => {
           onNodeSelectRef.current?.(d);
+        })
+        .on("dblclick", (_event, d) => {
+          onNodeOpenSourceRef.current?.(d);
         })
         .on("mousemove", (event) => {
           moveTooltip(tooltip, event);
@@ -318,11 +336,25 @@ export default function DependencyGraph({ graph, selectedNodeId, onNodeSelect })
         { x: 24, y: Math.max(88, height - 94) }
       );
 
+      const nodeById = new Map(nodes.map((n) => [n.id, n]));
+
       controlsRef.current = {
         zoomIn: () => svg.transition().duration(220).call(zoom.scaleBy, 1.3),
         zoomOut: () => svg.transition().duration(220).call(zoom.scaleBy, 0.76),
         fit: () => fitGraphToView(svg, g, zoom, currentWidth, currentHeight, 68),
         reheat: () => simulation.alpha(0.6).restart(),
+        focusNode: (nodeId) => {
+          const target = nodeById.get(nodeId);
+          if (!target || !Number.isFinite(target.x) || !Number.isFinite(target.y)) return;
+          const curScale = d3.zoomTransform(svg.node()).k || 1;
+          const scale = Math.max(1.05, Math.min(1.6, curScale));
+          const tx = currentWidth / 2 - scale * target.x;
+          const ty = currentHeight / 2 - scale * target.y;
+          svg
+            .transition()
+            .duration(360)
+            .call(zoom.transform, d3.zoomIdentity.translate(tx, ty).scale(scale));
+        },
         resize: (nextW, nextH) => {
           currentWidth = nextW;
           currentHeight = nextH;
@@ -359,6 +391,19 @@ export default function DependencyGraph({ graph, selectedNodeId, onNodeSelect })
       if (cleanup) cleanup();
     };
   }, [graph, filteredNodes, filteredEdges]);
+
+  useEffect(() => {
+    if (!focusRequest?.nodeId) return;
+    if (!filteredNodes.some((n) => n.id === focusRequest.nodeId)) {
+      if (kindFilter !== "all") setKindFilter("all");
+      if (filter) setFilter("");
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      controlsRef.current?.focusNode?.(focusRequest.nodeId);
+    }, 440);
+    return () => window.clearTimeout(timer);
+  }, [focusRequest, filteredNodes, kindFilter, filter]);
 
   if (!graph?.nodes?.length) {
     return (
@@ -401,7 +446,64 @@ export default function DependencyGraph({ graph, selectedNodeId, onNodeSelect })
           </span>
         </div>
 
-        <div className="pointer-events-auto flex items-center gap-2">
+        <div className="pointer-events-auto flex flex-wrap items-center gap-2">
+          <div className="mo-glass-hud flex items-center gap-1.5 px-2 py-1">
+            <button
+              type="button"
+              onClick={() => setHideExternal((v) => !v)}
+              className={`inline-flex cursor-pointer items-center gap-1 rounded-[6px] px-2 py-1 text-[11px] font-semibold transition-colors ${
+                hideExternal
+                  ? "bg-[#344956] text-[#FFF3E5]"
+                  : "text-[#A9B8C2] hover:bg-[#263744] hover:text-[#FFF3E5]"
+              }`}
+              title="Hide external package dependencies"
+            >
+              <EyeOff className="h-3 w-3" />
+              Hide Ext.
+            </button>
+
+            <select
+              value={importanceFilter}
+              onChange={(e) => setImportanceFilter(e.target.value)}
+              aria-label="Filter by connectivity"
+              className="cursor-pointer rounded-[6px] bg-[#071721]/80 px-2 py-1 text-[11px] font-medium text-[#FFF3E5] focus:outline-none"
+            >
+              <option value="all">All Importance</option>
+              <option value="moderate_plus">Moderate+ Conn.</option>
+              <option value="high_only">High Connectivity</option>
+            </select>
+
+            <select
+              value={relationshipFilter}
+              onChange={(e) => setRelationshipFilter(e.target.value)}
+              aria-label="Filter by dependency direction"
+              className="cursor-pointer rounded-[6px] bg-[#071721]/80 px-2 py-1 text-[11px] font-medium text-[#FFF3E5] focus:outline-none"
+            >
+              <option value="all">All Links</option>
+              <option value="imports">Imports</option>
+              <option value="direct" disabled={!selectedNodeId}>Direct (Selected)</option>
+              <option value="indirect" disabled={!selectedNodeId}>Indirect (Selected)</option>
+              <option value="incoming" disabled={!selectedNodeId}>Incoming (Selected)</option>
+              <option value="outgoing" disabled={!selectedNodeId}>Outgoing (Selected)</option>
+            </select>
+
+            {selectedNodeId && (
+              <button
+                type="button"
+                onClick={() => setFocusSelected((v) => !v)}
+                className={`inline-flex cursor-pointer items-center gap-1 rounded-[6px] px-2 py-1 text-[11px] font-semibold transition-colors ${
+                  focusSelected
+                    ? "bg-[#344956] text-[#FFF3E5]"
+                    : "text-[#A9B8C2] hover:bg-[#263744] hover:text-[#FFF3E5]"
+                }`}
+                title="Focus on selected node dependencies"
+              >
+                <Crosshair className="h-3 w-3" />
+                Focus
+              </button>
+            )}
+          </div>
+
           <div className="mo-glass-hud relative flex items-center">
             <Search className="pointer-events-none absolute left-3 h-3.5 w-3.5 text-[#8295A2]" />
             <input
@@ -461,6 +563,16 @@ export default function DependencyGraph({ graph, selectedNodeId, onNodeSelect })
               <RotateCcw className="h-3.5 w-3.5" />
             </button>
           </div>
+
+          <ExportMenu
+            getSvg={() => containerRef.current?.querySelector("svg")}
+            getGraphData={() => ({ nodes: filteredNodes, edges: filteredEdges })}
+            visualizationName="Dependency Graph"
+            vizSlug="dependency-graph"
+            title="Dependency Graph"
+            subtitle={`${stats.files} files · ${stats.packages} external packages · ${stats.edges} edges`}
+            disabled={filteredNodes.length === 0}
+          />
         </div>
       </div>
 

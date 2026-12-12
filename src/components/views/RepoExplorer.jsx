@@ -1,5 +1,5 @@
 import React, { useMemo } from "react";
-import { Folder, FolderTree, FileCode2, ExternalLink } from "lucide-react";
+import { Folder, FolderTree, FileCode2, ExternalLink, Route, Workflow } from "lucide-react";
 import DirectoryTree from "../DirectoryTree";
 import { Badge, Button, Card, Skeleton } from "../ui/Primitives";
 
@@ -10,6 +10,8 @@ export default function RepoExplorer({
   selectedDir,
   onSelectDir,
   onOpenFile,
+  onViewWorkflow,
+  onNavigateToView,
   selectedFile,
   setSelectedFile,
 }) {
@@ -212,14 +214,26 @@ export default function RepoExplorer({
                     )}
                   </div>
                 </div>
-                <Button
-                  size="sm"
-                  variant="primary"
-                  onClick={() => onOpenFile(sel.id)}
-                >
-                  <ExternalLink className="h-3.5 w-3.5" />
-                  View Source
-                </Button>
+                <div className="flex flex-wrap items-center gap-2">
+                  {onViewWorkflow && sel.metadata?.is_code && (
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      onClick={() => onViewWorkflow({ file: sel.id })}
+                    >
+                      <Route className="h-3.5 w-3.5" />
+                      View Workflow
+                    </Button>
+                  )}
+                  <Button
+                    size="sm"
+                    variant="primary"
+                    onClick={() => onOpenFile(sel.id)}
+                  >
+                    <ExternalLink className="h-3.5 w-3.5" />
+                    View Source
+                  </Button>
+                </div>
               </div>
 
               {sel.classes?.length > 0 && (
@@ -278,20 +292,66 @@ export default function RepoExplorer({
                   </h4>
                   <div className="flex flex-wrap gap-2">
                     {sel.functions.map((fn) => (
-                      <button
+                      <div
                         key={fn.id}
-                        type="button"
-                        onClick={() => onOpenFile(sel.id, fn.metadata?.line)}
-                        title="Open source at function definition"
-                        className="mo-code cursor-pointer rounded-[8px] border border-[#344956] bg-[#071721] px-2.5 py-1 text-xs font-medium text-[#FFF3E5] transition-colors hover:border-[#A9B8C2]/50 hover:bg-[#344956]"
+                        className="inline-flex items-center overflow-hidden rounded-[8px] border border-[#344956] bg-[#071721]"
                       >
-                        {fn.metadata?.is_async ? "async " : ""}
-                        {fn.label}
-                        {fn.metadata?.params?.length
-                          ? `(${fn.metadata.params.slice(0, 4).join(", ")}${fn.metadata.params.length > 4 ? "…" : ""})`
-                          : "()"}
-                        {fn.metadata?.returns ? ` → ${fn.metadata.returns}` : ""}
-                      </button>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            onOpenFile(
+                              sel.id,
+                              fn.metadata?.line,
+                              fn.metadata?.end_line,
+                              fn.id
+                            )
+                          }
+                          title="Open source at function definition"
+                          className="mo-code cursor-pointer px-2.5 py-1 text-xs font-medium text-[#FFF3E5] transition-colors hover:bg-[#344956]"
+                        >
+                          {fn.metadata?.is_async ? "async " : ""}
+                          {fn.label}
+                          {fn.metadata?.params?.length
+                            ? `(${fn.metadata.params.slice(0, 4).join(", ")}${fn.metadata.params.length > 4 ? "…" : ""})`
+                            : "()"}
+                          {fn.metadata?.returns ? ` → ${fn.metadata.returns}` : ""}
+                        </button>
+                        {onNavigateToView && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              onNavigateToView("functions", {
+                                symbol: {
+                                  id: fn.id,
+                                  file: sel.id,
+                                  line_start: fn.metadata?.line,
+                                },
+                              })
+                            }
+                            title={`Locate ${fn.label} in Function Map`}
+                            className="cursor-pointer border-l border-[#344956] px-2 py-1 text-[#A9B8C2] transition-colors hover:bg-[#263744] hover:text-[#FFF3E5]"
+                          >
+                            <Workflow className="h-3.5 w-3.5" />
+                          </button>
+                        )}
+                        {onViewWorkflow && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              onViewWorkflow({
+                                file: sel.id,
+                                line: fn.metadata?.line,
+                                functionFqn: fn.id,
+                                functionName: fn.label,
+                              })
+                            }
+                            title={`Locate ${fn.label} in Workflow Explorer`}
+                            className="cursor-pointer border-l border-[#344956] px-2 py-1 text-[#A9B8C2] transition-colors hover:bg-[#263744] hover:text-[#FFF3E5]"
+                          >
+                            <Route className="h-3.5 w-3.5" />
+                          </button>
+                        )}
+                      </div>
                     ))}
                   </div>
                 </section>
