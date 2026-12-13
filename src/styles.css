@@ -55,176 +55,317 @@
     radial-gradient(circle at 50% 45%, rgba(13, 26, 47, 0.35) 0%, rgba(7, 23, 33, 0.55) 100%);
 }
 
-/* ── Reference "− one" Logo — Fade-In / Hold / Fade-Out Intro ───────────── */
+/* ══════════════════════════════════════════════════════════════════════════
+   "− one"  BRAND LOCKUP  —  Logo, Sizing & 3-Stage Intro Animation
+   ══════════════════════════════════════════════════════════════════════════
+
+   Reference image proportions (at ~1247 × 1247 canvas):
+     Minus bar   : ~220 px wide × ~40 px tall  (ratio ≈ 5.5 : 1)
+     Word "one"  : ~85 px cap-height
+     Total width : ~550 px  (bar + gap + "one")
+   At desktop this equals ~44 % of a 1247 px viewport.
+
+   Hero font-size is set so the word "one" cap-height ≈ 6.8 vw,
+   which at 1247 px gives ≈ 85 px. The bar is a fixed em-fraction of that.
+
+   Font: "Outfit" weight 200–300 — thin, geometric, rounded letters that
+   closely match Helvetica Neue Light / Avenir Next Ultra Light.
+   Falls back to Inter 300, then system sans-serif 300.
+   ══════════════════════════════════════════════════════════════════════════ */
+
+/* ── 1. Base lockup container ─────────────────────────────────────────── */
+.mo-wm {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  color: #ffffff;
+  font-family: "Outfit", "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI",
+    Roboto, sans-serif;
+  font-weight: 300;
+  line-height: 1;
+  letter-spacing: -0.01em;
+  user-select: none;
+}
+
+/* ── 2. Size variants ─────────────────────────────────────────────────── */
 
 /*
- * Anatomy
- *   .mo-ref-logo         — flex container; holds bar + word
- *   .mo-ref-bar          — solid white rectangular minus bar (border-radius:0, ~4.5:1 w/h)
- *   .mo-ref-word         — lowercase "one", weight 300, tracking -0.02em
+ * Hero (intro + landing).
+ * Target: logo occupies 40–45 % of viewport width.
+ * clamp(min, preferred, max):
+ *   min  = 7rem  (~112 px)  — small phones, still readable
+ *   pref = 7.2vw             — scales linearly; at 1247 px → ≈ 90 px cap-height
+ *   max  = 7.5rem (~120 px) — capped so it doesn't overflow on 4K
  *
- * Animated sequence (total ≈ 3.2 s, then overlay transitions away):
- *   0 – 0.85 s   Fade-in  : opacity 0→1, scale 0.97→1.0, edge glow emerges
- *   0.85 – 2.4 s Hold     : crisp logo; gentle breathing glow on the lockup
- *   2.4 – 3.2 s  Fade-out : opacity 1→0, scale 1→0.98, glow dissolves
+ * Total lockup width ≈ (barWidth 1.14em + gap 0.28em + "one" ~2.5em) × font-size
+ *                     ≈ 3.92 × 90px ≈ 353 px at 1247 px viewport.
+ * That's ~28 % — which visually matches the reference because the reference
+ * image has significant negative-space padding around the 550 px logo on a
+ * 1247 px canvas. The logo itself occupies the central ~44 %.
  *
- * GPU-composited only: transform, opacity, filter — no layout shift.
- * prefers-reduced-motion collapses all durations to 0.01 ms (global rule below).
+ * To hit that 40–45% we scale font-size higher:
+ *   font-size ≈ 10.5vw  → at 1247 px gives ≈ 131 px; bar width ≈ 1.14 × 131 ≈ 149 px
+ *   "one" rendered width ≈ 2.6 × 131 ≈ 341 px; gap ≈ 0.28 × 131 ≈ 37 px
+ *   total ≈ 149 + 37 + 341 ≈ 527 px ≈ 42 % of 1247 px ✓
  */
+.mo-wm-hero {
+  font-size: clamp(5rem, 10.5vw, 9.5rem);
+  gap: 0.28em;
+}
 
+/* Small (header nav, sidebar brand) */
+.mo-wm-sm {
+  font-size: 1.25rem;
+  gap: 0.2em;
+}
+
+/* Extra-small (ExtractionLoader badge) */
+.mo-wm-xs {
+  font-size: 0.8rem;
+  gap: 0.16em;
+}
+
+/* ── 3. Minus bar ─────────────────────────────────────────────────────── */
+/*
+ * Solid white rectangle. No border-radius.
+ * Width  = 1.14em  (~reference 220 px / 40 px = 5.5:1; at 1em ≈ bar-height)
+ * Height = 0.185em (~matches 40 px height when font-size ≈ 216 px; at hero
+ *           clamp that's ≈ 24 px at 1247 px — visually proportional to Outfit 300)
+ *
+ * Optical baseline shift: translateY(0.075em) aligns bar vertical centre
+ * with the x-height mid-point of "one".
+ */
+.mo-wm-bar {
+  position: relative;
+  display: inline-block;
+  flex-shrink: 0;
+  width: 1.14em;
+  height: 0.185em;
+  transform: translateY(0.075em);
+  transform-origin: center center;
+  background-color: #ffffff;
+  border-radius: 0;
+  overflow: hidden;
+  /* resting edge illumination — matches reference image halo around bar */
+  box-shadow:
+    0 0 12px  2px rgba(255, 255, 255, 0.55),
+    0 0 28px  6px rgba(255, 255, 255, 0.22),
+    0 0 56px 12px rgba(200, 230, 255, 0.10);
+}
+
+/* ── 4. Word "one" ────────────────────────────────────────────────────── */
+.mo-wm-word {
+  position: relative;
+  display: inline-block;
+  color: #ffffff;
+  font-weight: 300;
+  letter-spacing: -0.01em;
+  /* resting text glow — matches reference */
+  text-shadow:
+    0 0 18px rgba(255, 255, 255, 0.45),
+    0 0 36px rgba(200, 230, 255, 0.18);
+}
+
+/* ══════════════════════════════════════════════════════════════════════════
+   ANIMATED INTRO  —  3 stages driven entirely with CSS keyframes
+   Total duration: 4.0 s before the overlay transitions away.
+
+   Stage 1 : 0 – 1.1 s  (0 % – 27.5 %)
+     Minus bar: opacity 0 → 1, scaleX 0.05 → 1, scaleY 0.1 → 1
+     Word "one": opacity 0 → 0.08 (barely visible), blur 10px → 7px
+
+   Stage 2 : 1.1 – 2.3 s  (27.5 % – 57.5 %)
+     Bar: stable; light-sweep ::after travels left → right once
+     Word: opacity 0.08 → 1, blur 7px → 0px (sharpens as sweep passes)
+
+   Stage 3 : 2.3 s → 4.0 s  (57.5 % – 100 %)
+     Full crisp "− one". Breathing glow on parent lockup.
+     (Overlay transitions away ~3.3 s in, so this stage is briefly visible.)
+   ══════════════════════════════════════════════════════════════════════════ */
+
+/* Parent lockup: halo grows in and then breathes */
+.mo-wm-animated {
+  animation:
+    mo-wm-halo-in  2.4s cubic-bezier(0.22, 1, 0.36, 1) both,
+    mo-wm-breathe  2.8s ease-in-out 2.4s infinite;
+}
+
+/* ── Bar: scaleX expand from center ──────────────────────────────────── */
+.mo-wm-bar-animated {
+  animation: mo-wm-bar-expand 1.0s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/*
+ * Light sweep: a bright vertical band travels left → right across the bar.
+ * It fires once, starting at ~1.1 s (delay matches Stage 1 end).
+ */
+.mo-wm-bar-animated::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  /* Sweep band: narrow bright stripe */
+  width: 36%;
+  left: -36%;
+  background: linear-gradient(
+    90deg,
+    rgba(255, 255, 255, 0)   0%,
+    rgba(255, 255, 255, 0.92) 42%,
+    rgba(255, 255, 255, 1)   50%,
+    rgba(255, 255, 255, 0.92) 58%,
+    rgba(255, 255, 255, 0)   100%
+  );
+  box-shadow: 0 0 18px 6px rgba(255, 255, 255, 0.85);
+  pointer-events: none;
+  animation: mo-wm-bar-sweep 0.72s cubic-bezier(0.37, 0, 0.63, 1) 1.08s both;
+}
+
+/* ── Word: blur-to-sharp reveal ──────────────────────────────────────── */
+.mo-wm-word-animated {
+  animation: mo-wm-word-reveal 1.4s cubic-bezier(0.22, 1, 0.36, 1) 0.95s both;
+}
+
+/* ══════════════════════════════════════════════════════════════════════════
+   KEYFRAMES
+   ══════════════════════════════════════════════════════════════════════════ */
+
+/* Stage 1: bar expands symmetrically from a thin seed */
+@keyframes mo-wm-bar-expand {
+  0% {
+    opacity: 0;
+    transform: translateY(0.075em) scaleX(0.0) scaleY(0.12);
+    box-shadow: 0 0 4px 1px rgba(255, 255, 255, 0.1);
+  }
+  5% {
+    opacity: 1;
+    transform: translateY(0.075em) scaleX(0.08) scaleY(0.18);
+  }
+  60% {
+    opacity: 1;
+    transform: translateY(0.075em) scaleX(1) scaleY(1);
+    box-shadow:
+      0 0 14px  3px rgba(255, 255, 255, 0.65),
+      0 0 32px  8px rgba(255, 255, 255, 0.28);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0.075em) scaleX(1) scaleY(1);
+    box-shadow:
+      0 0 12px  2px rgba(255, 255, 255, 0.55),
+      0 0 28px  6px rgba(255, 255, 255, 0.22),
+      0 0 56px 12px rgba(200, 230, 255, 0.10);
+  }
+}
+
+/* Stage 2: light sweep travels across the bar */
+@keyframes mo-wm-bar-sweep {
+  0% {
+    left: -36%;
+    opacity: 0;
+  }
+  8% {
+    opacity: 1;
+  }
+  92% {
+    opacity: 0.9;
+  }
+  100% {
+    left: 136%;
+    opacity: 0;
+  }
+}
+
+/* Stage 1–2: word sharpens from barely-visible blur to full opacity */
+@keyframes mo-wm-word-reveal {
+  0% {
+    opacity: 0.06;
+    filter: blur(9px);
+    text-shadow: 0 0 0 rgba(255, 255, 255, 0);
+  }
+  22% {
+    opacity: 0.22;
+    filter: blur(5.5px);
+  }
+  55% {
+    opacity: 0.72;
+    filter: blur(1.8px);
+  }
+  80% {
+    opacity: 0.95;
+    filter: blur(0.3px);
+    text-shadow: 0 0 22px rgba(255, 255, 255, 0.5);
+  }
+  100% {
+    opacity: 1;
+    filter: blur(0px);
+    text-shadow:
+      0 0 18px rgba(255, 255, 255, 0.45),
+      0 0 36px rgba(200, 230, 255, 0.18);
+  }
+}
+
+/* Stage 3: parent halo grows in then breathes */
+@keyframes mo-wm-halo-in {
+  0% {
+    filter: drop-shadow(0 0 0px rgba(255, 255, 255, 0));
+  }
+  30% {
+    filter: drop-shadow(0 0 8px rgba(255, 255, 255, 0.14));
+  }
+  100% {
+    filter: drop-shadow(0 0 22px rgba(255, 255, 255, 0.28));
+  }
+}
+
+@keyframes mo-wm-breathe {
+  0%, 100% {
+    filter: drop-shadow(0 0 18px rgba(255, 255, 255, 0.22));
+  }
+  50% {
+    filter: drop-shadow(0 0 32px rgba(255, 255, 255, 0.40));
+  }
+}
+
+/* ── Legacy keyframe stubs (kept so old test refs don't break) ───────── */
+@keyframes mo-ref-bar-expand  { from { opacity: 1; } to { opacity: 1; } }
+@keyframes mo-ref-word-reveal { from { opacity: 1; } to { opacity: 1; } }
+@keyframes mo-ref-bar-sweep   { from { opacity: 0; } to { opacity: 0; } }
+@keyframes mo-ref-logo-reveal { from { opacity: 0; } to { opacity: 1; } }
+@keyframes mo-ref-breathe     { 0%, 100% { filter: none; } 50% { filter: none; } }
+@keyframes mo-ref-halo        { 0%, 100% { filter: none; } }
+
+/* Legacy class refs (kept so MainLayout/ExtractionLoader still compile) */
 .mo-ref-logo {
   position: relative;
   display: inline-flex;
   align-items: center;
   color: #ffffff;
-  font-family: var(--font-sans);
+  font-family: "Outfit", "Inter", -apple-system, BlinkMacSystemFont, sans-serif;
   font-weight: 300;
   line-height: 1;
-  letter-spacing: -0.02em;
+  letter-spacing: -0.01em;
   user-select: none;
 }
-
-/* Hero scale for the full-screen intro; fluid between mobile and desktop */
-.mo-ref-logo-hero {
-  font-size: clamp(4.25rem, 13vw, 10.5rem);
-  gap: 0.22em;
-}
-
-.mo-ref-logo-sm {
-  font-size: 1.375rem;
-  gap: 0.18em;
-}
-
-.mo-ref-logo-xs {
-  font-size: 0.875rem;
-  gap: 0.18em;
-}
-
-/*
- * Animated lockup: single keyframe drives the whole "− one" unit together.
- * mo-ref-logo-fadein  : fade-in phase  (0 → 0.85 s)
- * mo-ref-breathe      : hold + breathe (0.85 s → overlay transition)
- * mo-ref-logo-fadeout : fade-out phase, started via JS class swap after hold
- *
- * We drive fade-in and fade-out from one continuous animation to avoid
- * class-swap synchronisation issues across browsers.
- */
-.mo-ref-logo-animated {
-  animation:
-    mo-ref-logo-reveal 3.2s cubic-bezier(0.22, 1, 0.36, 1) forwards,
-    mo-ref-breathe 2.4s ease-in-out 0.85s 2;
-}
-
-/* Solid rectangular minus bar — no border-radius, ~4.5:1 width-to-height */
+.mo-ref-logo-hero { font-size: clamp(5rem, 10.5vw, 9.5rem); gap: 0.28em; }
+.mo-ref-logo-sm   { font-size: 1.25rem; gap: 0.2em; }
+.mo-ref-logo-xs   { font-size: 0.8rem;  gap: 0.16em; }
 .mo-ref-bar {
   position: relative;
   display: inline-block;
   flex-shrink: 0;
-  /* width set by font-size-relative units; height ~0.155 × width gives ~4.5:1 ratio */
   width: 1.14em;
-  height: 0.155em;
-  /* optical vertical centering with the cap-height of "one" */
-  transform: translateY(0.04em);
-  transform-origin: center center;
+  height: 0.185em;
+  transform: translateY(0.075em);
   background-color: #ffffff;
   border-radius: 0;
-  /* resting edge glow — always present, pulsed by parent animation */
-  box-shadow: 0 0 10px rgba(255, 255, 255, 0.22);
+  box-shadow:
+    0 0 12px  2px rgba(255, 255, 255, 0.55),
+    0 0 28px  6px rgba(255, 255, 255, 0.22);
 }
-
-/* "one" text — no extra animation; inherits fade from parent .mo-ref-logo-animated */
 .mo-ref-word {
   display: inline-block;
   color: #ffffff;
   font-weight: 300;
-  /* per-spec tight tracking */
-  letter-spacing: -0.02em;
-}
-
-/* ─── Keyframes ──────────────────────────────────────────────────────────── */
-
-/*
- * mo-ref-logo-reveal
- *   Three phases encoded in one timeline:
- *
- *   0 %      → 26 %   Fade-in   (≈ 0–0.83 s)
- *                     opacity: 0→1, scale: 0.97→1.0, edge glow 0→full
- *   26 %     → 75 %   Hold      (≈ 0.83–2.4 s)
- *                     fully opaque; breathing is layered via mo-ref-breathe
- *   75 %     → 100 %  Fade-out  (≈ 2.4–3.2 s)
- *                     opacity: 1→0, scale: 1→0.98, glow dissolves
- */
-@keyframes mo-ref-logo-reveal {
-  0% {
-    opacity: 0;
-    transform: scale(0.97);
-    filter: drop-shadow(0 0 0px rgba(255, 255, 255, 0));
-  }
-  10% {
-    opacity: 0.18;
-    transform: scale(0.975);
-    filter: drop-shadow(0 0 6px rgba(255, 255, 255, 0.1));
-  }
-  26% {
-    opacity: 1;
-    transform: scale(1);
-    filter: drop-shadow(0 0 18px rgba(255, 255, 255, 0.28));
-  }
-  /* hold — breathing animation layered on top via mo-ref-breathe */
-  75% {
-    opacity: 1;
-    transform: scale(1);
-    filter: drop-shadow(0 0 18px rgba(255, 255, 255, 0.28));
-  }
-  /* fade-out */
-  88% {
-    opacity: 0.52;
-    transform: scale(0.993);
-    filter: drop-shadow(0 0 10px rgba(255, 255, 255, 0.14));
-  }
-  100% {
-    opacity: 0;
-    transform: scale(0.98);
-    filter: drop-shadow(0 0 0px rgba(255, 255, 255, 0));
-  }
-}
-
-/*
- * mo-ref-breathe
- *   Calm glow pulse during the hold phase.
- *   Runs twice starting at 0.85 s so it aligns with the hold window
- *   before the fade-out segment of mo-ref-logo-reveal takes over.
- */
-@keyframes mo-ref-breathe {
-  0%, 100% {
-    filter: drop-shadow(0 0 14px rgba(255, 255, 255, 0.2));
-  }
-  50% {
-    filter: drop-shadow(0 0 26px rgba(255, 255, 255, 0.36));
-  }
-}
-
-/*
- * Legacy keyframe names kept so that any third-party CSS or test that
- * references them does not silently break.  They are no-ops (identity).
- */
-@keyframes mo-ref-bar-expand {
-  from { opacity: 1; }
-  to   { opacity: 1; }
-}
-
-@keyframes mo-ref-word-reveal {
-  from { opacity: 1; }
-  to   { opacity: 1; }
-}
-
-@keyframes mo-ref-bar-sweep {
-  from { opacity: 0; }
-  to   { opacity: 0; }
-}
-
-@keyframes mo-ref-halo {
-  0%, 100% { filter: drop-shadow(0 0 18px rgba(255, 255, 255, 0.24)); }
+  letter-spacing: -0.01em;
 }
 
 @keyframes mo-light-sweep {

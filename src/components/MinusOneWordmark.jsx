@@ -1,16 +1,18 @@
 import React from "react";
 
 /**
- * Minimalist "− one" brand mark:
- *   Left:  Solid rectangular horizontal white minus bar (border-radius: 0, ~4.5:1 aspect).
- *   Right: Lowercase "one" in 300-weight modern sans-serif, tight tracking.
+ * "− one" brand lockup.
  *
- * When `animated` is true (and not `compact`), plays a smooth fade-in → hold → fade-out
- * sequence entirely via GPU-composited CSS (opacity + transform + filter):
- *   • Fade-in:  opacity 0→1, scale 0.97→1, edge glow emerges  (~0.85 s)
- *   • Hold:     gentle breathing glow                          (~1.6 s)
- *   • Fade-out: opacity 1→0, scale 1→0.98, glow dissolves     (~0.75 s)
+ * Elements
+ *   .mo-wm-bar   — solid white rectangular minus bar, border-radius: 0
+ *   .mo-wm-word  — lowercase "one", Outfit 300 (thin geometric sans-serif)
  *
+ * Animated 3-stage sequence (hero intro only):
+ *   Stage 1 (0 – 1.1 s)   Bar fades/scales in; word is barely visible, blurred
+ *   Stage 2 (1.1 – 2.2 s) Light sweep travels across bar; word sharpens to full opacity
+ *   Stage 3 (2.2 s →)     Full crisp "− one"; subtle breathing glow on the lockup
+ *
+ * GPU-composited only: opacity, transform, filter.
  * No canvas, no rAF, no pixel-formation code.
  */
 export default function MinusOneWordmark({
@@ -23,22 +25,25 @@ export default function MinusOneWordmark({
 
   const sizeClass =
     size === "hero" || size === "lg"
-      ? "mo-ref-logo-hero"
+      ? "mo-wm-hero"
       : size === "xs"
-      ? "mo-ref-logo-xs"
-      : "mo-ref-logo-sm";
+      ? "mo-wm-xs"
+      : "mo-wm-sm";
 
   return (
     <span
-      className={`mo-ref-logo ${isAnimated ? "mo-ref-logo-animated" : ""} ${sizeClass} ${className}`}
+      className={`mo-wm ${isAnimated ? "mo-wm-animated" : ""} ${sizeClass} ${className}`}
     >
-      {/* Solid rectangular minus bar — no border-radius, ~4.5:1 width-to-height */}
+      {/* Solid rectangular minus bar — border-radius: 0, ~4.5:1 width-to-height */}
       <span
         aria-hidden="true"
-        className="mo-ref-bar"
-      />
+        className={`mo-wm-bar${isAnimated ? " mo-wm-bar-animated" : ""}`}
+      >
+        {/* Light sweep pseudo-element is driven by CSS on mo-wm-bar-animated */}
+      </span>
+
       {!compact && (
-        <span className="mo-ref-word">
+        <span className={`mo-wm-word${isAnimated ? " mo-wm-word-animated" : ""}`}>
           one
         </span>
       )}

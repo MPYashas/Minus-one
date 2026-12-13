@@ -80,7 +80,7 @@ export default function UploadForm({
       onIntroModeChange?.("normal");
       const t = window.setTimeout(() => {
         setScene("transition");
-      }, 3300);
+      }, 3800);
       return () => window.clearTimeout(t);
     }
 
@@ -227,23 +227,23 @@ export default function UploadForm({
         />
       )}
 
-      {/* Scene 1 & Scene 2 Continuous Intro Overlay (blended over existing dark navy & teal background) */}
+      {/* Scene 1 & Scene 2 Continuous Intro Overlay — Properly Centered & Atmospheric */}
       {showIntroOverlay && (
         <div
           aria-hidden={scene === "transition"}
-          className={`fixed inset-0 z-40 flex flex-col items-center justify-center px-6 ${
+          className={`fixed inset-0 z-50 flex flex-col items-center justify-center px-6 ${
             scene === "transition" ? "pointer-events-none" : ""
           }`}
         >
-          {/* Atmospheric vignette — fades away during transition without hiding mesh */}
+          {/* Deep navy vignette — fades cleanly during transition */}
           <div
             aria-hidden="true"
-            className={`pointer-events-none fixed inset-0 bg-[radial-gradient(circle_at_50%_50%,rgba(13,26,47,0.22)_0%,rgba(7,23,33,0.58)_100%)] transition-opacity duration-700 ease-out ${
+            className={`pointer-events-none fixed inset-0 bg-[radial-gradient(ellipse_at_center,rgba(13,26,47,0.15)_0%,rgba(7,23,33,0.65)_55%,#070d17_100%)] transition-opacity duration-700 ease-out ${
               scene === "transition" ? "opacity-0" : "opacity-100"
             }`}
           />
 
-          {/* Background radial glow — wide soft white/teal halo behind the centered logo */}
+          {/* Atmospheric teal-blue radial glow — wide, soft halo centered behind logo (Reference Image 1) */}
           <div
             aria-hidden="true"
             className={`pointer-events-none fixed inset-0 transition-opacity duration-700 ease-out ${
@@ -251,11 +251,11 @@ export default function UploadForm({
             }`}
             style={{
               background:
-                "radial-gradient(ellipse 56% 36% at 50% 50%, rgba(255,255,255,0.055) 0%, rgba(13,59,76,0.18) 46%, transparent 72%)",
+                "radial-gradient(ellipse 48% 32% at 50% 50%, rgba(34,211,238,0.11) 0%, rgba(13,59,76,0.24) 42%, transparent 72%)",
             }}
           />
 
-          {/* Centered "− one" logo — CSS animation drives full fade-in → hold → fade-out */}
+          {/* Centered "− one" logo — full 3-stage animation (bar first, light sweep, word sharpens, breathe) */}
           <div
             ref={introLogoRef}
             className={`relative z-10 flex items-center justify-center transition-opacity duration-500 ease-out ${
