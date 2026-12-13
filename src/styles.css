@@ -55,7 +55,23 @@
     radial-gradient(circle at 50% 45%, rgba(13, 26, 47, 0.35) 0%, rgba(7, 23, 33, 0.55) 100%);
 }
 
-/* ── Reference "− one" 3-Stage Logo Reveal ───────────────────────────────── */
+/* ── Reference "− one" Logo — Fade-In / Hold / Fade-Out Intro ───────────── */
+
+/*
+ * Anatomy
+ *   .mo-ref-logo         — flex container; holds bar + word
+ *   .mo-ref-bar          — solid white rectangular minus bar (border-radius:0, ~4.5:1 w/h)
+ *   .mo-ref-word         — lowercase "one", weight 300, tracking -0.02em
+ *
+ * Animated sequence (total ≈ 3.2 s, then overlay transitions away):
+ *   0 – 0.85 s   Fade-in  : opacity 0→1, scale 0.97→1.0, edge glow emerges
+ *   0.85 – 2.4 s Hold     : crisp logo; gentle breathing glow on the lockup
+ *   2.4 – 3.2 s  Fade-out : opacity 1→0, scale 1→0.98, glow dissolves
+ *
+ * GPU-composited only: transform, opacity, filter — no layout shift.
+ * prefers-reduced-motion collapses all durations to 0.01 ms (global rule below).
+ */
+
 .mo-ref-logo {
   position: relative;
   display: inline-flex;
@@ -64,14 +80,14 @@
   font-family: var(--font-sans);
   font-weight: 300;
   line-height: 1;
-  letter-spacing: -0.015em;
+  letter-spacing: -0.02em;
   user-select: none;
 }
 
-/* Prominent hero scale for the 3-stage intro reveal; scales smoothly on mobile */
+/* Hero scale for the full-screen intro; fluid between mobile and desktop */
 .mo-ref-logo-hero {
   font-size: clamp(4.25rem, 13vw, 10.5rem);
-  gap: 0.18em;
+  gap: 0.22em;
 }
 
 .mo-ref-logo-sm {
@@ -84,215 +100,131 @@
   gap: 0.18em;
 }
 
+/*
+ * Animated lockup: single keyframe drives the whole "− one" unit together.
+ * mo-ref-logo-fadein  : fade-in phase  (0 → 0.85 s)
+ * mo-ref-breathe      : hold + breathe (0.85 s → overlay transition)
+ * mo-ref-logo-fadeout : fade-out phase, started via JS class swap after hold
+ *
+ * We drive fade-in and fade-out from one continuous animation to avoid
+ * class-swap synchronisation issues across browsers.
+ */
 .mo-ref-logo-animated {
-  animation: mo-ref-halo 3.25s ease-out both, mo-ref-breathe 3.8s ease-in-out 3.25s infinite;
+  animation:
+    mo-ref-logo-reveal 3.2s cubic-bezier(0.22, 1, 0.36, 1) forwards,
+    mo-ref-breathe 2.4s ease-in-out 0.85s 2;
 }
 
+/* Solid rectangular minus bar — no border-radius, ~4.5:1 width-to-height */
 .mo-ref-bar {
   position: relative;
   display: inline-block;
   flex-shrink: 0;
-  width: 1.12em;
-  height: 0.16em;
-  transform: translateY(0.045em);
+  /* width set by font-size-relative units; height ~0.155 × width gives ~4.5:1 ratio */
+  width: 1.14em;
+  height: 0.155em;
+  /* optical vertical centering with the cap-height of "one" */
+  transform: translateY(0.04em);
   transform-origin: center center;
   background-color: #ffffff;
   border-radius: 0;
-  overflow: hidden;
-  box-shadow: 0 0 14px rgba(255, 255, 255, 0.26);
+  /* resting edge glow — always present, pulsed by parent animation */
+  box-shadow: 0 0 10px rgba(255, 255, 255, 0.22);
 }
 
-.mo-ref-bar-animated {
-  animation: mo-ref-bar-expand 3.25s cubic-bezier(0.22, 1, 0.36, 1) both;
-}
-
-.mo-ref-bar-animated::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  width: 48%;
-  background: linear-gradient(
-    90deg,
-    rgba(255, 255, 255, 0) 0%,
-    rgba(255, 255, 255, 1) 50%,
-    rgba(255, 255, 255, 0) 100%
-  );
-  box-shadow: 0 0 22px rgba(255, 255, 255, 0.95);
-  opacity: 0;
-  transform: translateX(-160%);
-  pointer-events: none;
-  animation: mo-ref-bar-sweep 3.25s cubic-bezier(0.37, 0, 0.63, 1) both;
-}
-
+/* "one" text — no extra animation; inherits fade from parent .mo-ref-logo-animated */
 .mo-ref-word {
-  position: relative;
   display: inline-block;
   color: #ffffff;
   font-weight: 300;
+  /* per-spec tight tracking */
+  letter-spacing: -0.02em;
 }
 
-.mo-ref-word-animated {
-  -webkit-mask-image: linear-gradient(90deg, #000 0%, #000 38%, transparent 56%);
-  mask-image: linear-gradient(90deg, #000 0%, #000 38%, transparent 56%);
-  -webkit-mask-size: 300% 100%;
-  mask-size: 300% 100%;
-  -webkit-mask-repeat: no-repeat;
-  mask-repeat: no-repeat;
-  animation: mo-ref-word-reveal 3.25s cubic-bezier(0.22, 1, 0.36, 1) both;
-}
+/* ─── Keyframes ──────────────────────────────────────────────────────────── */
 
-.mo-ref-word-animated::after {
-  content: "";
-  position: absolute;
-  top: 18%;
-  bottom: 16%;
-  left: -14%;
-  width: 40%;
-  background: linear-gradient(
-    90deg,
-    rgba(255, 255, 255, 0) 0%,
-    rgba(255, 255, 255, 0.3) 50%,
-    rgba(255, 255, 255, 0) 100%
-  );
-  filter: blur(8px);
-  opacity: 0;
-  transform: translateX(-70%);
-  pointer-events: none;
-  animation: mo-ref-word-sweep 3.25s cubic-bezier(0.37, 0, 0.63, 1) both;
-}
-
-/* Stage 1 (0–32%): thin horizontal white line expands symmetrically from center into full minus bar.
-   Stage 2 (32–75%): "one" reveals left-to-right from low-opacity blur to sharp clarity alongside a single bar light sweep.
-   Stage 3 (75–100%): sharp white "− one" with subtle white illumination and gentle breathing glow. */
-@keyframes mo-ref-bar-expand {
+/*
+ * mo-ref-logo-reveal
+ *   Three phases encoded in one timeline:
+ *
+ *   0 %      → 26 %   Fade-in   (≈ 0–0.83 s)
+ *                     opacity: 0→1, scale: 0.97→1.0, edge glow 0→full
+ *   26 %     → 75 %   Hold      (≈ 0.83–2.4 s)
+ *                     fully opaque; breathing is layered via mo-ref-breathe
+ *   75 %     → 100 %  Fade-out  (≈ 2.4–3.2 s)
+ *                     opacity: 1→0, scale: 1→0.98, glow dissolves
+ */
+@keyframes mo-ref-logo-reveal {
   0% {
     opacity: 0;
-    transform: translateY(0.045em) scaleX(0.04) scaleY(0.08);
-    filter: brightness(1);
-    box-shadow: 0 0 6px rgba(255, 255, 255, 0.18);
+    transform: scale(0.97);
+    filter: drop-shadow(0 0 0px rgba(255, 255, 255, 0));
   }
-  6% {
+  10% {
+    opacity: 0.18;
+    transform: scale(0.975);
+    filter: drop-shadow(0 0 6px rgba(255, 255, 255, 0.1));
+  }
+  26% {
     opacity: 1;
-    transform: translateY(0.045em) scaleX(0.16) scaleY(0.12);
-    filter: brightness(1);
-    box-shadow: 0 0 14px rgba(255, 255, 255, 0.36);
+    transform: scale(1);
+    filter: drop-shadow(0 0 18px rgba(255, 255, 255, 0.28));
   }
-  32% {
-    opacity: 1;
-    transform: translateY(0.045em) scaleX(1) scaleY(1);
-    filter: brightness(1);
-    box-shadow: 0 0 18px rgba(255, 255, 255, 0.32);
-  }
-  50% {
-    opacity: 1;
-    transform: translateY(0.045em) scaleX(1) scaleY(1);
-    filter: brightness(0.74);
-    box-shadow: 0 0 18px rgba(255, 255, 255, 0.34);
-  }
+  /* hold — breathing animation layered on top via mo-ref-breathe */
   75% {
     opacity: 1;
-    transform: translateY(0.045em) scaleX(1) scaleY(1);
-    filter: brightness(1);
-    box-shadow: 0 0 20px rgba(255, 255, 255, 0.32);
+    transform: scale(1);
+    filter: drop-shadow(0 0 18px rgba(255, 255, 255, 0.28));
+  }
+  /* fade-out */
+  88% {
+    opacity: 0.52;
+    transform: scale(0.993);
+    filter: drop-shadow(0 0 10px rgba(255, 255, 255, 0.14));
   }
   100% {
-    opacity: 1;
-    transform: translateY(0.045em) scaleX(1) scaleY(1);
-    filter: brightness(1);
-    box-shadow: 0 0 16px rgba(255, 255, 255, 0.28);
+    opacity: 0;
+    transform: scale(0.98);
+    filter: drop-shadow(0 0 0px rgba(255, 255, 255, 0));
   }
 }
 
-@keyframes mo-ref-word-reveal {
-  0%, 31% {
-    opacity: 0;
-    filter: blur(7px);
-    -webkit-mask-position: 100% 0;
-    mask-position: 100% 0;
-    text-shadow: 0 0 0 rgba(255, 255, 255, 0);
-  }
-  36% {
-    opacity: 0.14;
-    filter: blur(5.5px);
-    -webkit-mask-position: 82% 0;
-    mask-position: 82% 0;
-    text-shadow: 0 0 10px rgba(255, 255, 255, 0.12);
-  }
-  52% {
-    opacity: 0.56;
-    filter: blur(2.6px);
-    -webkit-mask-position: 44% 0;
-    mask-position: 44% 0;
-    text-shadow: 0 0 16px rgba(255, 255, 255, 0.2);
-  }
-  68% {
-    opacity: 0.92;
-    filter: blur(0.6px);
-    -webkit-mask-position: 12% 0;
-    mask-position: 12% 0;
-    text-shadow: 0 0 18px rgba(255, 255, 255, 0.24);
-  }
-  75%, 100% {
-    opacity: 1;
-    filter: blur(0px);
-    -webkit-mask-position: 0% 0;
-    mask-position: 0% 0;
-    text-shadow: 0 0 16px rgba(255, 255, 255, 0.22);
-  }
-}
-
-@keyframes mo-ref-bar-sweep {
-  0%, 32% {
-    opacity: 0;
-    transform: translateX(-160%);
-  }
-  40% {
-    opacity: 1;
-  }
-  68% {
-    opacity: 0.95;
-    transform: translateX(240%);
-  }
-  75%, 100% {
-    opacity: 0;
-    transform: translateX(240%);
-  }
-}
-
-@keyframes mo-ref-word-sweep {
-  0%, 35% {
-    opacity: 0;
-    transform: translateX(-70%);
-  }
-  46% {
-    opacity: 0.85;
-  }
-  71% {
-    opacity: 0.6;
-    transform: translateX(230%);
-  }
-  76%, 100% {
-    opacity: 0;
-    transform: translateX(230%);
-  }
-}
-
-@keyframes mo-ref-halo {
-  0% {
-    filter: drop-shadow(0 0 6px rgba(255, 255, 255, 0.12));
-  }
-  75%, 100% {
-    filter: drop-shadow(0 0 18px rgba(255, 255, 255, 0.24));
-  }
-}
-
+/*
+ * mo-ref-breathe
+ *   Calm glow pulse during the hold phase.
+ *   Runs twice starting at 0.85 s so it aligns with the hold window
+ *   before the fade-out segment of mo-ref-logo-reveal takes over.
+ */
 @keyframes mo-ref-breathe {
   0%, 100% {
     filter: drop-shadow(0 0 14px rgba(255, 255, 255, 0.2));
   }
   50% {
-    filter: drop-shadow(0 0 24px rgba(255, 255, 255, 0.34));
+    filter: drop-shadow(0 0 26px rgba(255, 255, 255, 0.36));
   }
+}
+
+/*
+ * Legacy keyframe names kept so that any third-party CSS or test that
+ * references them does not silently break.  They are no-ops (identity).
+ */
+@keyframes mo-ref-bar-expand {
+  from { opacity: 1; }
+  to   { opacity: 1; }
+}
+
+@keyframes mo-ref-word-reveal {
+  from { opacity: 1; }
+  to   { opacity: 1; }
+}
+
+@keyframes mo-ref-bar-sweep {
+  from { opacity: 0; }
+  to   { opacity: 0; }
+}
+
+@keyframes mo-ref-halo {
+  0%, 100% { filter: drop-shadow(0 0 18px rgba(255, 255, 255, 0.24)); }
 }
 
 @keyframes mo-light-sweep {

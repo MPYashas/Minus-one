@@ -51,7 +51,6 @@ export default function UploadForm({
   onBackToUpload,
 }) {
   const [scene, setScene] = useState(() => getInitialScene(skipIntroOnMount)); // "reveal" | "transition" | "ready"
-  const [logoFlightStyle, setLogoFlightStyle] = useState(null);
   const [mode, setMode] = useState("file"); // "file" | "github"
   const [selectedSource, setSelectedSource] = useState(null); // { kind: "zip", file } | { kind: "folder", entries, label, count }
   const [githubUrl, setGithubUrl] = useState("");
@@ -61,7 +60,6 @@ export default function UploadForm({
 
   const fileInputRef = useRef(null);
   const folderInputRef = useRef(null);
-  const headerLogoRef = useRef(null);
   const introLogoRef = useRef(null);
   const toast = useToast();
 
@@ -80,42 +78,22 @@ export default function UploadForm({
 
     if (scene === "reveal") {
       onIntroModeChange?.("normal");
-      setLogoFlightStyle(null);
       const t = window.setTimeout(() => {
         setScene("transition");
-      }, 3500);
+      }, 3300);
       return () => window.clearTimeout(t);
     }
 
     if (scene === "transition") {
       onIntroModeChange?.("normal");
-      const headerEl = headerLogoRef.current;
-      const introEl = introLogoRef.current;
-      if (headerEl && introEl) {
-        const targetRect = headerEl.getBoundingClientRect();
-        const startRect = introEl.getBoundingClientRect();
-        const dx =
-          targetRect.left + targetRect.width / 2 - (startRect.left + startRect.width / 2);
-        const dy =
-          targetRect.top + targetRect.height / 2 - (startRect.top + startRect.height / 2);
-        const scale = targetRect.width / Math.max(1, startRect.width);
-        window.requestAnimationFrame(() => {
-          setLogoFlightStyle({
-            transform: `translate3d(${dx}px, ${dy}px, 0) scale(${scale})`,
-          });
-        });
-      }
-
       const doneTimer = window.setTimeout(() => {
         setScene("ready");
-        setLogoFlightStyle(null);
-      }, 950);
+      }, 700);
       return () => window.clearTimeout(doneTimer);
     }
   }, [scene, isProcessing, onIntroModeChange]);
 
   const handleSkipIntro = () => {
-    setLogoFlightStyle(null);
     setScene("ready");
     onIntroModeChange?.("normal");
   };
@@ -257,7 +235,7 @@ export default function UploadForm({
             scene === "transition" ? "pointer-events-none" : ""
           }`}
         >
-          {/* Subtle atmospheric vignette that gently softens during transition without hiding mesh */}
+          {/* Atmospheric vignette — fades away during transition without hiding mesh */}
           <div
             aria-hidden="true"
             className={`pointer-events-none fixed inset-0 bg-[radial-gradient(circle_at_50%_50%,rgba(13,26,47,0.22)_0%,rgba(7,23,33,0.58)_100%)] transition-opacity duration-700 ease-out ${
@@ -265,19 +243,25 @@ export default function UploadForm({
             }`}
           />
 
-          {/* Centered "− one" Logo that glides smoothly to the top-left header lockup */}
+          {/* Background radial glow — wide soft white/teal halo behind the centered logo */}
+          <div
+            aria-hidden="true"
+            className={`pointer-events-none fixed inset-0 transition-opacity duration-700 ease-out ${
+              scene === "transition" ? "opacity-0" : "opacity-100"
+            }`}
+            style={{
+              background:
+                "radial-gradient(ellipse 56% 36% at 50% 50%, rgba(255,255,255,0.055) 0%, rgba(13,59,76,0.18) 46%, transparent 72%)",
+            }}
+          />
+
+          {/* Centered "− one" logo — CSS animation drives full fade-in → hold → fade-out */}
           <div
             ref={introLogoRef}
-            style={
-              logoFlightStyle
-                ? {
-                    ...logoFlightStyle,
-                    transition: "transform 860ms cubic-bezier(0.22, 1, 0.36, 1)",
-                    willChange: "transform",
-                  }
-                : { willChange: "transform" }
-            }
-            className="relative z-10 flex items-center justify-center"
+            className={`relative z-10 flex items-center justify-center transition-opacity duration-500 ease-out ${
+              scene === "transition" ? "opacity-0" : ""
+            }`}
+            style={{ willChange: "transform, opacity, filter" }}
           >
             <MinusOneWordmark size="hero" animated />
           </div>
@@ -304,7 +288,6 @@ export default function UploadForm({
       >
         <div className="flex items-center gap-3">
           <div
-            ref={headerLogoRef}
             className={`flex items-center transition-opacity duration-200 ${
               headerBrandVisible ? "opacity-100" : "opacity-0"
             }`}

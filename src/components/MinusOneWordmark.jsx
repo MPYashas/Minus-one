@@ -2,13 +2,16 @@ import React from "react";
 
 /**
  * Minimalist "− one" brand mark:
- *   1. Solid rectangular horizontal white minus symbol
- *   2. Thin modern sans-serif lowercase word "one"
+ *   Left:  Solid rectangular horizontal white minus bar (border-radius: 0, ~4.5:1 aspect).
+ *   Right: Lowercase "one" in 300-weight modern sans-serif, tight tracking.
  *
- * When `animated` is true (and not `compact`), plays the 3-stage reveal:
- *   Stage 1: Thin horizontal white line expands symmetrically from center into the minus bar
- *   Stage 2: "one" reveals smoothly left-to-right from low-opacity blur to sharp clarity alongside a single light sweep across the bar
- *   Stage 3: Sharp white "− one" with subtle illumination and gentle breathing glow
+ * When `animated` is true (and not `compact`), plays a smooth fade-in → hold → fade-out
+ * sequence entirely via GPU-composited CSS (opacity + transform + filter):
+ *   • Fade-in:  opacity 0→1, scale 0.97→1, edge glow emerges  (~0.85 s)
+ *   • Hold:     gentle breathing glow                          (~1.6 s)
+ *   • Fade-out: opacity 1→0, scale 1→0.98, glow dissolves     (~0.75 s)
+ *
+ * No canvas, no rAF, no pixel-formation code.
  */
 export default function MinusOneWordmark({
   size = "hero",
@@ -29,14 +32,13 @@ export default function MinusOneWordmark({
     <span
       className={`mo-ref-logo ${isAnimated ? "mo-ref-logo-animated" : ""} ${sizeClass} ${className}`}
     >
+      {/* Solid rectangular minus bar — no border-radius, ~4.5:1 width-to-height */}
       <span
         aria-hidden="true"
-        className={`mo-ref-bar ${isAnimated ? "mo-ref-bar-animated" : ""}`}
+        className="mo-ref-bar"
       />
       {!compact && (
-        <span
-          className={`mo-ref-word ${isAnimated ? "mo-ref-word-animated" : ""}`}
-        >
+        <span className="mo-ref-word">
           one
         </span>
       )}
