@@ -263,7 +263,7 @@ export default function UploadForm({
             }`}
             style={{ willChange: "transform, opacity, filter" }}
           >
-            <MinusOneWordmark size="hero" animated />
+            <MinusOneWordmark size="hero" />
           </div>
 
           {/* Skip Intro Button */}
