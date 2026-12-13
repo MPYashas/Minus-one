@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 
-test("MinusOneWordmark renders '− one' lockup with separate animated bar and word — no canvas or rAF code", () => {
+test("MinusOneWordmark renders static '− one' lockup with no animation classes, canvas, or rAF code", () => {
   const source = fs.readFileSync(
     new URL("../src/components/MinusOneWordmark.jsx", import.meta.url),
     "utf8",
@@ -13,11 +13,12 @@ test("MinusOneWordmark renders '− one' lockup with separate animated bar and w
   assert.match(source, /mo-wm-word/);
   assert.match(source, />[\s\n]*one[\s\n]*</);
 
-  // Animated classes must be on the individual bar and word (3-stage requires separate timing)
-  assert.match(source, /mo-wm-bar-animated/);
-  assert.match(source, /mo-wm-word-animated/);
+  // No intro animation classes — logo is fully static
+  assert.doesNotMatch(source, /mo-wm-bar-animated/);
+  assert.doesNotMatch(source, /mo-wm-word-animated/);
+  assert.doesNotMatch(source, /mo-wm-animated/);
 
-  // Must NOT contain any canvas, pixel, or rAF code
+  // No canvas, pixel-formation, or rAF code
   assert.doesNotMatch(source, /<canvas/i);
   assert.doesNotMatch(source, /getImageData/);
   assert.doesNotMatch(source, /requestAnimationFrame/);
@@ -39,54 +40,59 @@ test("legacy circular Logo component is removed and unused", () => {
   assert.doesNotMatch(mainLayout, /components\/Logo|from\s+["']\.\/Logo["']/);
 });
 
-test("styles.css defines 3-stage logo keyframes, correct bar proportions and dark navy theme", () => {
+test("styles.css retains logo geometry and dark navy theme, with no intro animation classes", () => {
   const css = fs.readFileSync(
     new URL("../src/styles.css", import.meta.url),
     "utf8",
   );
 
-  // Core logo classes present
+  // Core static logo classes still present
   assert.match(css, /\.mo-wm-hero\s*\{/);
   assert.match(css, /\.mo-wm-bar\s*\{/);
   assert.match(css, /\.mo-wm-word\s*\{/);
 
-  // 3-stage keyframes
-  assert.match(css, /@keyframes mo-wm-bar-expand/);   // Stage 1: bar expands
-  assert.match(css, /@keyframes mo-wm-bar-sweep/);    // Stage 2: light sweep
-  assert.match(css, /@keyframes mo-wm-word-reveal/);  // Stage 2: word sharpens
-  assert.match(css, /@keyframes mo-wm-breathe/);      // Stage 3: breathing glow
-
-  // Minus bar must be a solid rectangle: border-radius: 0
+  // Minus bar is a solid rectangle: border-radius: 0
   assert.match(css, /border-radius:\s*0/);
 
   // Dark navy background preserved
   assert.match(css, /background-color:\s*#071721/);
 
-  // Legacy keyframe stubs kept (no broken old references)
-  assert.match(css, /@keyframes mo-ref-bar-expand/);
-  assert.match(css, /@keyframes mo-ref-word-reveal/);
-  assert.match(css, /@keyframes mo-ref-bar-sweep/);
+  // Intro animation classes removed
+  assert.doesNotMatch(css, /\.mo-wm-animated\s*\{/);
+  assert.doesNotMatch(css, /\.mo-wm-bar-animated\s*\{/);
+  assert.doesNotMatch(css, /\.mo-wm-word-animated\s*\{/);
+
+  // Intro animation keyframes removed
+  assert.doesNotMatch(css, /@keyframes mo-wm-bar-expand/);
+  assert.doesNotMatch(css, /@keyframes mo-wm-bar-sweep/);
+  assert.doesNotMatch(css, /@keyframes mo-wm-word-reveal/);
+  assert.doesNotMatch(css, /@keyframes mo-wm-breathe/);
 });
 
-test("UploadForm intro overlay is fixed-positioned and has teal atmospheric glow", () => {
+test("UploadForm has no intro overlay, no scene state, and no animation timers", () => {
   const source = fs.readFileSync(
     new URL("../src/components/UploadForm.jsx", import.meta.url),
     "utf8",
   );
 
-  // Overlay must use fixed inset-0 for true viewport fill
-  assert.match(source, /fixed inset-0/);
+  // No scene state machine
+  assert.doesNotMatch(source, /scene.*reveal/);
+  assert.doesNotMatch(source, /setScene/);
+  assert.doesNotMatch(source, /getInitialScene/);
 
-  // Atmospheric teal/cyan radial glow must be present
-  assert.match(source, /radial-gradient/);
-  // Must reference a cyan/teal color for the atmospheric halo
-  assert.match(source, /34,211,238|13,59,76|0d3b4c/i);
+  // No intro overlay elements
+  assert.doesNotMatch(source, /showIntroOverlay/);
+  assert.doesNotMatch(source, /Skip Intro/);
+  assert.doesNotMatch(source, /SkipForward/);
+  assert.doesNotMatch(source, /introLogoRef/);
+
+  // No animation timers driving the intro
+  assert.doesNotMatch(source, /3[0-9]{3}.*clearTimeout|clearTimeout.*3[0-9]{3}/);
 
   // No canvas or pixel-formation code
   assert.doesNotMatch(source, /<canvas/i);
   assert.doesNotMatch(source, /getImageData/);
 
-  // No leftover flight state from old FLIP approach
-  assert.doesNotMatch(source, /logoFlightStyle/);
-  assert.doesNotMatch(source, /headerLogoRef/);
+  // Logo component still used (branding preserved)
+  assert.match(source, /MinusOneWordmark/);
 });
