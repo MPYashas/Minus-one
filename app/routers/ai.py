@@ -58,32 +58,71 @@ def _build_context(result: AnalysisResult) -> str:
     functions = [n for n in result.knowledge_graph.nodes if n.type == "function"][:50]
 
     if classes:
-        lines.append("\nClasses defined:")
+        lines.append("\nClasses / structs / types defined:")
         for cls in classes:
-            bases = [str(b) for b in cls.metadata.get("bases", [])[:3]]
-            methods = cls.metadata.get("methods", [])
+            meta = cls.metadata or {}
+            bases = [str(b) for b in meta.get("bases", [])[:4]]
+            methods = meta.get("methods", [])
             method_names = [
                 str(m.get("name")) if isinstance(m, dict) else str(m)
                 for m in methods[:6]
                 if (m.get("name") if isinstance(m, dict) else m)
             ]
+            tags = []
+            if meta.get("kind"):
+                tags.append(str(meta["kind"]))
+            if meta.get("language"):
+                tags.append(str(meta["language"]))
+            if meta.get("is_template"):
+                tags.append("template")
+            if meta.get("is_abstract"):
+                tags.append("abstract")
+            tag_str = f" [{', '.join(tags)}]" if tags else ""
+            ns_str = f" (ns: {meta['namespace']})" if meta.get("namespace") else ""
             suffix = f" (extends {', '.join(bases)})" if bases else ""
             mstr = f"; methods: {', '.join(method_names)}" if method_names else ""
-            lines.append(f"  - {cls.id}{suffix}{mstr}")
+            loc = f" @ {meta.get('file')}:{meta.get('line')}" if meta.get("file") else ""
+            lines.append(f"  - {cls.id}{tag_str}{ns_str}{suffix}{mstr}{loc}")
 
     if functions:
         lines.append("\nFunctions defined:")
         for fn in functions:
-            params = fn.metadata.get("params", [])
-            async_flag = " [async]" if fn.metadata.get("is_async") else ""
-            suffix = f"({', '.join(params[:5])}){async_flag}" if params else "()"
+            meta = fn.metadata or {}
+            params = meta.get("params", [])
+            flags = []
+            if meta.get("is_async"):
+                flags.append("async")
+            if meta.get("is_declaration"):
+                flags.append("declaration")
+            if meta.get("is_template"):
+                flags.append("template")
+            if meta.get("is_virtual"):
+                flags.append("virtual")
+            if meta.get("visibility") and meta.get("visibility") != "public":
+                flags.append(str(meta["visibility"]))
+            flag_str = f" [{', '.join(flags)}]" if flags else ""
+            ret_str = f" -> {meta['returns']}" if meta.get("returns") else ""
+            loc = f" @ {meta.get('file')}:{meta.get('line')}" if meta.get("file") else ""
+            suffix = f"({', '.join(params[:5])}){ret_str}{flag_str}{loc}"
             lines.append(f"  - {fn.id}{suffix}")
+
+    dep_edges = [e for e in result.dependency_graph.edges if e.type == "imports"][:40]
+    if dep_edges:
+        lines.append("\nFile / header dependencies (source → target):")
+        for edge in dep_edges:
+            lines.append(f"  {edge.source} → {edge.target} [{edge.type}]")
 
     edges = result.knowledge_graph.edges[:60]
     if edges:
         lines.append("\nKey relationships (source → target [type]):")
         for edge in edges:
             lines.append(f"  {edge.source} → {edge.target} [{edge.type}]")
+
+    parse_errs = s.get("parse_errors") or []
+    if parse_errs:
+        lines.append(f"\nStatic analysis warnings ({len(parse_errs)} file(s) had parse errors):")
+        for err in parse_errs[:5]:
+            lines.append(f"  - {err.get('file')}: {err.get('error')}")
 
     return "\n".join(lines)
 
@@ -96,6 +135,8 @@ SYSTEM_PROMPT = textwrap.dedent("""\
     - Only answer based on the repository context provided.
     - If information is not in the context, say so clearly.
     - Do not invent function names, class names, or file paths.
+    - Do not treat unresolved, external, macro-generated, or dynamic relationships as confirmed facts.
+    - For C/C++, note static analysis limitations when compilation flags or preprocessor context are unavailable.
     - Keep answers concise and developer-friendly.
     - Use Markdown (code blocks, bullet lists) where it helps readability.
 """)

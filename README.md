@@ -3,9 +3,9 @@
 > "Google Maps for your codebase."
 
 MinusOne is a web-based developer tool that analyzes a software repository and
-visualizes its internal structure as an interactive graph. Upload any Python or
-JavaScript / TypeScript repository and explore files, classes, functions, imports,
-and their relationships — without reading every file manually.
+visualizes its internal structure as an interactive graph. Upload any Python,
+JavaScript / TypeScript, Java, C, or C++ repository and explore files, classes,
+functions, imports, and their relationships — without reading every file manually.
 
 ## Features
 
@@ -16,18 +16,38 @@ and their relationships — without reading every file manually.
 | **Repository Explorer** | Expandable directory tree with file counts, breadcrumbs, search, and a directory treemap |
 | **Source Code Viewer** | Click any file, class, function, or entry point to read the actual source with syntax highlighting, line numbers, and in-file search |
 | **Architecture Graph** | Interactive directory-layer graph with zoom, pan, and node details |
-| **Dependency Graph** | File-to-file and external-package dependency map |
+| **Dependency Graph** | File-to-file and external-package dependency map (including resolved `#include` dependencies for C/C++) |
 | **Knowledge Graph** | Classes, functions, and variables — with call and inheritance edges |
 | **Change Impact Analysis** | Select any symbol and see what else it may affect |
 | **Code Health Dashboard** | Fan-in/fan-out metrics, largest classes, most-called functions |
 | **AI Code Assistant** | Ask natural-language questions about the repository (Gemini or OpenAI key) |
+
+### Supported languages
+
+| Language | Extensions | Parser |
+|---|---|---|
+| Python | `.py` | Python `ast` module |
+| JavaScript / TypeScript | `.js`, `.jsx`, `.ts`, `.tsx` | Regex-based extraction |
+| Java | `.java` | Custom token-stream lexer + recursive-descent parser |
+| C | `.c`, `.h` | Tree-sitter (`tree-sitter-c`) |
+| C++ | `.cpp`, `.cc`, `.cxx`, `.hpp`, `.hh`, `.hxx` | Tree-sitter (`tree-sitter-cpp`) |
+
+C/C++ parsing extracts functions and prototypes, parameters, local and global
+variables, `#define` macros, structs, unions, enums, typedefs, `#include`
+dependencies, call expressions, and lightweight control-flow steps. `.h` headers
+that contain C++ syntax (or are paired only with C++ sources) are automatically
+parsed as C++.
+
+C/C++ analysis is static and Tree-sitter-based: it does not run the
+preprocessor or use compilation flags, so structure that depends on heavy macro
+expansion may be under-reported.
 
 ## Tech stack
 
 | Layer | Technology |
 |---|---|
 | Backend | Python 3.10+, FastAPI, Uvicorn |
-| Parsing | Python `ast` module (Python code), Regex (JS/TS code) |
+| Parsing | Python `ast` module (Python), Regex (JS/TS), custom lexer/parser (Java), Tree-sitter grammars (C and C++) |
 | Frontend | React 19, D3.js 7, Vite 8 |
 | Communication | REST JSON API |
 
@@ -198,7 +218,16 @@ npm run build
 │       ├── python_parser.py     AST-based Python analysis
 │       ├── js_parser.py         Regex-based JS/TS analysis
 │       ├── analyzer.py          Orchestrates parsing and graph building
-│       └── graph_builder.py     Builds architecture, dependency, knowledge graphs
+│       ├── graph_builder.py     Builds architecture, dependency, knowledge graphs
+│       └── parsers/
+│           ├── registry.py      Language parser registry and detection
+│           ├── base.py          Shared parse-result models and helpers
+│           ├── extensions.py    Language detection by file extension
+│           ├── c_cpp_common.py Shared Tree-sitter utilities for C and C++
+│           ├── c_parser.py      Tree-sitter C analysis (`.c`, `.h`)
+│           ├── cpp_parser.py    Tree-sitter C++ analysis (`.cpp`, `.hpp`, …)
+│           ├── java_parser.py   Lexer + recursive-descent Java analysis
+│           └── *_adapter.py     Language adapters registered in the registry
 ├── src/
 │   ├── App.jsx                  Root component, upload → dashboard routing
 │   ├── api.js                   All fetch calls to the backend
@@ -226,6 +255,10 @@ npm run build
 │       ├── graphHelpers.js      D3 utilities (colors, zoom, tooltip, drag)
 │       └── highlight.js         Dependency-free syntax highlighter
 └── tests/
+    ├── test_c_cpp.py           C/C++ parsing, includes, impact, navigation
+    ├── test_languages.py       Multi-language parser registry checks
+    ├── test_files_api.py       File index + source endpoints
+    ├── test_navigation.py      Symbol location endpoints
     ├── test_security.py
     └── test_hardening.py
 ```

@@ -71,10 +71,15 @@ def _build_architecture_map(file_infos: list[dict]) -> Graph:
     file_to_dir = {}
     module_to_dir = {}
     package_to_dirs: dict[str, set[str]] = {}
+    file_set: set[str] = set()
+    basename_to_files: dict[str, list[str]] = {}
     for info in file_infos:
-        path = PurePosixPath(info["file"])
+        rel = info["file"]
+        path = PurePosixPath(rel)
         directory = str(path.parent) if len(path.parts) > 1 else "."
-        file_to_dir[info["file"]] = directory
+        file_to_dir[rel] = directory
+        file_set.add(rel)
+        basename_to_files.setdefault(path.name, []).append(rel)
         module_to_dir[info["module"]] = directory
         for cls in info.get("classes", []):
             if cls.get("fqn"):
@@ -84,13 +89,20 @@ def _build_architecture_map(file_infos: list[dict]) -> Graph:
             package_to_dirs.setdefault(pkg, set()).add(directory)
 
     for info in file_infos:
-        source_dir = file_to_dir.get(info["file"], ".")
+        source_file = info["file"]
+        source_dir = file_to_dir.get(source_file, ".")
         if source_dir not in nodes_map:
             continue
         for imported in info["imports"]:
             mod = imported["module"]
             target_dirs: list[str] = []
-            if imported.get("wildcard") and mod in package_to_dirs:
+            if imported.get("type") == "include":
+                inc_file = _resolve_include_to_file(
+                    source_file, mod, imported.get("include_kind"), file_set, basename_to_files
+                )
+                if inc_file and inc_file in file_to_dir:
+                    target_dirs.append(file_to_dir[inc_file])
+            elif imported.get("wildcard") and mod in package_to_dirs:
                 target_dirs.extend(sorted(package_to_dirs[mod]))
             else:
                 td = _resolve_import_to_dir(mod, module_to_dir)
@@ -120,23 +132,28 @@ def _build_dependency_graph(file_infos: list[dict]) -> Graph:
     external_packages: set[str] = set()
     module_to_file = {}
     package_to_files: dict[str, list[str]] = {}
+    file_set: set[str] = set()
+    basename_to_files: dict[str, list[str]] = {}
 
     for info in file_infos:
         if len(nodes_map) >= MAX_GRAPH_NODES:
             break
-        module_to_file[info["module"]] = info["file"]
+        rel = info["file"]
+        file_set.add(rel)
+        basename_to_files.setdefault(PurePosixPath(rel).name, []).append(rel)
+        module_to_file[info["module"]] = rel
         for cls in info.get("classes", []):
             if cls.get("fqn"):
-                module_to_file.setdefault(cls["fqn"], info["file"])
+                module_to_file.setdefault(cls["fqn"], rel)
         pkg = info.get("package")
         if pkg:
-            package_to_files.setdefault(pkg, []).append(info["file"])
-        nodes_map[info["file"]] = Node(
-            id=info["file"],
-            label=PurePosixPath(info["file"]).name[:512],
+            package_to_files.setdefault(pkg, []).append(rel)
+        nodes_map[rel] = Node(
+            id=rel,
+            label=PurePosixPath(rel).name[:512],
             type="file",
             metadata={
-                "layer": classify_layer(info["file"]),
+                "layer": classify_layer(rel),
                 "is_entry_point": info.get("is_entry_point", False),
                 "module": info["module"][:1024],
                 "language": info.get("language"),
@@ -150,7 +167,13 @@ def _build_dependency_graph(file_infos: list[dict]) -> Graph:
         for imported in info["imports"]:
             module = imported["module"]
             target_files: list[str] = []
-            if imported.get("wildcard") and module in package_to_files:
+            if imported.get("type") == "include":
+                inc_file = _resolve_include_to_file(
+                    source_file, module, imported.get("include_kind"), file_set, basename_to_files
+                )
+                if inc_file:
+                    target_files.append(inc_file)
+            elif imported.get("wildcard") and module in package_to_files:
                 target_files.extend(package_to_files[module])
             else:
                 tf = _resolve_import_to_file(module, module_to_file)
@@ -171,7 +194,11 @@ def _build_dependency_graph(file_infos: list[dict]) -> Graph:
                             edges_map[edge_key] = 1
                 continue
 
-            package = module.split(".")[0].split("/")[0][:256]
+            if imported.get("type") == "include":
+                # Keep full header name for C/C++ includes (e.g. `stdio.h`, `sys/types.h`, `vector`)
+                package = module[:256]
+            else:
+                package = module.split(".")[0].split("/")[0][:256]
             if not package or package.startswith("."):
                 continue
             if len(external_packages) >= MAX_GRAPH_NODES:
@@ -236,32 +263,42 @@ def _build_knowledge_graph(file_infos: list[dict]) -> Graph:
 
         for cls in info["classes"]:
             fqn = cls["fqn"]
+            cls_meta: dict = {
+                "file": info["file"],
+                "module": info["module"][:1024],
+                "line": cls.get("line"),
+                "end_line": cls.get("end_line") or cls.get("line"),
+                "bases": cls.get("bases", [])[:32],
+                "methods": [
+                    {
+                        "name": method["name"][:256],
+                        "fqn": method.get("fqn") or f"{fqn}.{method['name'][:256]}",
+                        "params": [p[:64] for p in method.get("params", [])[:32]],
+                        "line": method.get("line"),
+                        "end_line": method.get("end_line") or method.get("line"),
+                        "is_async": method.get("is_async", False),
+                        "visibility": method.get("visibility"),
+                        "is_virtual": method.get("is_virtual"),
+                        "is_static": method.get("is_static"),
+                        "is_declaration": method.get("is_declaration"),
+                    }
+                    for method in cls.get("methods", [])[:32]
+                ],
+                "decorators": cls.get("decorators", [])[:32],
+            }
+            for opt_key in ("kind", "language", "namespace", "visibility", "is_template", "template_params", "is_abstract", "fields"):
+                if cls.get(opt_key) not in (None, "", []):
+                    cls_meta[opt_key] = cls[opt_key][:32] if opt_key == "fields" else cls[opt_key]
             if not add_node(Node(
                 id=fqn,
                 label=cls["name"][:512],
                 type="class",
-                metadata={
-                    "file": info["file"],
-                    "module": info["module"][:1024],
-                    "line": cls.get("line"),
-                    "end_line": cls.get("end_line") or cls.get("line"),
-                    "bases": cls.get("bases", [])[:32],
-                    "methods": [
-                        {
-                            "name": method["name"][:256],
-                            "fqn": method.get("fqn") or f"{fqn}.{method['name'][:256]}",
-                            "params": [p[:64] for p in method.get("params", [])[:32]],
-                            "line": method.get("line"),
-                            "end_line": method.get("end_line") or method.get("line"),
-                            "is_async": method.get("is_async", False),
-                        }
-                        for method in cls.get("methods", [])[:32]
-                    ],
-                    "decorators": cls.get("decorators", [])[:32],
-                },
+                metadata=cls_meta,
             )):
                 break
             all_symbols[cls["name"][:512]] = fqn
+            if cls.get("namespace"):
+                all_symbols[f"{cls['namespace']}::{cls['name']}"[:512]] = fqn
             add_edge(file_id, fqn, "defines")
             for base in cls.get("bases", [])[:32]:
                 add_edge(fqn, f"ref:{base[:512]}", "inherits")
@@ -277,23 +314,43 @@ def _build_knowledge_graph(file_infos: list[dict]) -> Graph:
 
         for function in info["functions"]:
             fqn = function["fqn"]
+            fn_meta: dict = {
+                "file": info["file"],
+                "module": info["module"][:1024],
+                "line": function.get("line"),
+                "end_line": function.get("end_line") or function.get("line"),
+                "params": function.get("params", [])[:32],
+                "returns": function.get("returns"),
+                "decorators": function.get("decorators", [])[:32],
+                "is_async": function.get("is_async", False),
+            }
+            for opt_key in (
+                "language", "namespace", "class_name", "parent_class", "visibility",
+                "param_types", "is_static", "is_virtual", "is_pure_virtual",
+                "is_constructor", "is_destructor", "is_operator", "is_template",
+                "template_params", "is_declaration", "type_references",
+            ):
+                if function.get(opt_key) not in (None, "", []):
+                    fn_meta[opt_key] = function[opt_key]
             if not add_node(Node(
                 id=fqn,
                 label=function["name"][:512],
                 type="function",
-                metadata={
-                    "file": info["file"],
-                    "module": info["module"][:1024],
-                    "line": function.get("line"),
-                    "end_line": function.get("end_line") or function.get("line"),
-                    "params": function.get("params", [])[:32],
-                    "returns": function.get("returns"),
-                    "decorators": function.get("decorators", [])[:32],
-                    "is_async": function.get("is_async", False),
-                },
+                metadata=fn_meta,
             )):
                 break
-            all_symbols[function["name"][:512]] = fqn
+            short_key = function["name"][:512]
+            # Prefer real definitions over header declarations when indexing symbol targets
+            if short_key not in all_symbols or not function.get("is_declaration"):
+                all_symbols[short_key] = fqn
+            if function.get("raw_name") and (
+                function["raw_name"][:512] not in all_symbols or not function.get("is_declaration")
+            ):
+                all_symbols[function["raw_name"][:512]] = fqn
+            if function.get("namespace"):
+                qual_key = f"{function['namespace']}::{function['name']}"[:512]
+                if qual_key not in all_symbols or not function.get("is_declaration"):
+                    all_symbols[qual_key] = fqn
             add_edge(file_id, fqn, "defines")
             for call in function.get("calls", [])[:32]:
                 add_edge(fqn, f"ref:{call[:512]}", "calls")
@@ -336,6 +393,68 @@ def _build_knowledge_graph(file_infos: list[dict]) -> Graph:
             resolved_edges.append(Edge(source=source, target=target, type=edge_type))
 
     return Graph(nodes=list(nodes_map.values()), edges=resolved_edges)
+
+
+def _resolve_include_to_file(
+    source_file: str,
+    header: str,
+    include_kind: str | None,
+    file_set: set[str],
+    basename_to_files: dict[str, list[str]],
+) -> str | None:
+    """Resolve a C/C++ `#include` header to an in-repo POSIX path without recursion."""
+    norm_header = header.replace("\\", "/").lstrip("/")
+    if not norm_header:
+        return None
+
+    # Normalize `.` and `..` relative to the including file's directory
+    src_parts = PurePosixPath(source_file).parent.parts
+    if src_parts == (".",):
+        src_parts = ()
+
+    def _collapse(parts: tuple[str, ...]) -> str | None:
+        stack: list[str] = []
+        for p in parts:
+            if p in ("", "."):
+                continue
+            if p == "..":
+                if not stack:
+                    return None
+                stack.pop()
+            else:
+                stack.append(p)
+        return "/".join(stack) if stack else None
+
+    candidates: list[str] = []
+    rel_cand = _collapse((*src_parts, *PurePosixPath(norm_header).parts))
+    if rel_cand:
+        candidates.append(rel_cand)
+    norm_cand = _collapse(PurePosixPath(norm_header).parts)
+    if norm_cand and norm_cand not in candidates:
+        candidates.append(norm_cand)
+    for prefix in ("include", "src", "inc", "headers"):
+        prefixed = f"{prefix}/{norm_cand}" if norm_cand else None
+        if prefixed and prefixed not in candidates:
+            candidates.append(prefixed)
+
+    for cand in candidates:
+        if cand in file_set:
+            return cand
+
+    # Suffix match for nested include dirs (e.g. `#include "math/vec.h"` -> `lib/include/math/vec.h`)
+    if norm_cand and "/" in norm_cand:
+        suffix_matches = [f for f in file_set if f.endswith("/" + norm_cand)]
+        if len(suffix_matches) == 1:
+            return suffix_matches[0]
+
+    # For quoted local includes, allow an unambiguous basename match
+    if include_kind == "local" and norm_cand:
+        leaf = norm_cand.rsplit("/", 1)[-1]
+        matches = basename_to_files.get(leaf, [])
+        if len(matches) == 1:
+            return matches[0]
+
+    return None
 
 
 def _resolve_import_to_file(module: str, module_to_file: dict) -> str | None:

@@ -11,6 +11,14 @@ const JS_KEYWORDS =
 const JAVA_KEYWORDS =
   "package|import|public|private|protected|class|interface|enum|record|extends|implements|permits|sealed|non-sealed|void|boolean|byte|short|int|long|float|double|char|var|static|final|abstract|synchronized|volatile|transient|native|strictfp|default|new|return|if|else|for|while|do|switch|case|break|continue|try|catch|finally|throw|throws|this|super|instanceof|assert|true|false|null";
 
+const C_KEYWORDS =
+  "auto|break|case|char|const|continue|default|do|double|else|enum|extern|float|for|goto|if|inline|int|long|register|restrict|return|short|signed|sizeof|static|struct|switch|typedef|union|unsigned|void|volatile|while|_Alignas|_Alignof|_Atomic|_Bool|_Complex|_Generic|_Imaginary|_Noreturn|_Static_assert|_Thread_local|NULL|true|false|size_t|ssize_t|ptrdiff_t|int8_t|int16_t|int32_t|int64_t|uint8_t|uint16_t|uint32_t|uint64_t";
+
+const CPP_KEYWORDS =
+  `${C_KEYWORDS}|alignas|alignof|and|and_eq|asm|bitand|bitor|bool|catch|class|compl|concept|consteval|constexpr|constinit|const_cast|co_await|co_return|co_yield|decltype|delete|dynamic_cast|explicit|export|final|friend|mutable|namespace|new|noexcept|not|not_eq|nullptr|operator|or|or_eq|override|private|protected|public|reinterpret_cast|requires|static_assert|static_cast|template|this|thread_local|throw|try|typeid|typename|using|virtual|wchar_t|char8_t|char16_t|char32_t|xor|xor_eq`;
+
+const C_STRING = `"(?:\\\\.|[^"\\\\\\n])*"|'(?:\\\\.|[^'\\\\\\n])*'`;
+
 const PY_STRING = `(?:[frbuFRBU]{0,2})(?:"""[\\s\\S]*?"""|'''[\\s\\S]*?'''|"(?:\\\\.|[^"\\\\\\n])*"|'(?:\\\\.|[^'\\\\\\n])*')`;
 
 const JS_STRING =
@@ -31,6 +39,10 @@ function familyFor(language) {
       return "clike";
     case "java":
       return "java";
+    case "c":
+      return "c";
+    case "cpp":
+      return "cpp";
     case "css":
     case "scss":
     case "less":
@@ -75,6 +87,28 @@ function rulesFor(family) {
         [NUM, "num"],
         [`\\b(?:${JAVA_KEYWORDS})\\b`, "kw"],
         ["\\b[a-z_][\\w]*(?=\\s*\\()", "fn"],
+        ["\\b[A-Z][A-Za-z0-9_]*\\b", "type"],
+      ];
+    case "c":
+      return [
+        ["/\\*[\\s\\S]*?\\*/", "cmt"],
+        ["//[^\\n]*", "cmt"],
+        ["^[ \\t]*#[ \\t]*[a-zA-Z_][\\w]*[^\\n]*", "dec"],
+        [C_STRING, "str"],
+        [NUM, "num"],
+        [`\\b(?:${C_KEYWORDS})\\b`, "kw"],
+        ["\\b[a-z_]\\w*(?=\\s*\\()", "fn"],
+        ["\\b[A-Z][A-Za-z0-9_]*\\b", "type"],
+      ];
+    case "cpp":
+      return [
+        ["/\\*[\\s\\S]*?\\*/", "cmt"],
+        ["//[^\\n]*", "cmt"],
+        ["^[ \\t]*#[ \\t]*[a-zA-Z_][\\w]*[^\\n]*", "dec"],
+        [C_STRING, "str"],
+        [NUM, "num"],
+        [`\\b(?:${CPP_KEYWORDS})\\b`, "kw"],
+        ["\\b[a-z_]\\w*(?=\\s*\\()", "fn"],
         ["\\b[A-Z][A-Za-z0-9_]*\\b", "type"],
       ];
     case "clike":
@@ -213,7 +247,7 @@ export function highlightCode(code, language) {
 }
 
 export const HIGHLIGHT_LANGS = new Set([
-  "python", "javascript", "jsx", "typescript", "tsx", "java", "json",
+  "python", "javascript", "jsx", "typescript", "tsx", "java", "c", "cpp", "json",
   "css", "scss", "less", "html", "xml", "markdown", "yaml",
   "ini", "toml", "env", "bash", "batch", "powershell", "sql",
 ]);

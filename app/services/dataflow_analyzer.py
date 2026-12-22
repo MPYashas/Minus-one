@@ -826,12 +826,12 @@ def analyze_dataflow(
     function_summaries.sort(key=lambda f: (-f["edge_count"], f["file"], f["line_start"]))
 
     diagnostics = list(table.diagnostics)
-    if not function_summaries and (table._java_files or table._js_files):
+    if not function_summaries and (table._java_files or table._js_files or table._c_files or table._cpp_files):
         diagnostics.append({
             "file": "",
             "error": (
                 "AST SSA Data Flow tracking currently supports Python files. "
-                "Java and JavaScript/TypeScript files support Architecture, Dependency Graph, "
+                "C, C++, Java, and JavaScript/TypeScript files support Architecture, Dependency Graph, "
                 "Function Map, Call Graph, Workflow Explorer, Simplification, and Source Navigation."
             ),
         })

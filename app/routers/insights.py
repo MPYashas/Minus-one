@@ -280,20 +280,39 @@ def get_callgraph(session_id: str) -> dict[str, Any]:
 
     kg = result.knowledge_graph
 
-    # Return only function nodes and their call + defines edges
+    # Return function/class/file nodes prioritized by actual calls & inheritance edges
     fn_and_class_ids = {
         n.id for n in kg.nodes if n.type in {"function", "class", "file"}
     }
-    call_edges = [
-        e for e in kg.edges
-        if e.type in {"calls", "defines", "inherits"}
-        and e.source in fn_and_class_ids
-        and e.target in fn_and_class_ids
-    ]
-    relevant_ids = {e.source for e in call_edges} | {e.target for e in call_edges}
-    nodes = [n for n in kg.nodes if n.id in relevant_ids]
+    edge_priority = {"calls": 0, "inherits": 1, "defines": 2}
+    call_edges = sorted(
+        (
+            e for e in kg.edges
+            if e.type in edge_priority
+            and e.source in fn_and_class_ids
+            and e.target in fn_and_class_ids
+        ),
+        key=lambda e: (edge_priority[e.type], e.source, e.target),
+    )
+
+    # Cap at 500 nodes and 1000 edges while keeping call/inherit edges and their endpoints intact
+    kept_edges = []
+    kept_node_ids: set[str] = set()
+    for edge in call_edges:
+        if len(kept_edges) >= 1000:
+            break
+        needed = (0 if edge.source in kept_node_ids else 1) + (
+            0 if edge.target in kept_node_ids or edge.target == edge.source else 1
+        )
+        if len(kept_node_ids) + needed > 500:
+            continue
+        kept_edges.append(edge)
+        kept_node_ids.add(edge.source)
+        kept_node_ids.add(edge.target)
+
+    nodes = [n for n in kg.nodes if n.id in kept_node_ids]
 
     return {
-        "nodes": [n.model_dump() for n in nodes[:500]],
-        "edges": [e.model_dump() for e in call_edges[:1000]],
+        "nodes": [n.model_dump() for n in nodes],
+        "edges": [e.model_dump() for e in kept_edges],
     }

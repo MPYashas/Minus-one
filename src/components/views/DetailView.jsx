@@ -325,13 +325,20 @@ function FunctionsView({ data, onOpenFile }) {
     const q = search.toLowerCase();
     return functions.filter((f) => {
       const file = f.metadata?.file || "";
-      const isPy = file.endsWith(".py");
-      const isJs = /\.(js|jsx|ts|tsx|mjs)$/.test(file);
+      const lang = (f.metadata?.language || "").toLowerCase();
+      const isPy = file.endsWith(".py") || lang === "python";
+      const isJs = /\.(js|jsx|ts|tsx|mjs|cjs)$/.test(file);
+      const isJava = file.endsWith(".java") || lang === "java";
+      const isC = (file.endsWith(".c") || file.endsWith(".h")) && lang !== "c++";
+      const isCpp = /\.(cpp|cc|cxx|hpp|hh|hxx)$/.test(file) || lang === "c++";
       return (
         (!q || f.label.toLowerCase().includes(q) || file.toLowerCase().includes(q)) &&
         (langFilter === "all" ||
           (langFilter === "python" && isPy) ||
-          (langFilter === "js" && isJs))
+          (langFilter === "js" && isJs) ||
+          (langFilter === "java" && isJava) ||
+          (langFilter === "c" && isC) ||
+          (langFilter === "cpp" && isCpp))
       );
     });
   }, [functions, search, langFilter]);
@@ -345,6 +352,9 @@ function FunctionsView({ data, onOpenFile }) {
           <option value="all">All languages</option>
           <option value="python">Python</option>
           <option value="js">JS / TS</option>
+          <option value="java">Java</option>
+          <option value="c">C</option>
+          <option value="cpp">C++</option>
         </select>
       </Toolbar>
       <div className="mb-2.5 text-xs text-[#8295A2]">

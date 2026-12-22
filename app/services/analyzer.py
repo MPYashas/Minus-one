@@ -16,7 +16,16 @@ SKIP_DIRS = {
 PYTHON_EXTS = {".py"}
 JS_EXTS = {".js", ".jsx", ".ts", ".tsx", ".mjs", ".cjs"}
 JAVA_EXTS = {".java"}
-CODE_EXTS = default_registry.supported_extensions() | PYTHON_EXTS | JS_EXTS | JAVA_EXTS
+C_EXTS = {".c", ".h"}
+CPP_EXTS = {".cpp", ".cc", ".cxx", ".hpp", ".hh", ".hxx"}
+CODE_EXTS = (
+    default_registry.supported_extensions()
+    | PYTHON_EXTS
+    | JS_EXTS
+    | JAVA_EXTS
+    | C_EXTS
+    | CPP_EXTS
+)
 # Extensions retained for the source viewer (beyond code files)
 TEXT_EXTS = {
     ".json", ".yml", ".yaml", ".toml", ".ini", ".cfg", ".conf",
@@ -41,6 +50,9 @@ MAX_WALK_ENTRIES = 25_000
 EXT_LANGUAGE = {
     ".py": "python", ".js": "javascript", ".mjs": "javascript", ".cjs": "javascript",
     ".jsx": "jsx", ".ts": "typescript", ".tsx": "tsx", ".java": "java",
+    ".c": "c", ".h": "c",
+    ".cpp": "cpp", ".cc": "cpp", ".cxx": "cpp",
+    ".hpp": "cpp", ".hh": "cpp", ".hxx": "cpp",
     ".json": "json", ".css": "css", ".scss": "scss", ".less": "less",
     ".html": "html", ".htm": "html", ".md": "markdown", ".yml": "yaml",
     ".yaml": "yaml", ".toml": "toml", ".ini": "ini", ".cfg": "ini",
@@ -125,12 +137,13 @@ def analyze(repo_path: Path, repo_name: str | None = None) -> tuple[AnalysisResu
             info = None
 
         if detected["category"] in ("supported", "planned_unsupported", "unsupported_code"):
-            stat_key = detected["language_id"]
+            stat_key = (info.get("language_id") if info is not None else None) or detected["language_id"]
+            stat_name = (info.get("language") if info is not None else None) or detected["name"]
             if stat_key not in language_stats:
                 parser_obj = default_registry.get_parser(filepath)
                 language_stats[stat_key] = {
                     "id": stat_key,
-                    "name": detected["name"],
+                    "name": stat_name,
                     "files": 0,
                     "supported": detected["supported"],
                     "status": "supported" if detected["supported"] else (
@@ -145,7 +158,7 @@ def analyze(repo_path: Path, repo_name: str | None = None) -> tuple[AnalysisResu
                 if len(parse_errors) < 100:
                     parse_errors.append({
                         "file": rel_posix,
-                        "language": detected["name"],
+                        "language": stat_name,
                         "error": info["parse_error"],
                     })
 
@@ -174,13 +187,18 @@ def analyze(repo_path: Path, repo_name: str | None = None) -> tuple[AnalysisResu
 
         if info is not None or viewable:
             parent = relative_path.parent.as_posix() if len(relative_path.parts) > 1 else ""
+            resolved_lang = (
+                info.get("language_id")
+                if (info is not None and info.get("language_id"))
+                else EXT_LANGUAGE.get(extension, "text")
+            )
             file_index.append({
                 "path": rel_posix,
                 "name": relative_path.name,
                 "dir": parent,
                 "ext": extension or "",
                 "size": file_size,
-                "language": EXT_LANGUAGE.get(extension, "text"),
+                "language": resolved_lang,
                 "is_code": extension in CODE_EXTS,
                 "is_entry_point": bool(info and info.get("is_entry_point")),
                 "layer": graph_builder.classify_layer(rel_posix) if info else None,

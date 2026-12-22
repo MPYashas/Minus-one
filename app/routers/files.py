@@ -20,7 +20,7 @@ router = APIRouter()
 
 MAX_PATH_CHARS = 1024
 _FORBIDDEN_CHARS = re.compile(r"[\x00-\x1f]")
-_CODE_LANGS = {"python", "javascript", "jsx", "typescript", "tsx"}
+_CODE_LANGS = {"python", "javascript", "jsx", "typescript", "tsx", "java", "c", "cpp"}
 
 
 def _normalize_path(path: str) -> str:
@@ -82,6 +82,12 @@ def get_source(session_id: str, path: str = Query(min_length=1, max_length=MAX_P
     name = normalized.rsplit("/", 1)[-1]
     ext = ("." + name.rsplit(".", 1)[-1].lower()) if "." in name else ""
     language = EXT_LANGUAGE.get(ext, "text")
+    index = source_store.get_file_index(session_id)
+    if index:
+        for entry in index:
+            if entry.get("path") == normalized and entry.get("language"):
+                language = entry["language"]
+                break
 
     return {
         "path": normalized,

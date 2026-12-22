@@ -443,7 +443,7 @@ export default function UploadForm({
                         className="mo-code w-full rounded-[11px] border border-[#4A4B53]/85 bg-[#071721]/85 px-3.5 py-2.5 text-sm text-white placeholder:text-[#AAB5C5]/55 focus:border-cyan-300/60 focus:outline-none"
                       />
                       <p className="mt-1.5 text-[11px] text-[#AAB5C5]/80">
-                        Analyzes Python, JavaScript, and TypeScript modules in the repository.
+                        Analyzes Python, JavaScript/TypeScript, Java, C, and C++ modules in the repository.
                       </p>
                     </div>
 

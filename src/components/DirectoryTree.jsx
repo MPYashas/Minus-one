@@ -39,7 +39,11 @@ export function buildTree(files) {
   return finalize(root);
 }
 
-const CODE_EXTS = new Set([".py", ".js", ".jsx", ".ts", ".tsx", ".mjs", ".css", ".scss", ".html", ".sql", ".sh"]);
+const CODE_EXTS = new Set([
+  ".py", ".js", ".jsx", ".ts", ".tsx", ".mjs", ".cjs",
+  ".java", ".c", ".h", ".cpp", ".cc", ".cxx", ".hpp", ".hh", ".hxx",
+  ".css", ".scss", ".html", ".sql", ".sh",
+]);
 
 function DirectoryNodeRow({ node, depth, selectedPath, expanded, selectDir }) {
   const open = expanded.has(node.path || "__root__");

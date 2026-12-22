@@ -251,6 +251,11 @@ export default function RepoExplorer({
                           <span className="mo-code text-xs font-bold text-[#FFF3E5]">
                             {cls.label}
                           </span>
+                          {cls.metadata?.kind && cls.metadata.kind !== "class" && (
+                            <Badge tone="neutral">{cls.metadata.kind}</Badge>
+                          )}
+                          {cls.metadata?.is_template && <Badge tone="ui">template</Badge>}
+                          {cls.metadata?.is_abstract && <Badge tone="amber">abstract</Badge>}
                           {cls.metadata?.line != null && (
                             <button
                               type="button"
@@ -259,6 +264,11 @@ export default function RepoExplorer({
                             >
                               line {cls.metadata.line}
                             </button>
+                          )}
+                          {cls.metadata?.namespace && (
+                            <span className="mo-code text-[11px] text-[#8295A2]">
+                              ns: {cls.metadata.namespace}
+                            </span>
                           )}
                           {cls.metadata?.bases?.length > 0 && (
                             <span className="text-xs text-[#8295A2]">
@@ -310,6 +320,8 @@ export default function RepoExplorer({
                           className="mo-code cursor-pointer px-2.5 py-1 text-xs font-medium text-[#FFF3E5] transition-colors hover:bg-[#344956]"
                         >
                           {fn.metadata?.is_async ? "async " : ""}
+                          {fn.metadata?.is_template ? "template " : ""}
+                          {fn.metadata?.is_declaration ? "decl " : ""}
                           {fn.label}
                           {fn.metadata?.params?.length
                             ? `(${fn.metadata.params.slice(0, 4).join(", ")}${fn.metadata.params.length > 4 ? "…" : ""})`

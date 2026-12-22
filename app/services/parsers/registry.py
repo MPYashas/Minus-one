@@ -6,6 +6,8 @@ from pathlib import Path
 from typing import Any
 
 from app.services.parsers.base import BaseLanguageParser
+from app.services.parsers.c_adapter import CLanguageParser
+from app.services.parsers.cpp_adapter import CppLanguageParser
 from app.services.parsers.extensions import PLANNED_EXTENSIONS, PlannedLanguageExtension
 from app.services.parsers.java_adapter import JavaLanguageParser
 from app.services.parsers.js_adapter import (
@@ -29,11 +31,6 @@ KNOWN_UNSUPPORTED_CODE_EXTS = {
     ".rs": "Rust",
     ".rb": "Ruby",
     ".php": "PHP",
-    ".c": "C",
-    ".h": "C/C++ Header",
-    ".cpp": "C++",
-    ".hpp": "C++ Header",
-    ".cc": "C++",
     ".cs": "C#",
     ".kt": "Kotlin",
     ".kts": "Kotlin",
@@ -153,6 +150,8 @@ def build_default_registry() -> ParserRegistry:
     reg.register(TypeScriptLanguageParser())
     reg.register(TsxLanguageParser())
     reg.register(JavaLanguageParser())
+    reg.register(CLanguageParser())
+    reg.register(CppLanguageParser())
     for spec in PLANNED_EXTENSIONS:
         reg.register_planned(spec)
     return reg
