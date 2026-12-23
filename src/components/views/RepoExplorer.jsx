@@ -2,6 +2,7 @@ import React, { useMemo } from "react";
 import { Folder, FolderTree, FileCode2, ExternalLink, Route, Workflow } from "lucide-react";
 import DirectoryTree from "../DirectoryTree";
 import { Badge, Button, Card, Skeleton } from "../ui/Primitives";
+import { MaskReveal } from "../ui/MotionPrimitives";
 
 export default function RepoExplorer({
   data,
@@ -81,7 +82,7 @@ export default function RepoExplorer({
   return (
     <div className="mo-view-enter flex h-full flex-col overflow-hidden bg-transparent p-4 sm:p-5">
       {/* Breadcrumb bar */}
-      <div className="mo-glass-hud mb-3.5 flex flex-wrap items-center gap-2 px-4 py-2.5 text-xs">
+      <div className="mo-glass-l1 mb-3.5 flex flex-wrap items-center gap-2 rounded-[12px] px-4 py-2.5 text-xs">
         <span className="text-[11px] font-semibold tracking-wider text-[#8295A2] uppercase">
           Directory
         </span>
@@ -152,7 +153,12 @@ export default function RepoExplorer({
                   title={`${f.path} — click to inspect, double-click for source`}
                   role="button"
                   tabIndex={0}
-                  onKeyDown={(e) => e.key === "Enter" && setSelectedFile(f.path)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" || e.key === " ") {
+                      e.preventDefault();
+                      setSelectedFile(f.path);
+                    }
+                  }}
                   className={`cursor-pointer border-l-2 px-4 py-2.5 transition-colors ${
                     active
                       ? "border-[#FFF3E5] bg-[#263744]"
@@ -197,7 +203,7 @@ export default function RepoExplorer({
               </p>
             </div>
           ) : (
-            <div className="space-y-6">
+            <MaskReveal key={sel.id} className="space-y-6">
               <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[#344956]/70 pb-4">
                 <div className="min-w-0">
                   <div className="mo-code flex items-center gap-2 text-base font-bold break-all text-[#FFF3E5]">
@@ -416,7 +422,7 @@ export default function RepoExplorer({
                   </p>
                 </section>
               )}
-            </div>
+            </MaskReveal>
           )}
         </div>
       </Card>

@@ -208,7 +208,8 @@ export default function InteractiveMesh({ performanceMode = "normal" }) {
       const minGraphNodes = Math.max(14, Math.round(totalNodes * 0.42));
       const activeCount = Math.round(totalNodes - (totalNodes - minGraphNodes) * graphBlend);
 
-      const motionScale = (1 - graphBlend * 0.55) * (currentMode === "intro" ? 0.78 : 1);
+      const dragBoost = currentMode === "drag" ? 1.45 : currentMode === "complete" ? 1.25 : 1;
+      const motionScale = (1 - graphBlend * 0.55) * (currentMode === "intro" ? 0.78 : dragBoost);
       const dtFrames = Math.min(2.4, Math.max(0.4, dtSec * 60));
 
       // Smooth, responsive cursor interpolation
@@ -218,12 +219,12 @@ export default function InteractiveMesh({ performanceMode = "normal" }) {
         cursor.y += (cursor.targetY - cursor.y) * follow;
       }
 
-      const maxDist = 166 - graphBlend * 42;
+      const maxDist = (166 - graphBlend * 42) * (currentMode === "drag" || currentMode === "complete" ? 1.12 : 1);
       const maxDistSq = maxDist * maxDist;
       const invMaxDist = 1 / maxDist;
       const maxLinksPerNode = isGraphActive ? 2 : 5;
 
-      const cursorRadius = 205 - graphBlend * 75;
+      const cursorRadius = (205 - graphBlend * 75) * (currentMode === "drag" ? 1.2 : 1);
       const cursorRadiusSq = cursorRadius * cursorRadius;
       const invCursorRadius = 1 / cursorRadius;
       const cursorActive = cursor.active && !isCoarsePointer && !reducedMotion;

@@ -357,7 +357,7 @@ export default function SourceViewer({
       className="mo-modal-overlay fixed inset-0 z-[100] flex items-center justify-center bg-[#040D13]/75 p-3 sm:p-6"
       onClick={(e) => e.target === e.currentTarget && onClose()}
     >
-      <div className="mo-modal-panel mo-glass-card flex h-[min(90vh,920px)] w-[min(1220px,100%)] flex-col overflow-hidden shadow-2xl">
+      <div className="mo-modal-panel mo-glass-l4 flex h-[min(90vh,920px)] w-[min(1220px,100%)] flex-col overflow-hidden shadow-2xl">
         {/* Header */}
         <div className="flex flex-wrap items-center gap-2.5 border-b border-[#A9B8C2]/20 bg-[#0C1E2A]/55 px-5 py-3.5">
           {canGoBack && onBack && (

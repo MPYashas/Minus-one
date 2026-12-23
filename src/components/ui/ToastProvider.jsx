@@ -63,7 +63,7 @@ export function ToastProvider({ children }) {
               key={t.id}
               className={`${
                 t.exiting ? "mo-toast-exit" : "mo-toast-enter"
-              } mo-glass-hud pointer-events-auto flex items-center gap-3 px-4 py-3 text-sm`}
+              } mo-glass-l3 pointer-events-auto flex items-center gap-3 px-4 py-3 text-sm`}
               role="status"
             >
               <Icon className={`h-4 w-4 shrink-0 ${iconColor}`} strokeWidth={1.9} />

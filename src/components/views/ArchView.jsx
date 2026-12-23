@@ -5,6 +5,7 @@ import DependencyGraph from "../DependencyGraph";
 import KnowledgeGraph from "../KnowledgeGraph";
 import NodeDetail from "../NodeDetail";
 import SimplifiedExplorer from "../SimplifiedExplorer";
+import { SegmentedPillControl } from "../ui/MotionPrimitives";
 
 const TABS = [
   { id: "simplified", label: "Simplified Map", icon: SlidersHorizontal },
@@ -83,29 +84,12 @@ export default function ArchView({
     <div className="mo-view-enter flex h-full w-full flex-col overflow-hidden bg-transparent">
       {/* Sub-header toolbar */}
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#A9B8C2]/18 bg-[#0C1E2A]/55 px-4 py-2.5 backdrop-blur-2xl sm:px-6">
-        <div className="flex flex-wrap items-center gap-1.5">
-          {TABS.map((tab) => {
-            const Icon = tab.icon;
-            const active = activeTab === tab.id;
-            return (
-              <button
-                key={tab.id}
-                type="button"
-                onClick={() => {
-                  setActiveTab(tab.id);
-                }}
-                className={`inline-flex cursor-pointer items-center gap-2 rounded-[10px] px-3.5 py-1.5 text-xs font-semibold transition-all duration-150 ${
-                  active
-                    ? "bg-[#344956] text-[#FFF3E5] shadow-xs"
-                    : "text-[#A9B8C2] hover:bg-[#263744] hover:text-[#FFF3E5]"
-                }`}
-              >
-                <Icon className="h-3.5 w-3.5" strokeWidth={2} />
-                {tab.label}
-              </button>
-            );
-          })}
-        </div>
+        <SegmentedPillControl
+          options={TABS}
+          value={activeTab}
+          onChange={setActiveTab}
+          interactionKey="arch_view_tabs"
+        />
 
         <div className="hidden items-center gap-3 text-[11px] text-[#8295A2] md:flex">
           {activeTab === "simplified" && (
@@ -178,7 +162,7 @@ export default function ArchView({
         </div>
 
         {selectedNode && activeTab !== "simplified" && (
-          <aside className="absolute inset-y-0 right-0 z-20 w-80 max-w-full border-l border-[#344956] shadow-2xl md:static md:w-80 md:shrink-0">
+          <aside className="mo-spring-panel absolute inset-y-0 right-0 z-20 w-80 max-w-full border-l border-[#344956] shadow-2xl md:static md:w-80 md:shrink-0">
             <NodeDetail
               node={selectedNode}
               symbolContext={activeSymbolContext}

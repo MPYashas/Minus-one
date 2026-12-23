@@ -22,6 +22,7 @@ import {
 import { getSourceFile, getWorkflowDetail, getWorkflowNode, getWorkflows } from "../../api";
 import WorkflowCanvas from "../WorkflowCanvas";
 import { Badge, Button, Card, EmptyState, Skeleton } from "../ui/Primitives";
+import { CrossfadeIcon, MaskReveal, SegmentedPillControl, ToggleSwitch } from "../ui/MotionPrimitives";
 import { highlightCode } from "../../utils/highlight";
 import { filterWorkflowGraph } from "../../utils/workflowLayout";
 
@@ -471,6 +472,7 @@ export default function WorkflowExplorer({
             <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
+                aria-expanded={showListPanel}
                 onClick={() => setShowListPanel((v) => !v)}
                 className={`inline-flex cursor-pointer items-center gap-1.5 rounded-[8px] border px-2.5 py-1 text-xs font-semibold transition-colors ${
                   showListPanel
@@ -483,48 +485,20 @@ export default function WorkflowExplorer({
               </button>
 
               {/* Abstraction level selector */}
-              <div className="flex items-center gap-1 rounded-[10px] border border-[#344956] bg-[#071721]/75 p-0.5">
-                <span className="hidden items-center gap-1 px-2 text-[10.5px] font-semibold text-[#8295A2] sm:inline-flex">
-                  <Layers className="h-3 w-3" />
-                  Detail:
-                </span>
-                {ABSTRACTION_LEVELS.map((lvl) => (
-                  <button
-                    key={lvl.id}
-                    type="button"
-                    title={lvl.hint}
-                    onClick={() => setAbstractionLevel(lvl.id)}
-                    className={`cursor-pointer rounded-[8px] px-2.5 py-1 text-xs font-medium transition-colors ${
-                      abstractionLevel === lvl.id
-                        ? "bg-[#344956] text-[#FFF3E5]"
-                        : "text-[#A9B8C2] hover:bg-[#263744] hover:text-[#FFF3E5]"
-                    }`}
-                  >
-                    {lvl.label}
-                  </button>
-                ))}
-              </div>
+              <SegmentedPillControl
+                options={ABSTRACTION_LEVELS}
+                value={abstractionLevel}
+                onChange={setAbstractionLevel}
+                interactionKey="workflow_abstraction"
+              />
 
               {/* Node type filters */}
-              <div className="flex flex-wrap items-center gap-1 rounded-[10px] border border-[#344956] bg-[#071721]/75 p-0.5">
-                <span className="hidden items-center gap-1 px-2 text-[10.5px] font-semibold text-[#8295A2] md:inline-flex">
-                  <Filter className="h-3 w-3" />
-                </span>
-                {NODE_FILTERS.map((flt) => (
-                  <button
-                    key={flt.id}
-                    type="button"
-                    onClick={() => setNodeFilter(flt.id)}
-                    className={`cursor-pointer rounded-[8px] px-2 py-1 text-[11.5px] font-medium transition-colors ${
-                      nodeFilter === flt.id
-                        ? "bg-[#344956] text-[#FFF3E5]"
-                        : "text-[#A9B8C2] hover:bg-[#263744] hover:text-[#FFF3E5]"
-                    }`}
-                  >
-                    {flt.label}
-                  </button>
-                ))}
-              </div>
+              <SegmentedPillControl
+                options={NODE_FILTERS}
+                value={nodeFilter}
+                onChange={setNodeFilter}
+                interactionKey="workflow_node_filter"
+              />
             </div>
 
             <div className="flex items-center gap-2">
@@ -549,19 +523,14 @@ export default function WorkflowExplorer({
                 )}
               </div>
 
-              <button
-                type="button"
-                onClick={() => setShowDataFlow((v) => !v)}
-                className={`inline-flex cursor-pointer items-center gap-1.5 rounded-[8px] border px-2.5 py-1 text-xs font-semibold transition-colors ${
-                  showDataFlow
-                    ? "border-[#84B59A]/60 bg-[#84B59A]/15 text-[#FFF3E5]"
-                    : "border-[#344956] bg-[#071721]/75 text-[#A9B8C2] hover:bg-[#263744] hover:text-[#FFF3E5]"
-                }`}
-                title="Toggle statically inferred data transformation pipeline"
-              >
-                <Activity className="h-3.5 w-3.5" />
-                Data Flow
-              </button>
+              <div className="rounded-[10px] border border-[#344956] bg-[#071721]/75 px-2.5 py-1">
+                <ToggleSwitch
+                  checked={showDataFlow}
+                  onChange={setShowDataFlow}
+                  label="Data Flow"
+                  interactionKey="workflow_dataflow_toggle"
+                />
+              </div>
             </div>
           </div>
         )}
@@ -783,7 +752,7 @@ export default function WorkflowExplorer({
             <div className="relative min-h-0 flex-1">
               {wfLoading && (
                 <div className="flex h-full items-center justify-center p-6">
-                  <div className="mo-glass-card px-6 py-4 text-xs text-[#A9B8C2]">
+                  <div className="mo-glass-l2 px-6 py-4 text-xs text-[#A9B8C2]">
                     Loading execution flowchart…
                   </div>
                 </div>
@@ -803,7 +772,7 @@ export default function WorkflowExplorer({
                 <>
                   {filteredGraph.nodes.length <= 2 && nodeFilter !== "all" ? (
                     <div className="mo-graph-canvas flex h-full items-center justify-center p-6">
-                      <div className="mo-glass-card max-w-sm px-6 py-6 text-center">
+                      <div className="mo-glass-l2 max-w-sm px-6 py-6 text-center">
                         <div className="text-sm font-semibold text-[#FFF3E5]">
                           No nodes match the &ldquo;{NODE_FILTERS.find((f) => f.id === nodeFilter)?.label}&rdquo; filter
                         </div>
@@ -852,7 +821,7 @@ export default function WorkflowExplorer({
 
           {/* Right Inspector Panel: Node Details + Bidirectional Source Viewer */}
           {selectedNode && (
-            <aside className="absolute inset-y-0 right-0 z-20 flex w-88 max-w-[92vw] flex-col border-l border-[#344956] bg-[#0C1E2A]/92 backdrop-blur-2xl shadow-2xl md:static md:w-96 md:shrink-0 md:bg-[#0C1E2A]/70">
+            <aside className="mo-spring-panel absolute inset-y-0 right-0 z-20 flex w-88 max-w-[92vw] flex-col border-l border-[#344956] bg-[#0C1E2A]/92 backdrop-blur-2xl shadow-2xl md:static md:w-96 md:shrink-0 md:bg-[#0C1E2A]/70">
               {/* Inspector Header */}
               <div className="flex items-start justify-between gap-2 border-b border-[#344956]/75 px-4 py-3">
                 <div className="min-w-0 flex-1">

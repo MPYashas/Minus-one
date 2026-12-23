@@ -1,29 +1,72 @@
 import React from "react";
+import { Check, Loader2 } from "lucide-react";
+import { useMagnetic, useVelocityTilt } from "../../utils/motionSystem";
+import { CrossfadeIcon } from "./MotionPrimitives";
 
-export function Card({ className = "", children, ...props }) {
+export function Card({
+  className = "",
+  glassLevel = 2,
+  elevate = false,
+  tilt = false,
+  pulseSuccess = false,
+  children,
+  ...props
+}) {
+  const { ref, tiltProps } = useVelocityTilt({ enabled: tilt });
+  const levelClass =
+    glassLevel === 1
+      ? "mo-glass-l1 rounded-[12px]"
+      : glassLevel === 3
+      ? "mo-glass-l3"
+      : glassLevel === 4
+      ? "mo-glass-l4"
+      : "mo-glass-l2";
+
   return (
-    <div className={`mo-glass-card ${className}`} {...props}>
+    <div
+      ref={tilt ? ref : undefined}
+      {...(tilt ? tiltProps : {})}
+      className={`${levelClass} ${elevate ? "mo-card-elevate" : ""} ${
+        pulseSuccess ? "mo-success-pulse" : ""
+      } ${className}`}
+      {...props}
+    >
       {children}
     </div>
   );
 }
 
 export function Button({
+  ref: externalRef,
   variant = "primary",
   size = "md",
+  magnetic = false,
+  loading = false,
+  loadingLabel,
+  success = false,
+  successLabel,
   className = "",
+  disabled = false,
   children,
   ...props
 }) {
+  const { ref: magRef, magneticProps } = useMagnetic({ enabled: magnetic && !disabled && !loading });
+  const setRef = (node) => {
+    magRef.current = node;
+    if (typeof externalRef === "function") externalRef(node);
+    else if (externalRef && typeof externalRef === "object") externalRef.current = node;
+  };
+
   const sizes = {
+    icon: "p-1.5 text-xs rounded-[8px]",
     sm: "px-3 py-1.5 text-xs rounded-[10px]",
-    md: "px-4 py-2.5 text-xs sm:text-sm rounded-[10px]",
+    md: "px-4 py-2 text-xs sm:text-sm rounded-[10px]",
     lg: "px-5 py-3 text-sm rounded-[12px]",
   };
 
   const variants = {
     primary:
-      "mo-btn-sheen bg-[#344956] text-[#FFF3E5] border border-[#496373] hover:bg-[#3F5766] hover:border-[#A9B8C2]/45 active:scale-[0.98] shadow-sm disabled:opacity-45 disabled:pointer-events-none",
+      "mo-btn-sheen bg-[#344956] text-[#FFF3E5] border border-[#496373] hover:bg-[#3F5766] hover:border-cyan-300/45 active:scale-[0.98] shadow-sm disabled:opacity-45 disabled:pointer-events-none",
     secondary:
       "bg-[#0C1E2A] text-[#FFF3E5] border border-[#344956] hover:bg-[#263744] hover:border-[#A9B8C2]/45 active:scale-[0.98] disabled:opacity-45 disabled:pointer-events-none",
     ghost:
@@ -34,10 +77,31 @@ export function Button({
 
   return (
     <button
-      className={`inline-flex cursor-pointer items-center justify-center gap-2 font-semibold transition-all duration-150 ${sizes[size]} ${variants[variant]} ${className}`}
+      ref={setRef}
+      {...(magnetic ? magneticProps : {})}
+      disabled={disabled || loading}
+      className={`inline-flex cursor-pointer items-center justify-center gap-2 font-semibold transition-all duration-150 focus-visible:ring-2 focus-visible:ring-cyan-300/75 focus-visible:outline-none ${
+        sizes[size] || sizes.md
+      } ${variants[variant]} ${success ? "mo-success-pulse border-teal-400/65" : ""} ${className}`}
       {...props}
     >
-      {children}
+      {loading ? (
+        <>
+          <CrossfadeIcon stateKey="btn-loading">
+            <Loader2 className="h-3.5 w-3.5 animate-spin text-cyan-200" />
+          </CrossfadeIcon>
+          <span>{loadingLabel || "Processing…"}</span>
+        </>
+      ) : success ? (
+        <>
+          <CrossfadeIcon stateKey="btn-success">
+            <Check className="h-3.5 w-3.5 text-teal-300" />
+          </CrossfadeIcon>
+          <span>{successLabel || children}</span>
+        </>
+      ) : (
+        children
+      )}
     </button>
   );
 }
@@ -68,7 +132,7 @@ export function Skeleton({ className = "" }) {
 
 export function EmptyState({ icon: Icon, title, description, action }) {
   return (
-    <div className="mo-glass-card flex flex-col items-center justify-center gap-3 px-6 py-12 text-center">
+    <div className="mo-glass-l2 flex flex-col items-center justify-center gap-3 px-6 py-12 text-center">
       {Icon && (
         <div className="flex h-11 w-11 items-center justify-center rounded-[12px] border border-[#344956] bg-[#071721] text-[#FFF3E5]">
           <Icon className="h-5 w-5" strokeWidth={1.75} />

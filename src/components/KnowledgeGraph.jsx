@@ -18,6 +18,7 @@ import {
   simplifyGraphData,
 } from "../utils/graphSimplification";
 import ExportMenu from "./ExportMenu";
+import { SegmentedPillControl, ToggleSwitch } from "./ui/MotionPrimitives";
 
 const FILTER_MODES = [
   { id: "all", label: "All Symbols" },
@@ -377,7 +378,7 @@ export default function KnowledgeGraph({
       let currentHeight = height;
 
       const fitTimer = window.setTimeout(() => {
-        fitGraphToView(svg, g, zoom, currentWidth, currentHeight, 68);
+        fitGraphToView(svg, g, zoom, currentWidth, currentHeight, { top: 88, bottom: 72, left: 196, right: 48 });
       }, 380);
 
       const legend = createLegend(
@@ -463,7 +464,7 @@ export default function KnowledgeGraph({
   if (!graph?.nodes?.length) {
     return (
       <div className="mo-graph-canvas flex h-full items-center justify-center p-6">
-        <div className="mo-glass-card max-w-sm px-6 py-8 text-center">
+        <div className="mo-glass-l2 max-w-sm px-6 py-8 text-center">
           <div className="text-sm font-semibold text-[#FFF3E5]">No code symbols detected</div>
           <p className="mt-1 text-xs text-[#A9B8C2]">
             Upload a Python, JavaScript/TypeScript, Java, C, C++, Go, Rust, or C# repository to explore its Function Map.
@@ -477,32 +478,21 @@ export default function KnowledgeGraph({
     <div className="mo-graph-canvas relative h-full w-full overflow-hidden">
       {/* Top floating controls */}
       <div className="pointer-events-none absolute top-4 right-4 left-4 z-10 flex flex-wrap items-center justify-between gap-3">
-        <div className="mo-glass-hud pointer-events-auto flex flex-wrap items-center gap-1.5 px-2.5 py-1.5">
-          {FILTER_MODES.map((m) => {
-            const active = mode === m.id;
-            return (
-              <button
-                key={m.id}
-                type="button"
-                onClick={() => setMode(m.id)}
-                className={`cursor-pointer rounded-[8px] px-2.5 py-1 text-xs font-medium transition-all ${
-                  active
-                    ? "bg-[#344956] text-[#FFF3E5] shadow-xs"
-                    : "text-[#A9B8C2] hover:bg-[#263744] hover:text-[#FFF3E5]"
-                }`}
-              >
-                {m.label}
-              </button>
-            );
-          })}
-          <span className="hidden h-4 w-px bg-[#344956] sm:inline-block" />
-          <span className="hidden px-2 text-[11px] font-medium text-[#8295A2] sm:inline-block">
+        <div className="mo-glass-l3 pointer-events-auto flex flex-wrap items-center gap-2 px-2 py-1">
+          <SegmentedPillControl
+            options={FILTER_MODES}
+            value={mode}
+            onChange={setMode}
+            interactionKey="kg_mode_filter"
+          />
+          <span className="hidden h-4 w-px bg-[#344956] 2xl:inline-block" />
+          <span className="hidden px-1.5 text-[11px] font-medium text-[#8295A2] 2xl:inline-block">
             {stats.functions} fn · {stats.classes} cls · {stats.edges} edges
           </span>
         </div>
 
-        <div className="pointer-events-auto flex flex-wrap items-center gap-2">
-          <div className="mo-glass-hud flex items-center gap-1.5 px-2 py-1">
+        <div className="pointer-events-auto flex flex-wrap items-center gap-1.5">
+          <div className="mo-glass-l3 flex items-center gap-1.5 px-2 py-1">
             <select
               value={importanceFilter}
               onChange={(e) => setImportanceFilter(e.target.value)}
@@ -530,30 +520,23 @@ export default function KnowledgeGraph({
             </select>
 
             {selectedNodeId && (
-              <button
-                type="button"
-                onClick={() => setFocusSelected((v) => !v)}
-                className={`inline-flex cursor-pointer items-center gap-1 rounded-[6px] px-2 py-1 text-[11px] font-semibold transition-colors ${
-                  focusSelected
-                    ? "bg-[#344956] text-[#FFF3E5]"
-                    : "text-[#A9B8C2] hover:bg-[#263744] hover:text-[#FFF3E5]"
-                }`}
-                title="Hide unrelated nodes and focus on selected node neighborhood"
-              >
-                <Crosshair className="h-3 w-3" />
-                Focus
-              </button>
+              <ToggleSwitch
+                checked={focusSelected}
+                onChange={setFocusSelected}
+                label="Focus"
+                interactionKey="kg_focus_toggle"
+              />
             )}
           </div>
 
-          <div className="mo-glass-hud relative flex items-center">
+          <div className="mo-glass-l3 relative flex items-center">
             <Search className="pointer-events-none absolute left-3 h-3.5 w-3.5 text-[#8295A2]" />
             <input
               type="text"
               value={filter}
               onChange={(e) => setFilter(e.target.value)}
               placeholder="Filter symbols…"
-              className="w-48 rounded-[10px] bg-transparent py-1.5 pr-7 pl-8 text-xs text-[#FFF3E5] placeholder:text-[#8295A2] focus:outline-none sm:w-56"
+              className="w-36 rounded-[10px] bg-transparent py-1.5 pr-7 pl-8 text-xs text-[#FFF3E5] placeholder:text-[#8295A2] focus:outline-none sm:w-44"
             />
             {filter && (
               <button
@@ -567,7 +550,7 @@ export default function KnowledgeGraph({
             )}
           </div>
 
-          <div className="mo-glass-hud flex items-center gap-0.5 p-1">
+          <div className="mo-glass-l3 flex items-center gap-0.5 p-1">
             <button
               type="button"
               onClick={() => controlsRef.current?.zoomIn()}
@@ -620,7 +603,7 @@ export default function KnowledgeGraph({
 
       {filteredNodes.length === 0 && (
         <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center">
-          <div className="mo-glass-card pointer-events-auto px-5 py-4 text-center">
+          <div className="mo-glass-l2 pointer-events-auto px-5 py-4 text-center">
             <div className="text-xs font-semibold text-[#FFF3E5]">
               No matching symbols for current filter
             </div>

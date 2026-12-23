@@ -1,7 +1,9 @@
-import React, { useEffect, useRef, useState } from "react";
-import { Download, FileCode, Image as ImageIcon, Globe, Loader2 } from "lucide-react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
+import { Download, FileCode, Image as ImageIcon, Globe, Loader2, Check } from "lucide-react";
 import { Button } from "./ui/Primitives";
+import { CrossfadeIcon, OriginMenu, ToggleSwitch } from "./ui/MotionPrimitives";
 import { useToast } from "./ui/ToastProvider";
+import { useSuccessPulse } from "../utils/motionSystem";
 import {
   buildExportFilename,
   exportInteractiveHtml,
@@ -25,25 +27,32 @@ export default function ExportMenu({
   const [busyFormat, setBusyFormat] = useState(null);
   const [transparentPng, setTransparentPng] = useState(false);
   const wrapRef = useRef(null);
+  const triggerRef = useRef(null);
   const toast = useToast();
+  const { pulsing: exportSuccess, trigger: triggerExportSuccess } = useSuccessPulse(900);
 
-  const closeMenu = () => {
-    if (!open || closing) return;
-    setClosing(true);
-    window.setTimeout(() => {
-      setOpen(false);
-      setClosing(false);
-    }, 150);
-  };
+  const closeMenu = useCallback(
+    (restoreFocus = false) => {
+      if (!open || closing) return;
+      setClosing(true);
+      window.setTimeout(() => {
+        setOpen(false);
+        setClosing(false);
+        if (restoreFocus) triggerRef.current?.focus();
+      }, 150);
+    },
+    [open, closing]
+  );
 
   useEffect(() => {
+    if (!open) return;
     const onDocClick = (e) => {
       if (wrapRef.current && !wrapRef.current.contains(e.target)) {
         closeMenu();
       }
     };
     const onKey = (e) => {
-      if (e.key === "Escape" && open) closeMenu();
+      if (e.key === "Escape") closeMenu(true);
     };
     document.addEventListener("mousedown", onDocClick);
     window.addEventListener("keydown", onKey);
@@ -51,7 +60,7 @@ export default function ExportMenu({
       document.removeEventListener("mousedown", onDocClick);
       window.removeEventListener("keydown", onKey);
     };
-  });
+  }, [open, closeMenu]);
 
   const handleExport = async (format) => {
     if (busyFormat) return;
@@ -88,6 +97,7 @@ export default function ExportMenu({
         );
         toast.success(`Exported interactive HTML: ${filename}`);
       }
+      triggerExportSuccess();
       closeMenu();
     } catch (err) {
       toast.error(err?.message || `Failed to export ${visualizationName}.`);
@@ -99,8 +109,12 @@ export default function ExportMenu({
   return (
     <div ref={wrapRef} className="relative">
       <Button
+        ref={triggerRef}
         size={size}
         variant="secondary"
+        success={exportSuccess}
+        aria-expanded={open}
+        aria-haspopup="menu"
         disabled={disabled || Boolean(busyFormat)}
         onClick={() => {
           if (open) closeMenu();
@@ -111,22 +125,31 @@ export default function ExportMenu({
         }}
         title={disabled ? `No ${visualizationName} diagram available to export` : `Export ${visualizationName}`}
       >
-        {busyFormat ? (
-          <Loader2 className="h-3.5 w-3.5 animate-spin" />
-        ) : (
-          <Download className="h-3.5 w-3.5" />
-        )}
-        <span>{busyFormat ? `Exporting ${busyFormat.toUpperCase()}…` : "Export"}</span>
+        <CrossfadeIcon stateKey={busyFormat ? "busy" : exportSuccess ? "done" : "idle"}>
+          {busyFormat ? (
+            <Loader2 className="h-3.5 w-3.5 animate-spin text-cyan-200" />
+          ) : exportSuccess ? (
+            <Check className="h-3.5 w-3.5 text-teal-300" />
+          ) : (
+            <Download className="h-3.5 w-3.5" />
+          )}
+        </CrossfadeIcon>
+        <span>
+          {busyFormat
+            ? `Exporting ${busyFormat.toUpperCase()}…`
+            : exportSuccess
+            ? "Exported"
+            : "Export"}
+        </span>
       </Button>
 
-      {open && (
-        <div
-          className={`${
-            closing ? "mo-popover-exit" : "mo-popover-enter"
-          } mo-glass-hud absolute right-0 z-[70] mt-2 w-68 overflow-hidden p-2`}
-          role="menu"
-          aria-label={`Export ${visualizationName}`}
-        >
+      <OriginMenu
+        open={open}
+        closing={closing}
+        origin="top right"
+        ariaLabel={`Export ${visualizationName}`}
+        className="absolute right-0 z-[70] mt-2 w-68 overflow-hidden p-2"
+      >
           <div className="border-b border-[#344956]/70 px-2.5 py-1.5">
             <div className="text-[10.5px] font-bold tracking-wider text-[#8295A2] uppercase">
               Export Visualization
@@ -181,17 +204,15 @@ export default function ExportMenu({
             </button>
           </div>
 
-          <label className="mt-1.5 flex cursor-pointer items-center gap-2 border-t border-[#344956]/70 px-2.5 pt-2 pb-1 text-[11px] text-[#A9B8C2]">
-            <input
-              type="checkbox"
+          <div className="mt-1.5 border-t border-[#344956]/70 px-2.5 pt-2 pb-1">
+            <ToggleSwitch
               checked={transparentPng}
-              onChange={(e) => setTransparentPng(e.target.checked)}
-              className="rounded border-[#344956] bg-[#071721]"
+              onChange={setTransparentPng}
+              label="Transparent PNG background"
+              interactionKey="export_transparent_png"
             />
-            <span>Transparent PNG background</span>
-          </label>
-        </div>
-      )}
+          </div>
+      </OriginMenu>
     </div>
   );
 }

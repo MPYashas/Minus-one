@@ -74,7 +74,7 @@ function computeScore(health) {
 
 function MetricListCard({ title, items, emptyText, renderBadge }) {
   return (
-    <Card className="p-5">
+    <Card elevate className="p-5">
       <div className="mb-3 border-b border-[#344956]/70 pb-2.5 text-xs font-bold tracking-wider text-[#A9B8C2] uppercase">
         {title}
       </div>
@@ -160,7 +160,7 @@ export default function CodeHealth({ sessionId }) {
         />
 
         {/* Health Score Hero */}
-        <Card className="flex flex-col items-start gap-5 p-6 sm:flex-row sm:items-center">
+        <Card elevate className="flex flex-col items-start gap-5 p-6 sm:flex-row sm:items-center">
           <div className="relative flex h-24 w-24 shrink-0 items-center justify-center">
             <svg className="h-24 w-24 -rotate-90" viewBox="0 0 84 84">
               <circle
@@ -203,12 +203,12 @@ export default function CodeHealth({ sessionId }) {
         {/* Summary Stat Strip */}
         <div className="mo-stagger grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-7">
           {STAT_CONFIG.map(({ key, label: lbl, icon: Icon }) => (
-            <Card key={key} className="p-4">
-              <div className="flex items-center justify-between">
-                <span className="text-[10.5px] font-bold tracking-wider text-[#8295A2] uppercase">
+            <Card key={key} elevate className="p-3.5 sm:p-4">
+              <div className="flex items-center justify-between gap-1.5">
+                <span className="truncate text-[10px] font-bold tracking-wide text-[#8295A2] uppercase whitespace-nowrap">
                   {lbl}
                 </span>
-                <Icon className="h-3.5 w-3.5 text-[#A9B8C2]" />
+                <Icon className="h-3.5 w-3.5 shrink-0 text-[#A9B8C2]" />
               </div>
               <div className="mt-2.5 text-2xl font-bold text-[#FFF3E5] tabular-nums">
                 {(health.summary[key] ?? 0).toLocaleString()}
@@ -230,14 +230,22 @@ export default function CodeHealth({ sessionId }) {
             title="Files with Most Imports (High Fan-Out)"
             items={health.top_dependent_files}
             emptyText="No outgoing file dependencies detected."
-            renderBadge={(f) => <Badge tone="neutral">{f.depends_on} deps</Badge>}
+            renderBadge={(f) => (
+              <Badge tone="neutral">
+                {f.depends_on} {f.depends_on === 1 ? "dep" : "deps"}
+              </Badge>
+            )}
           />
 
           <MetricListCard
             title="Most Called Functions"
             items={health.top_called_functions}
             emptyText="No cross-function call edges detected."
-            renderBadge={(f) => <Badge tone="emerald">{f.callers} callers</Badge>}
+            renderBadge={(f) => (
+              <Badge tone="emerald">
+                {f.callers} {f.callers === 1 ? "caller" : "callers"}
+              </Badge>
+            )}
           />
 
           <MetricListCard
@@ -246,14 +254,14 @@ export default function CodeHealth({ sessionId }) {
             emptyText="No classes detected."
             renderBadge={(c) => (
               <Badge tone={c.method_count > 12 ? "amber" : "neutral"}>
-                {c.method_count} methods
+                {c.method_count} {c.method_count === 1 ? "method" : "methods"}
               </Badge>
             )}
           />
         </div>
 
         {health.external_packages.length > 0 && (
-          <Card className="p-5">
+          <Card elevate className="p-5">
             <div className="mb-3 border-b border-[#344956]/70 pb-2.5 text-xs font-bold tracking-wider text-[#A9B8C2] uppercase">
               External Packages ({health.summary.external_package_count})
             </div>

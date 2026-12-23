@@ -443,7 +443,7 @@ export default function DataFlowCanvas({
   return (
     <div className="mo-graph-canvas relative h-full w-full overflow-hidden">
       <div className="pointer-events-none absolute top-3.5 right-3.5 z-10 flex items-center gap-2">
-        <div className="mo-glass-hud pointer-events-auto flex items-center gap-0.5 p-1">
+        <div className="mo-glass-l3 pointer-events-auto flex items-center gap-0.5 p-1">
           <button
             type="button"
             onClick={() => controlsRef.current?.zoomIn()}
@@ -496,7 +496,7 @@ export default function DataFlowCanvas({
       </div>
 
       {/* Legend */}
-      <div className="mo-glass-hud pointer-events-none absolute bottom-3.5 left-3.5 z-10 hidden flex-wrap items-center gap-3 px-3 py-2 text-[11px] text-[#A9B8C2] sm:flex">
+      <div className="mo-glass-l3 pointer-events-none absolute bottom-3.5 left-3.5 z-10 hidden flex-wrap items-center gap-3 px-3 py-2 text-[11px] text-[#A9B8C2] sm:flex">
         <span className="inline-flex items-center gap-1.5">
           <span className="h-2.5 w-3.5 rounded-full border border-[#84B59A] bg-[#84B59A]/25" />
           Parameter

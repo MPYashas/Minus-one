@@ -63,18 +63,28 @@ export function fitGraphToView(svg, g, zoom, width, height, padding = 58) {
     svg.transition().duration(320).call(zoom.transform, d3.zoomIdentity);
     return;
   }
+  const pad =
+    typeof padding === "number"
+      ? { top: padding, right: padding, bottom: padding, left: padding }
+      : {
+          top: padding?.top ?? 58,
+          right: padding?.right ?? 58,
+          bottom: padding?.bottom ?? 58,
+          left: padding?.left ?? 58,
+        };
+  const availW = Math.max(80, width - pad.left - pad.right);
+  const availH = Math.max(80, height - pad.top - pad.bottom);
   const scale = Math.min(
     1.8,
     Math.max(
       0.25,
-      Math.min(
-        (width - padding * 2) / bounds.width,
-        (height - padding * 2) / bounds.height
-      )
+      Math.min(availW / bounds.width, availH / bounds.height)
     )
   );
-  const tx = width / 2 - scale * (bounds.x + bounds.width / 2);
-  const ty = height / 2 - scale * (bounds.y + bounds.height / 2);
+  const centerX = pad.left + availW / 2;
+  const centerY = pad.top + availH / 2;
+  const tx = centerX - scale * (bounds.x + bounds.width / 2);
+  const ty = centerY - scale * (bounds.y + bounds.height / 2);
   svg
     .transition()
     .duration(380)

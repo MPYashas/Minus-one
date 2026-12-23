@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   LayoutDashboard,
   FolderTree,
@@ -20,24 +20,43 @@ import {
   Code2,
   ArrowLeft,
   ArrowRight,
+  Gauge,
+  FolderGit2,
 } from "lucide-react";
 import Overview from "./views/Overview";
 import RepoExplorer from "./views/RepoExplorer";
-import ArchView from "./views/ArchView";
-import WorkflowExplorer from "./views/WorkflowExplorer";
-import DataFlowExplorer from "./views/DataFlowExplorer";
-import AIAssistant from "./views/AIAssistant";
-import ChangeImpact from "./views/ChangeImpact";
-import CodeHealth from "./views/CodeHealth";
-import DetailView from "./views/DetailView";
-import SourceViewer from "./SourceViewer";
 import MinusOneWordmark from "./MinusOneWordmark";
-import { Badge, Button } from "./ui/Primitives";
+import { Badge, Button, Skeleton } from "./ui/Primitives";
+import { CrossfadeIcon, OriginMenu, SegmentedPillControl } from "./ui/MotionPrimitives";
+import { useMotion } from "../utils/motionSystem";
 import { getFileIndex, resolveSymbolNavigation } from "../api";
 import {
   buildLocalSymbolFallback,
   pushNavigationHistory,
 } from "../utils/symbolNavigation";
+
+const ArchView = lazy(() => import("./views/ArchView"));
+const WorkflowExplorer = lazy(() => import("./views/WorkflowExplorer"));
+const DataFlowExplorer = lazy(() => import("./views/DataFlowExplorer"));
+const AIAssistant = lazy(() => import("./views/AIAssistant"));
+const ChangeImpact = lazy(() => import("./views/ChangeImpact"));
+const CodeHealth = lazy(() => import("./views/CodeHealth"));
+const DetailView = lazy(() => import("./views/DetailView"));
+const SourceViewer = lazy(() => import("./SourceViewer"));
+
+function WorkspaceFallback() {
+  return (
+    <div className="flex flex-1 flex-col gap-4 p-6">
+      <Skeleton className="h-10 w-64" />
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+        <Skeleton className="h-32 w-full" />
+        <Skeleton className="h-32 w-full" />
+        <Skeleton className="h-32 w-full" />
+      </div>
+      <Skeleton className="h-72 w-full" />
+    </div>
+  );
+}
 
 const NAV_ITEMS = [
   { id: "overview", icon: LayoutDashboard, label: "Repository Overview" },
@@ -68,7 +87,15 @@ const VIEW_TITLES = {
 
 const GRAPH_VIEWS = new Set(["simplified", "functions", "workflows", "dataflow", "dependencies", "graph"]);
 
-export default function MainLayout({ data, sessionId, onReset, onMeshModeChange }) {
+export default function MainLayout({
+  data,
+  sessionId,
+  repoName = "",
+  repoFullLabel = "",
+  repoSourceType = "repo",
+  onReset,
+  onMeshModeChange,
+}) {
   const [activeView, setActiveView] = useState("overview");
   const [viewParams, setViewParams] = useState({});
   const [sidebarOpen, setSidebarOpen] = useState(false);
@@ -83,34 +110,60 @@ export default function MainLayout({ data, sessionId, onReset, onMeshModeChange 
   const [focusRequest, setFocusRequest] = useState(null);
   const [navHistory, setNavHistory] = useState({ entries: [], index: -1 });
 
-  // Topbar search popover state with smooth enter/exit
+  // Topbar search popover state with smooth enter/exit & keyboard navigation
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchClosing, setSearchClosing] = useState(false);
   const [quickQuery, setQuickQuery] = useState("");
+  const [quickActiveIdx, setQuickActiveIdx] = useState(0);
   const searchWrapRef = useRef(null);
+  const searchTriggerRef = useRef(null);
 
-  const closeSearch = useCallback(() => {
+  // Motion intensity popover state
+  const [motionMenuOpen, setMotionMenuOpen] = useState(false);
+  const [motionMenuClosing, setMotionMenuClosing] = useState(false);
+  const motionWrapRef = useRef(null);
+  const motionTriggerRef = useRef(null);
+  const { intensity, setIntensity, tier: searchTier, track: trackSearch } = useMotion("quick_jump");
+
+  const closeSearch = useCallback((restoreFocus = false) => {
     if (!searchOpen || searchClosing) return;
     setSearchClosing(true);
     window.setTimeout(() => {
       setSearchOpen(false);
       setSearchClosing(false);
+      if (restoreFocus) searchTriggerRef.current?.focus();
     }, 160);
   }, [searchOpen, searchClosing]);
+
+  const closeMotionMenu = useCallback((restoreFocus = false) => {
+    if (!motionMenuOpen || motionMenuClosing) return;
+    setMotionMenuClosing(true);
+    window.setTimeout(() => {
+      setMotionMenuOpen(false);
+      setMotionMenuClosing(false);
+      if (restoreFocus) motionTriggerRef.current?.focus();
+    }, 150);
+  }, [motionMenuOpen, motionMenuClosing]);
 
   useEffect(() => {
     const onDocClick = (e) => {
       if (searchWrapRef.current && !searchWrapRef.current.contains(e.target)) {
         closeSearch();
       }
+      if (motionWrapRef.current && !motionWrapRef.current.contains(e.target)) {
+        closeMotionMenu();
+      }
     };
     const onKey = (e) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
+        trackSearch();
         setSearchClosing(false);
+        setQuickActiveIdx(0);
         setSearchOpen(true);
-      } else if (e.key === "Escape" && searchOpen) {
-        closeSearch();
+      } else if (e.key === "Escape") {
+        if (searchOpen) closeSearch(true);
+        if (motionMenuOpen) closeMotionMenu(true);
       }
     };
     document.addEventListener("mousedown", onDocClick);
@@ -119,7 +172,7 @@ export default function MainLayout({ data, sessionId, onReset, onMeshModeChange 
       document.removeEventListener("mousedown", onDocClick);
       window.removeEventListener("keydown", onKey);
     };
-  }, [searchOpen, closeSearch]);
+  }, [searchOpen, closeSearch, motionMenuOpen, closeMotionMenu, trackSearch]);
 
   useEffect(() => {
     let cancelled = false;
@@ -436,6 +489,9 @@ export default function MainLayout({ data, sessionId, onReset, onMeshModeChange 
   const viewProps = {
     data,
     sessionId,
+    repoName,
+    repoFullLabel,
+    repoSourceType,
     fileIndex,
     fileIndexLoading,
     selectedDir,
@@ -458,7 +514,7 @@ export default function MainLayout({ data, sessionId, onReset, onMeshModeChange 
 
       {/* Glassmorphic Collapsible Sidebar */}
       <aside
-        className={`fixed inset-y-0 left-0 z-50 flex flex-col border-r border-[#A9B8C2]/20 bg-[#0C1E2A]/62 backdrop-blur-2xl transition-[width,transform] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] lg:static ${
+        className={`mo-glass-l1 fixed inset-y-0 left-0 z-50 flex flex-col border-y-0 border-l-0 transition-[width,transform] duration-300 ease-[cubic-bezier(0.34,1.25,0.64,1)] lg:static ${
           sidebarOpen ? "translate-x-0 shadow-2xl" : "-translate-x-full lg:translate-x-0"
         } ${collapsed ? "w-[74px]" : "w-[250px]"}`}
       >
@@ -480,15 +536,18 @@ export default function MainLayout({ data, sessionId, onReset, onMeshModeChange 
           <button
             type="button"
             onClick={() => setCollapsed((v) => !v)}
+            aria-expanded={!collapsed}
             className="hidden cursor-pointer rounded-[8px] p-1.5 text-[#A9B8C2] transition-all duration-150 hover:bg-[#263744] hover:text-[#FFF3E5] lg:inline-flex"
             title={collapsed ? "Expand sidebar" : "Collapse sidebar"}
             aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
           >
-            {collapsed ? (
-              <PanelLeftOpen className="h-4 w-4" />
-            ) : (
-              <PanelLeftClose className="h-4 w-4" />
-            )}
+            <CrossfadeIcon stateKey={collapsed ? "collapsed" : "expanded"}>
+              {collapsed ? (
+                <PanelLeftOpen className="h-4 w-4" />
+              ) : (
+                <PanelLeftClose className="h-4 w-4" />
+              )}
+            </CrossfadeIcon>
           </button>
 
           <button
@@ -539,7 +598,7 @@ export default function MainLayout({ data, sessionId, onReset, onMeshModeChange 
                 </button>
 
                 {collapsed && (
-                  <div className="mo-glass-hud pointer-events-none absolute top-1/2 left-full z-[80] ml-2.5 -translate-y-1/2 translate-x-1 px-2.5 py-1 text-xs font-semibold whitespace-nowrap text-[#FFF3E5] opacity-0 transition-all duration-150 group-hover:translate-x-0 group-hover:opacity-100">
+                  <div className="mo-glass-l3 pointer-events-none absolute top-1/2 left-full z-[80] ml-2.5 -translate-y-1/2 translate-x-1 px-2.5 py-1 text-xs font-semibold whitespace-nowrap text-[#FFF3E5] opacity-0 transition-all duration-150 group-hover:translate-x-0 group-hover:opacity-100">
                     {item.label}
                   </div>
                 )}
@@ -580,6 +639,18 @@ export default function MainLayout({ data, sessionId, onReset, onMeshModeChange 
             <div className="truncate text-sm font-semibold text-[#FFF3E5]">
               {VIEW_TITLES[activeView] || "Minus One"}
             </div>
+            {repoName && (
+              <div
+                className="flex min-w-0 items-center gap-1.5 rounded-[8px] border border-cyan-300/30 bg-[#0D1A2F]/85 px-2.5 py-1 text-xs font-semibold text-[#FFF3E5] shadow-[0_0_12px_rgba(34,211,238,0.08)]"
+                title={repoFullLabel && repoFullLabel !== repoName ? `${repoName} (${repoFullLabel})` : repoName}
+                data-testid="topbar-repo-identity"
+              >
+                <FolderGit2 className="h-3.5 w-3.5 shrink-0 text-cyan-300" strokeWidth={1.9} />
+                <span className="mo-code max-w-[120px] truncate sm:max-w-[180px] lg:max-w-[220px] xl:max-w-[260px]">
+                  {repoName}
+                </span>
+              </div>
+            )}
             {(canGoBack || canGoForward) && (
               <div className="hidden items-center gap-1 sm:flex">
                 <button
@@ -634,88 +705,183 @@ export default function MainLayout({ data, sessionId, onReset, onMeshModeChange 
           </div>
 
           <div className="flex items-center gap-2">
-            {/* Quick Search Popover */}
+            {/* Expanding Quick Search Popover */}
             <div ref={searchWrapRef} className="relative">
+              {searchOpen && !searchClosing && (
+                <div
+                  aria-hidden="true"
+                  className="mo-glass-l5-backdrop fixed inset-0 z-40 transition-opacity duration-200"
+                  onClick={closeSearch}
+                />
+              )}
               <button
+                ref={searchTriggerRef}
                 type="button"
+                aria-expanded={searchOpen}
+                aria-haspopup="dialog"
                 onClick={() => {
                   if (searchOpen) closeSearch();
                   else {
+                    trackSearch();
                     setSearchClosing(false);
+                    setQuickActiveIdx(0);
                     setSearchOpen(true);
                   }
                 }}
-                className="inline-flex cursor-pointer items-center gap-2 rounded-[10px] border border-[#344956] bg-[#071721]/65 px-3 py-1.5 text-xs text-[#A9B8C2] transition-all duration-150 hover:border-[#A9B8C2]/45 hover:bg-[#263744] hover:text-[#FFF3E5]"
+                className={`relative z-50 inline-flex cursor-pointer items-center gap-2 rounded-[10px] border border-[#344956] bg-[#071721]/65 px-3 py-1.5 text-xs text-[#A9B8C2] transition-all duration-200 hover:border-cyan-300/45 hover:bg-[#263744] hover:text-[#FFF3E5] ${
+                  searchOpen ? "border-cyan-300/60 bg-[#0D1A2F] text-[#FFF3E5]" : ""
+                }`}
                 title="Quick jump to file or symbol (Ctrl+K)"
               >
-                <Search className="h-3.5 w-3.5" />
+                <CrossfadeIcon stateKey={searchOpen ? "close" : "search"}>
+                  {searchOpen ? <X className="h-3.5 w-3.5 text-cyan-200" /> : <Search className="h-3.5 w-3.5" />}
+                </CrossfadeIcon>
                 <span className="hidden sm:inline">Quick Jump…</span>
                 <kbd className="hidden rounded border border-[#344956] bg-[#0C1E2A] px-1.5 py-0.5 text-[10px] text-[#8295A2] md:inline">
                   Ctrl K
                 </kbd>
               </button>
 
-              {searchOpen && (
-                <div
-                  className={`${
-                    searchClosing ? "mo-popover-exit" : "mo-popover-enter"
-                  } mo-glass-hud absolute right-0 mt-2 w-80 overflow-hidden p-2 sm:w-96`}
-                >
-                  <div className="relative flex items-center border-b border-[#344956]/70 pb-2">
-                    <Search className="pointer-events-none absolute left-2.5 h-3.5 w-3.5 text-[#8295A2]" />
-                    <input
-                      autoFocus
-                      value={quickQuery}
-                      onChange={(e) => setQuickQuery(e.target.value)}
-                      placeholder="Jump to file, class, or function…"
-                      className="w-full rounded-[8px] bg-[#071721]/80 py-1.5 pr-3 pl-8 text-xs text-[#FFF3E5] placeholder:text-[#8295A2] focus:outline-none"
-                    />
-                  </div>
-                  <div className="mt-1.5 max-h-72 space-y-1 overflow-y-auto">
-                    {quickResults.length === 0 ? (
-                      <div className="px-3 py-4 text-center text-xs text-[#8295A2]">
-                        No matching files or symbols.
-                      </div>
-                    ) : (
-                      quickResults.map((item, idx) => {
-                        const Icon =
-                          item.kind === "file"
-                            ? FileCode2
-                            : item.kind === "class"
-                            ? Box
-                            : Code2;
-                        return (
-                          <button
-                            key={`${item.kind}-${item.sub}-${item.label}-${idx}`}
-                            type="button"
-                            onClick={() => {
-                              closeSearch();
-                              setQuickQuery("");
-                              if (item.path) {
-                                openFileAndExplore(item.path, item.line);
-                              } else if (item.id) {
-                                navigate("impact", { nodeId: item.id });
-                              }
-                            }}
-                            className="flex w-full cursor-pointer items-center gap-2.5 rounded-[8px] px-2.5 py-2 text-left transition-colors hover:bg-[#263744]"
-                          >
-                            <Icon className="h-3.5 w-3.5 shrink-0 text-[#A9B8C2]" />
-                            <div className="min-w-0 flex-1">
-                              <div className="mo-code truncate text-xs font-semibold text-[#FFF3E5]">
-                                {item.label}
-                              </div>
-                              <div className="mo-code truncate text-[10.5px] text-[#8295A2]">
-                                {item.sub}
-                              </div>
-                            </div>
-                            <Badge tone="neutral">{item.kind}</Badge>
-                          </button>
-                        );
-                      })
-                    )}
-                  </div>
+              <OriginMenu
+                open={searchOpen}
+                closing={searchClosing}
+                origin="top right"
+                role="dialog"
+                ariaLabel="Quick Jump Search"
+                className="mo-glass-l4 absolute right-0 z-50 mt-2 w-80 overflow-hidden p-2.5 sm:w-[420px]"
+              >
+                <div className="relative flex items-center border-b border-[#344956]/70 pb-2">
+                  <Search className="pointer-events-none absolute left-2.5 h-3.5 w-3.5 text-cyan-200/80" />
+                  <input
+                    autoFocus
+                    value={quickQuery}
+                    onChange={(e) => {
+                      setQuickQuery(e.target.value);
+                      setQuickActiveIdx(0);
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === "ArrowDown") {
+                        e.preventDefault();
+                        setQuickActiveIdx((i) => Math.min(quickResults.length - 1, i + 1));
+                      } else if (e.key === "ArrowUp") {
+                        e.preventDefault();
+                        setQuickActiveIdx((i) => Math.max(0, i - 1));
+                      } else if (e.key === "Enter" && quickResults[quickActiveIdx]) {
+                        e.preventDefault();
+                        const item = quickResults[quickActiveIdx];
+                        closeSearch();
+                        setQuickQuery("");
+                        if (item.path) openFileAndExplore(item.path, item.line);
+                        else if (item.id) navigate("impact", { nodeId: item.id });
+                      }
+                    }}
+                    placeholder="Jump to file, class, or function…"
+                    className="w-full rounded-[8px] bg-[#071721]/85 py-2 pr-3 pl-8 text-xs text-[#FFF3E5] placeholder:text-[#8295A2] focus:ring-1 focus:ring-cyan-300/45 focus:outline-none"
+                  />
                 </div>
-              )}
+                <div className="mt-2 max-h-72 space-y-1 overflow-y-auto">
+                  {quickResults.length === 0 ? (
+                    <div className="px-3 py-4 text-center text-xs text-[#8295A2]">
+                      No matching files or symbols.
+                    </div>
+                  ) : (
+                    quickResults.map((item, idx) => {
+                      const Icon =
+                        item.kind === "file"
+                          ? FileCode2
+                          : item.kind === "class"
+                          ? Box
+                          : Code2;
+                      const isSelected = idx === quickActiveIdx;
+                      return (
+                        <button
+                          key={`${item.kind}-${item.sub}-${item.label}-${idx}`}
+                          type="button"
+                          onMouseEnter={() => setQuickActiveIdx(idx)}
+                          onClick={() => {
+                            closeSearch();
+                            setQuickQuery("");
+                            if (item.path) {
+                              openFileAndExplore(item.path, item.line);
+                            } else if (item.id) {
+                              navigate("impact", { nodeId: item.id });
+                            }
+                          }}
+                          className={`flex w-full cursor-pointer items-center gap-2.5 rounded-[8px] px-2.5 py-2 text-left transition-colors ${
+                            isSelected ? "bg-[#263744] ring-1 ring-cyan-300/30" : "hover:bg-[#263744]"
+                          }`}
+                        >
+                          <Icon className="h-3.5 w-3.5 shrink-0 text-[#A9B8C2]" />
+                          <div className="min-w-0 flex-1">
+                            <div className="mo-code truncate text-xs font-semibold text-[#FFF3E5]">
+                              {item.label}
+                            </div>
+                            <div className="mo-code truncate text-[10.5px] text-[#8295A2]">
+                              {item.sub}
+                            </div>
+                          </div>
+                          <Badge tone="neutral">{item.kind}</Badge>
+                        </button>
+                      );
+                    })
+                  )}
+                </div>
+                <div className="mt-2 flex items-center justify-between border-t border-[#344956]/60 px-1 pt-1.5 text-[10px] text-[#8295A2]">
+                  <span>↑↓ navigate · Enter open · Esc close</span>
+                  <span className="capitalize">Motion: {searchTier}</span>
+                </div>
+              </OriginMenu>
+            </div>
+
+            {/* Adaptive Motion Intensity Control */}
+            <div ref={motionWrapRef} className="relative">
+              <button
+                ref={motionTriggerRef}
+                type="button"
+                aria-expanded={motionMenuOpen}
+                aria-haspopup="menu"
+                onClick={() => {
+                  if (motionMenuOpen) closeMotionMenu();
+                  else {
+                    setMotionMenuClosing(false);
+                    setMotionMenuOpen(true);
+                  }
+                }}
+                title="Motion & animation intensity"
+                aria-label="Motion settings"
+                className="inline-flex cursor-pointer items-center gap-1.5 rounded-[10px] border border-[#344956] bg-[#071721]/65 p-1.5 text-xs text-[#A9B8C2] transition-colors hover:border-cyan-300/45 hover:bg-[#263744] hover:text-[#FFF3E5]"
+              >
+                <Gauge className="h-3.5 w-3.5" />
+              </button>
+
+              <OriginMenu
+                open={motionMenuOpen}
+                closing={motionMenuClosing}
+                origin="top right"
+                ariaLabel="Motion Intensity Settings"
+                className="absolute right-0 z-50 mt-2 w-72 p-3"
+              >
+                <div className="text-[11px] font-bold tracking-wider text-[#8295A2] uppercase">
+                  Adaptive Motion
+                </div>
+                <p className="mt-1 text-[11px] leading-relaxed text-[#A9B8C2]">
+                  In Auto mode, familiar interactions become faster and quieter over time.
+                </p>
+                <div className="mt-2.5">
+                  <SegmentedPillControl
+                    value={intensity}
+                    onChange={setIntensity}
+                    interactionKey="motion_intensity_toggle"
+                    options={[
+                      { id: "auto", label: "Auto" },
+                      { id: "full", label: "Full" },
+                      { id: "reduced", label: "Fast" },
+                      { id: "minimal", label: "Minimal" },
+                    ]}
+                    className="w-full justify-between"
+                  />
+                </div>
+              </OriginMenu>
             </div>
 
             {activeView !== "ai" && (
@@ -737,7 +903,8 @@ export default function MainLayout({ data, sessionId, onReset, onMeshModeChange 
             key={`${activeView}-${viewParams.type || ""}`}
             className="mo-view-enter flex min-h-0 flex-1 flex-col overflow-hidden"
           >
-            {activeView === "overview" && <Overview {...viewProps} />}
+            <Suspense fallback={<WorkspaceFallback />}>
+              {activeView === "overview" && <Overview {...viewProps} />}
             {activeView === "explorer" && (
               <RepoExplorer
                 {...viewProps}
@@ -824,27 +991,30 @@ export default function MainLayout({ data, sessionId, onReset, onMeshModeChange 
                 onSelectDir={(dir) => navigate("explorer", { dir })}
               />
             )}
+            </Suspense>
           </div>
         </main>
       </div>
 
       {/* Source Viewer Modal */}
       {viewer && (
-        <SourceViewer
-          sessionId={sessionId}
-          path={viewer.path}
-          initialLine={viewer.line}
-          initialSymbolId={viewer.symbolId}
-          highlightRange={viewer.highlightRange}
-          emphasizeKey={viewer.emphasizeKey}
-          related={relatedFor}
-          onOpenRelated={onSelectFromViewer}
-          onNavigateToView={navigateToSymbolView}
-          onSymbolLocated={(ctx) => ctx && setActiveSymbolContext(ctx)}
-          canGoBack={canGoBack}
-          onBack={handleGoBack}
-          onClose={() => setViewer(null)}
-        />
+        <Suspense fallback={null}>
+          <SourceViewer
+            sessionId={sessionId}
+            path={viewer.path}
+            initialLine={viewer.line}
+            initialSymbolId={viewer.symbolId}
+            highlightRange={viewer.highlightRange}
+            emphasizeKey={viewer.emphasizeKey}
+            related={relatedFor}
+            onOpenRelated={onSelectFromViewer}
+            onNavigateToView={navigateToSymbolView}
+            onSymbolLocated={(ctx) => ctx && setActiveSymbolContext(ctx)}
+            canGoBack={canGoBack}
+            onBack={handleGoBack}
+            onClose={() => setViewer(null)}
+          />
+        </Suspense>
       )}
     </div>
   );

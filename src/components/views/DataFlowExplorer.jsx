@@ -15,6 +15,7 @@ import {
 import { getDataflowGraph, getDataflowJourney, getDataflowSummary } from "../../api";
 import DataFlowCanvas from "../DataFlowCanvas";
 import { Badge, Button, Card, EmptyState, Skeleton } from "../ui/Primitives";
+import { CrossfadeIcon, MaskReveal, SegmentedPillControl } from "../ui/MotionPrimitives";
 import { filterDataflowGraph } from "../../utils/dataflowLayout";
 
 const SCOPE_TABS = [
@@ -262,6 +263,7 @@ export default function DataFlowExplorer({
               {scope !== "cross_function" && (
                 <button
                   type="button"
+                  aria-expanded={showListPanel}
                   onClick={() => setShowListPanel((v) => !v)}
                   className={`inline-flex cursor-pointer items-center gap-1.5 rounded-[8px] border px-2.5 py-1 text-xs font-semibold transition-colors ${
                     showListPanel
@@ -274,45 +276,22 @@ export default function DataFlowExplorer({
                 </button>
               )}
 
-              <div className="flex items-center gap-1 rounded-[10px] border border-[#344956] bg-[#071721]/75 p-0.5">
-                {SCOPE_TABS.map((t) => (
-                  <button
-                    key={t.id}
-                    type="button"
-                    onClick={() => {
-                      setScope(t.id);
-                      setSelectedNode(null);
-                    }}
-                    className={`cursor-pointer rounded-[8px] px-2.5 py-1 text-xs font-semibold transition-colors ${
-                      scope === t.id
-                        ? "bg-[#344956] text-[#FFF3E5]"
-                        : "text-[#A9B8C2] hover:bg-[#263744] hover:text-[#FFF3E5]"
-                    }`}
-                  >
-                    {t.label}
-                  </button>
-                ))}
-              </div>
+              <SegmentedPillControl
+                options={SCOPE_TABS}
+                value={scope}
+                onChange={(nextScope) => {
+                  setScope(nextScope);
+                  setSelectedNode(null);
+                }}
+                interactionKey="dataflow_scope"
+              />
 
-              <div className="flex flex-wrap items-center gap-1 rounded-[10px] border border-[#344956] bg-[#071721]/75 p-0.5">
-                <span className="hidden items-center px-1.5 text-[#8295A2] md:inline-flex">
-                  <Filter className="h-3 w-3" />
-                </span>
-                {NODE_TYPE_FILTERS.map((f) => (
-                  <button
-                    key={f.id}
-                    type="button"
-                    onClick={() => setNodeTypeFilter(f.id)}
-                    className={`cursor-pointer rounded-[8px] px-2 py-1 text-[11.5px] font-medium transition-colors ${
-                      nodeTypeFilter === f.id
-                        ? "bg-[#344956] text-[#FFF3E5]"
-                        : "text-[#A9B8C2] hover:bg-[#263744] hover:text-[#FFF3E5]"
-                    }`}
-                  >
-                    {f.label}
-                  </button>
-                ))}
-              </div>
+              <SegmentedPillControl
+                options={NODE_TYPE_FILTERS}
+                value={nodeTypeFilter}
+                onChange={setNodeTypeFilter}
+                interactionKey="dataflow_node_filter"
+              />
             </div>
 
             <div className="relative">
@@ -467,7 +446,7 @@ export default function DataFlowExplorer({
 
               {graphState.status === "ok" && filteredGraph.nodes.length === 0 && (
                 <div className="mo-graph-canvas flex h-full items-center justify-center p-6">
-                  <div className="mo-glass-card max-w-sm px-6 py-6 text-center">
+                  <div className="mo-glass-l2 max-w-sm px-6 py-6 text-center">
                     <div className="text-sm font-semibold text-[#FFF3E5]">
                       No data-flow nodes for this selection
                     </div>
@@ -523,7 +502,7 @@ export default function DataFlowExplorer({
 
             {/* Right Inspector: Journey + Exact Source Location */}
             {selectedNode && (
-              <aside className="absolute inset-y-0 right-0 z-20 flex w-88 max-w-[92vw] flex-col border-l border-[#344956] bg-[#0C1E2A]/92 backdrop-blur-2xl shadow-2xl md:static md:w-96 md:shrink-0 md:bg-[#0C1E2A]/70">
+              <aside className="mo-spring-panel absolute inset-y-0 right-0 z-20 flex w-88 max-w-[92vw] flex-col border-l border-[#344956] bg-[#0C1E2A]/92 backdrop-blur-2xl shadow-2xl md:static md:w-96 md:shrink-0 md:bg-[#0C1E2A]/70">
                 <div className="flex items-start justify-between gap-2 border-b border-[#344956]/75 px-4 py-3">
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-1.5">

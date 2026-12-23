@@ -1,4 +1,4 @@
-import React, { useRef, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
   Folder,
   FolderOpen,
@@ -13,9 +13,18 @@ import {
 import MinusOneWordmark from "./MinusOneWordmark";
 import ExtractionLoader from "./ExtractionLoader";
 import { Button } from "./ui/Primitives";
+import { CrossfadeIcon, MaskReveal } from "./ui/MotionPrimitives";
 import { useToast } from "./ui/ToastProvider";
+import { useMagnetic, useMotion, useSuccessPulse } from "../utils/motionSystem";
 import { collectDroppedEntries } from "../utils/zipFolder";
 import { MAX_ZIP_UPLOAD_MB, validateZipFile as validateZip } from "../utils/uploadLimits";
+
+function formatBytes(bytes) {
+  if (!Number.isFinite(bytes) || bytes <= 0) return "";
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+}
 
 function GitHubIcon({ className = "h-4 w-4" }) {
   return (
@@ -39,7 +48,9 @@ export default function UploadForm({
   loaderStage = "uploading",
   uploadPercent = 0,
   sourceLabel = "",
+  repoName = "",
   summaryPreview = null,
+  onEnterDashboard,
   onRetry,
   onBackToUpload,
 }) {
@@ -49,18 +60,42 @@ export default function UploadForm({
   const [isDragging, setIsDragging] = useState(false);
   const [isDropHovered, setIsDropHovered] = useState(false);
   const [localError, setLocalError] = useState(null);
+  const [errorShakeKey, setErrorShakeKey] = useState(0);
 
   const fileInputRef = useRef(null);
   const folderInputRef = useRef(null);
+  const surfaceRef = useRef(null);
   const toast = useToast();
+  const { track: trackUploadInteraction } = useMotion("upload_dropzone");
+  const { pulsing: fileReceivedPulse, trigger: triggerFileReceivedPulse } = useSuccessPulse(500);
+  const { ref: browseMagRef, magneticProps: browseMagProps } = useMagnetic({ enabled: true, maxOffset: 5 });
 
   const displayError = error || localError;
+
+  useEffect(() => {
+    onIntroModeChange?.(isDragging ? "drag" : "normal");
+  }, [isDragging, onIntroModeChange]);
+
+  const handleSurfaceMouseMove = (e) => {
+    const el = surfaceRef.current;
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
+    const px = ((e.clientX - rect.left) / rect.width) * 100;
+    const py = ((e.clientY - rect.top) / rect.height) * 100;
+    el.style.setProperty("--mo-spot-x", `${px.toFixed(1)}%`);
+    el.style.setProperty("--mo-spot-y", `${py.toFixed(1)}%`);
+  };
+
+  const triggerError = (msg) => {
+    setLocalError(msg);
+    setErrorShakeKey((k) => k + 1);
+    toast.error(msg);
+  };
 
   const validateZipFile = (f) => {
     const { valid, error: validationError } = validateZip(f);
     if (!valid) {
-      setLocalError(validationError);
-      toast.error(validationError);
+      triggerError(validationError);
       return false;
     }
     setLocalError(null);
@@ -71,7 +106,14 @@ export default function UploadForm({
     const sel = e.target.files?.[0];
     e.target.value = "";
     if (sel && validateZipFile(sel)) {
-      setSelectedSource({ kind: "zip", file: sel, label: sel.name });
+      trackUploadInteraction();
+      triggerFileReceivedPulse();
+      setSelectedSource({
+        kind: "zip",
+        file: sel,
+        label: sel.name,
+        sizeLabel: formatBytes(sel.size),
+      });
       toast.info(`Selected ${sel.name}`);
     }
   };
@@ -85,12 +127,16 @@ export default function UploadForm({
       file,
     }));
     const rootName = (entries[0].relativePath.split("/")[0] || "repository").trim();
+    const totalBytes = files.reduce((sum, f) => sum + (f.size || 0), 0);
     setLocalError(null);
+    trackUploadInteraction();
+    triggerFileReceivedPulse();
     setSelectedSource({
       kind: "folder",
       entries,
       label: `${rootName}/`,
       count: entries.length,
+      sizeLabel: formatBytes(totalBytes),
     });
     toast.info(`Selected folder ${rootName}/ (${entries.length} files)`);
   };
@@ -106,7 +152,14 @@ export default function UploadForm({
         const file = dropped.files?.[0];
         if (!file) return;
         if (validateZipFile(file)) {
-          setSelectedSource({ kind: "zip", file, label: file.name });
+          trackUploadInteraction();
+          triggerFileReceivedPulse();
+          setSelectedSource({
+            kind: "zip",
+            file,
+            label: file.name,
+            sizeLabel: formatBytes(file.size),
+          });
           toast.info(`Selected ${file.name}`);
         }
         return;
@@ -114,24 +167,24 @@ export default function UploadForm({
 
       if (dropped.kind === "folder") {
         if (!dropped.entries.length) {
-          const msg = "The dropped folder is empty or contains only ignored files.";
-          setLocalError(msg);
-          toast.error(msg);
+          triggerError("The dropped folder is empty or contains only ignored files.");
           return;
         }
         const rootName = (dropped.entries[0].relativePath.split("/")[0] || "repository").trim();
+        const totalBytes = dropped.entries.reduce((sum, entry) => sum + (entry.file?.size || 0), 0);
+        trackUploadInteraction();
+        triggerFileReceivedPulse();
         setSelectedSource({
           kind: "folder",
           entries: dropped.entries,
           label: `${rootName}/`,
           count: dropped.entries.length,
+          sizeLabel: formatBytes(totalBytes),
         });
         toast.info(`Selected folder ${rootName}/ (${dropped.entries.length} files)`);
       }
     } catch (err) {
-      const msg = err?.message || "Could not read dropped repository.";
-      setLocalError(msg);
-      toast.error(msg);
+      triggerError(err?.message || "Could not read dropped repository.");
     }
   };
 
@@ -219,17 +272,23 @@ export default function UploadForm({
           <ExtractionLoader
             embedded
             sourceLabel={sourceLabel}
+            repoName={repoName}
             stageHint={loaderStage}
             uploadPercent={uploadPercent}
             summaryPreview={summaryPreview}
             error={error}
+            onEnterDashboard={onEnterDashboard}
             onRetry={onRetry}
             onBack={onBackToUpload}
           />
         ) : (
           <>
             {/* Scene 3 Heading */}
-            <div className="mb-8 max-w-xl text-center">
+            <MaskReveal
+              className={`mb-8 max-w-xl text-center transition-opacity duration-300 ${
+                isDragging ? "opacity-45" : "opacity-100"
+              }`}
+            >
               <div className="mb-4 inline-flex items-center gap-2 rounded-full border border-cyan-300/20 bg-[#0D1A2F]/75 px-3.5 py-1 text-xs font-medium text-[#AAB5C5] shadow-[0_0_20px_rgba(34,211,238,0.08)] backdrop-blur-md">
                 <span className="h-1.5 w-1.5 rounded-full bg-cyan-300 shadow-[0_0_8px_rgba(103,232,249,0.9)]" />
                 Understand your code. Before you change it.
@@ -241,13 +300,25 @@ export default function UploadForm({
                 </span>
               </h1>
               <p className="mt-3 text-sm leading-relaxed text-[#AAB5C5] sm:text-base">
-                Start by uploading your repository.
+                Upload your repository and discover how everything connects.
               </p>
-            </div>
+            </MaskReveal>
 
             {/* Glassmorphism Upload Card with Animated Gradient Border */}
-            <div className="mo-upload-frame w-full max-w-[560px]">
-              <div className="mo-upload-surface p-6 sm:p-8">
+            <div
+              className={`mo-upload-frame w-full max-w-[560px] ${
+                isDragging ? "mo-upload-frame--drag scale-[1.015]" : ""
+              } ${fileReceivedPulse ? "mo-success-pulse" : ""}`}
+            >
+              <div
+                ref={surfaceRef}
+                onMouseMove={handleSurfaceMouseMove}
+                className="mo-upload-surface relative overflow-hidden p-6 sm:p-8"
+                style={{
+                  backgroundImage:
+                    "radial-gradient(380px circle at var(--mo-spot-x, 50%) var(--mo-spot-y, 20%), rgba(34, 211, 238, 0.08), transparent 65%), linear-gradient(155deg, rgba(13, 26, 47, 0.84) 0%, rgba(7, 23, 33, 0.80) 62%, rgba(74, 75, 83, 0.22) 100%)",
+                }}
+              >
                 {mode === "file" ? (
                   <>
                     {/* Drag & Drop Area */}
@@ -278,10 +349,10 @@ export default function UploadForm({
                         }
                       }}
                       aria-label="Drag and drop repository ZIP or folder"
-                      className={`group cursor-pointer rounded-[14px] border border-dashed px-6 py-8 text-center transition-all duration-300 ${
+                      className={`mo-dropzone-recessed group cursor-pointer rounded-[14px] px-6 py-8 text-center transition-all duration-300 ${
                         isDragging
-                          ? "border-cyan-300/75 bg-[#0D1A2F]/90 shadow-[inset_0_0_32px_rgba(34,211,238,0.12)]"
-                          : "border-[#4A4B53]/80 bg-[#071721]/60 hover:border-cyan-300/45 hover:bg-[#0D1A2F]/70"
+                          ? "scale-[1.01] border border-solid border-cyan-300/80 bg-[#0D1A2F]/90 shadow-[inset_0_0_36px_rgba(34,211,238,0.16)]"
+                          : "border border-dashed border-[#4A4B53]/80 bg-[#071721]/65 hover:border-cyan-300/45 hover:bg-[#0D1A2F]/70"
                       }`}
                     >
                       {/* A. Animated Folder Icon */}
@@ -294,37 +365,43 @@ export default function UploadForm({
                         />
                         <div
                           className={`mo-float-folder relative flex h-14 w-14 items-center justify-center rounded-2xl border transition-all duration-300 ${
-                            folderOpen
-                              ? "scale-110 border-cyan-300/55 bg-[#0D1A2F] text-cyan-200 shadow-[0_0_24px_rgba(34,211,238,0.28)]"
+                            fileReceivedPulse
+                              ? "scale-95 border-teal-300/75 bg-[#0D1A2F] text-teal-200 shadow-[0_0_28px_rgba(45,212,191,0.35)]"
+                              : folderOpen
+                              ? "scale-110 border-cyan-300/60 bg-[#0D1A2F] text-cyan-200 shadow-[0_0_26px_rgba(34,211,238,0.32)]"
                               : "border-cyan-300/25 bg-[#0D1A2F]/90 text-cyan-100 shadow-[0_0_18px_rgba(34,211,238,0.14)] group-hover:scale-105 group-hover:border-cyan-300/45"
                           }`}
                         >
-                          {folderOpen ? (
-                            <FolderOpen className="h-7 w-7" strokeWidth={1.65} />
-                          ) : (
-                            <Folder className="h-7 w-7" strokeWidth={1.65} />
-                          )}
+                          <CrossfadeIcon stateKey={folderOpen ? "open" : selectedSource ? "received" : "closed"}>
+                            {folderOpen ? (
+                              <FolderOpen className="h-7 w-7" strokeWidth={1.65} />
+                            ) : (
+                              <Folder className="h-7 w-7" strokeWidth={1.65} />
+                            )}
+                          </CrossfadeIcon>
                         </div>
                       </div>
 
                       {/* B. Drag & Drop Copy */}
-                      <div className="text-base font-semibold text-white">
-                        Drag &amp; Drop your repository here
+                      <div className="text-base font-semibold text-white transition-colors duration-200">
+                        {isDragging ? "Release to add your repository." : "Drag & Drop your repository here"}
                       </div>
                       <div className="mt-1.5 text-xs font-medium text-[#AAB5C5]">or</div>
 
-                      {/* C. Prominent Browse Files + Folder Selection */}
+                      {/* C. Prominent Choose Repository + Folder Selection */}
                       <div
                         className="mt-4 flex flex-wrap items-center justify-center gap-2.5"
                         onClick={(e) => e.stopPropagation()}
                       >
                         <button
+                          ref={browseMagRef}
+                          {...browseMagProps}
                           type="button"
                           onClick={() => fileInputRef.current?.click()}
-                          className="mo-btn-sheen inline-flex cursor-pointer items-center gap-2 rounded-[11px] border border-cyan-300/35 bg-gradient-to-r from-[#0D1A2F] via-[#132944] to-[#0D1A2F] px-5 py-2.5 text-xs font-semibold text-white shadow-[0_8px_24px_rgba(2,8,14,0.45),0_0_16px_rgba(34,211,238,0.12)] transition-all duration-200 hover:border-cyan-300/65 hover:shadow-[0_10px_28px_rgba(2,8,14,0.55),0_0_22px_rgba(34,211,238,0.22)] active:scale-[0.97]"
+                          className="mo-btn-sheen inline-flex cursor-pointer items-center gap-2 rounded-[11px] border border-cyan-300/35 bg-gradient-to-r from-[#0D1A2F] via-[#132944] to-[#0D1A2F] px-5 py-2.5 text-xs font-semibold text-white shadow-[0_8px_24px_rgba(2,8,14,0.45),0_0_16px_rgba(34,211,238,0.12)] transition-[border-color,box-shadow,transform] duration-200 hover:border-cyan-300/65 hover:shadow-[0_10px_28px_rgba(2,8,14,0.55),0_0_22px_rgba(34,211,238,0.22)] active:scale-[0.97]"
                         >
                           <Upload className="h-3.5 w-3.5 text-cyan-200" />
-                          Browse Files
+                          Choose Repository
                         </button>
 
                         <button
@@ -338,26 +415,43 @@ export default function UploadForm({
                       </div>
 
                       <div className="mt-3 text-[11px] text-[#AAB5C5]/75">
-                        Supports repository folders &amp; <span className="mo-code">.zip</span> archives up to {MAX_ZIP_UPLOAD_MB} MB
+                        ZIP archives &amp; folders supported · Maximum size {MAX_ZIP_UPLOAD_MB} MB
                       </div>
 
                       {/* Selected File / Folder Pill */}
                       {selectedSource && (
                         <div
                           onClick={(e) => e.stopPropagation()}
-                          className="mo-code mt-4 inline-flex max-w-full items-center gap-2 rounded-[9px] border border-teal-400/35 bg-[#0D1A2F]/95 px-3 py-1.5 text-xs font-medium text-white shadow-sm"
+                          className="mo-code mo-mask-reveal mt-4 inline-flex max-w-full items-center gap-2 rounded-[9px] border border-teal-400/35 bg-[#0D1A2F]/95 px-3 py-1.5 text-xs font-medium text-white shadow-sm"
                         >
-                          <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-teal-300" />
+                          {selectedSource.kind === "zip" ? (
+                            <FileArchive className="h-3.5 w-3.5 shrink-0 text-teal-300" />
+                          ) : (
+                            <Folder className="h-3.5 w-3.5 shrink-0 text-teal-300" />
+                          )}
                           <span className="truncate">{selectedSource.label}</span>
+                          {selectedSource.sizeLabel && (
+                            <span className="shrink-0 text-[10.5px] text-cyan-200/85">
+                              {selectedSource.sizeLabel}
+                            </span>
+                          )}
                           {selectedSource.kind === "folder" && (
                             <span className="shrink-0 text-[10.5px] text-[#AAB5C5]">
-                              ({selectedSource.count} files)
+                              · {selectedSource.count} files
                             </span>
                           )}
                           <button
                             type="button"
+                            onClick={() => fileInputRef.current?.click()}
+                            className="ml-1 cursor-pointer rounded px-1.5 py-0.5 text-[10.5px] font-sans font-semibold text-cyan-200 hover:bg-[#263744] hover:text-white"
+                            aria-label="Change selected repository"
+                          >
+                            Change
+                          </button>
+                          <button
+                            type="button"
                             onClick={() => setSelectedSource(null)}
-                            className="ml-1 cursor-pointer rounded p-0.5 text-[#AAB5C5] hover:text-white"
+                            className="cursor-pointer rounded p-0.5 text-[#AAB5C5] hover:text-white"
                             aria-label="Clear selected repository"
                           >
                             <X className="h-3 w-3" />
@@ -370,7 +464,8 @@ export default function UploadForm({
                       <Button
                         size="lg"
                         variant="primary"
-                        className="mt-4 w-full border-cyan-300/35 bg-[#12263F] hover:border-cyan-300/60 hover:bg-[#193454]"
+                        magnetic
+                        className="mo-mask-reveal mt-4 w-full border-cyan-300/35 bg-[#12263F] hover:border-cyan-300/60 hover:bg-[#193454]"
                         onClick={handleSubmit}
                       >
                         Analyze Repository
@@ -387,7 +482,7 @@ export default function UploadForm({
                       <span className="h-px flex-1 bg-[#4A4B53]/50" />
                     </div>
 
-                    {/* D. Connect GitHub Repository Button */}
+                    {/* D. Connect GitHub Button */}
                     <button
                       type="button"
                       onClick={() => {
@@ -397,11 +492,11 @@ export default function UploadForm({
                       className="group flex w-full cursor-pointer items-center justify-center gap-2.5 rounded-[12px] border border-[#4A4B53]/80 bg-[#071721]/70 px-4 py-3 text-xs font-semibold text-white transition-all duration-200 hover:-translate-y-0.5 hover:border-cyan-300/45 hover:bg-[#0D1A2F]/90 hover:shadow-[0_10px_26px_rgba(2,8,14,0.45),0_0_20px_rgba(34,211,238,0.12)] active:translate-y-0 active:scale-[0.99]"
                     >
                       <GitHubIcon className="h-4 w-4 text-[#AAB5C5] transition-colors group-hover:text-cyan-200" />
-                      <span>Connect GitHub Repository</span>
+                      <span>Connect GitHub</span>
                     </button>
                   </>
                 ) : (
-                  <div className="mo-view-enter space-y-4">
+                  <MaskReveal className="space-y-4">
                     <div className="flex items-center justify-between">
                       <div className="flex items-center gap-2.5">
                         <div className="flex h-9 w-9 items-center justify-center rounded-[10px] border border-cyan-300/25 bg-[#071721]/85 text-cyan-200">
@@ -450,6 +545,7 @@ export default function UploadForm({
                     <Button
                       size="lg"
                       variant="primary"
+                      magnetic
                       className="w-full border-cyan-300/35 bg-[#12263F] hover:border-cyan-300/60 hover:bg-[#193454]"
                       disabled={!canSubmit}
                       onClick={handleSubmit}
@@ -457,7 +553,7 @@ export default function UploadForm({
                       Analyze Repository
                       <ArrowRight className="h-4 w-4" />
                     </Button>
-                  </div>
+                  </MaskReveal>
                 )}
 
                 {/* Hidden inputs for ZIP & Folder browsing */}
@@ -479,7 +575,10 @@ export default function UploadForm({
                 />
 
                 {displayError && (
-                  <div className="mt-4 flex items-start gap-2.5 rounded-[10px] border border-rose-700/60 bg-rose-950/45 px-3.5 py-2.5 text-xs text-rose-200">
+                  <div
+                    key={errorShakeKey}
+                    className="mo-error-shake mt-4 flex items-start gap-2.5 rounded-[10px] border border-rose-700/60 bg-rose-950/45 px-3.5 py-2.5 text-xs text-rose-200"
+                  >
                     <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-rose-300" />
                     <span>{displayError}</span>
                   </div>

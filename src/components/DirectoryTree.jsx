@@ -7,6 +7,7 @@ import {
   FileText,
   Search,
 } from "lucide-react";
+import { CrossfadeIcon } from "./ui/MotionPrimitives";
 
 export function buildTree(files) {
   const root = { name: "", path: "", dirs: new Map(), files: [], count: 0 };
@@ -58,7 +59,13 @@ function DirectoryNodeRow({ node, depth, selectedPath, expanded, selectDir }) {
         }`}
         style={{ paddingLeft: 8 + depth * 16 }}
         onClick={() => selectDir(node.path || "__root__")}
-        onKeyDown={(e) => e.key === "Enter" && selectDir(node.path || "__root__")}
+        onKeyDown={(e) => {
+          if (e.key === "Enter" || e.key === " ") {
+            e.preventDefault();
+            selectDir(node.path || "__root__");
+          }
+        }}
+        aria-expanded={open}
         role="button"
         tabIndex={0}
       >
@@ -67,17 +74,19 @@ function DirectoryNodeRow({ node, depth, selectedPath, expanded, selectDir }) {
             className={`h-3.5 w-3.5 ${selected ? "text-[#FFF3E5]" : "text-[#8295A2]"}`}
           />
         </span>
-        {open ? (
-          <FolderOpen
-            className={`h-4 w-4 shrink-0 ${selected ? "text-[#FFF3E5]" : "text-[#A9B8C2]"}`}
-            strokeWidth={1.8}
-          />
-        ) : (
-          <Folder
-            className={`h-4 w-4 shrink-0 ${selected ? "text-[#FFF3E5]" : "text-[#8295A2]"}`}
-            strokeWidth={1.8}
-          />
-        )}
+        <CrossfadeIcon stateKey={open ? "open" : "closed"}>
+          {open ? (
+            <FolderOpen
+              className={`h-4 w-4 shrink-0 ${selected ? "text-[#FFF3E5]" : "text-[#A9B8C2]"}`}
+              strokeWidth={1.8}
+            />
+          ) : (
+            <Folder
+              className={`h-4 w-4 shrink-0 ${selected ? "text-[#FFF3E5]" : "text-[#8295A2]"}`}
+              strokeWidth={1.8}
+            />
+          )}
+        </CrossfadeIcon>
         <span className="min-w-0 flex-1 truncate font-semibold">
           {node.path ? node.name : "(repository root)"}
         </span>
@@ -118,7 +127,12 @@ function DirectoryNodeRow({ node, depth, selectedPath, expanded, selectDir }) {
                 title={f.path}
                 role="button"
                 tabIndex={0}
-                onKeyDown={(e) => e.key === "Enter" && selectDir("__file__", f)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" || e.key === " ") {
+                    e.preventDefault();
+                    selectDir("__file__", f);
+                  }
+                }}
               >
                 <FileIcon className="h-3.5 w-3.5 shrink-0 text-[#8295A2]" strokeWidth={1.75} />
                 <span className="mo-code min-w-0 flex-1 truncate" title={f.path}>

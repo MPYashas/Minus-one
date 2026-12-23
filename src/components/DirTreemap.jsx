@@ -135,7 +135,7 @@ export default function DirTreemap({ files, onSelectDir, height = 220 }) {
         })}
       </svg>
       {hover && (
-        <div className="mo-glass-hud pointer-events-none absolute top-2 right-2 px-3 py-1.5 text-xs text-[#A9B8C2]">
+        <div className="mo-glass-l3 pointer-events-none absolute top-2 right-2 px-3 py-1.5 text-xs text-[#A9B8C2]">
           <strong className="font-semibold text-[#FFF3E5]">{hover.name}</strong> —{" "}
           {hover.count} file{hover.count === 1 ? "" : "s"}
         </div>

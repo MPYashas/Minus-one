@@ -1,12 +1,49 @@
-import React, { useState, useEffect, useCallback, Component } from "react";
+import React, { useState, useEffect, useCallback, useRef, Component } from "react";
 import { AlertTriangle } from "lucide-react";
 import UploadForm from "./components/UploadForm";
 import MainLayout from "./components/MainLayout";
 import InteractiveMesh from "./components/InteractiveMesh";
 import { ToastProvider, useToast } from "./components/ui/ToastProvider";
+import { MotionProvider } from "./utils/motionSystem";
 import { Button, Card } from "./components/ui/Primitives";
 import { checkHealth, getAnalysis, uploadGithubUrl, uploadRepo } from "./api";
 import { packageFolderAsZip } from "./utils/zipFolder";
+
+function deriveRepositoryIdentity(req, data) {
+  const fromSummary =
+    data?.summary?.repo_name ||
+    data?.summary?.repository_name ||
+    data?.summary?.name;
+  if (typeof fromSummary === "string" && fromSummary.trim()) {
+    const clean = fromSummary.trim();
+    return { name: clean, fullLabel: clean, sourceType: req?.mode || "repo" };
+  }
+
+  if (req?.mode === "github" && req.githubUrl) {
+    const match = req.githubUrl
+      .trim()
+      .match(/github\.com\/([A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+?)(?:\.git)?\/?$/i);
+    if (match?.[1]) {
+      return {
+        name: match[1],
+        fullLabel: req.githubUrl.trim(),
+        sourceType: "github",
+      };
+    }
+  }
+
+  const rawLabel = (req?.label || "").trim();
+  if (rawLabel) {
+    const cleanName = rawLabel.replace(/\.zip$/i, "").replace(/\/+$/, "");
+    return {
+      name: cleanName || rawLabel,
+      fullLabel: rawLabel,
+      sourceType: req?.mode || "file",
+    };
+  }
+
+  return { name: "", fullLabel: "", sourceType: "repo" };
+}
 
 class ErrorBoundary extends Component {
   constructor(props) {
@@ -51,10 +88,12 @@ function AppShell({ onMeshModeChange }) {
   const [lastRequest, setLastRequest] = useState(null);
   const [sessionId, setSessionId] = useState(null);
   const [analysisData, setAnalysisData] = useState(null);
+  const [repoIdentity, setRepoIdentity] = useState({ name: "", fullLabel: "", sourceType: "repo" });
   const [uploadError, setUploadError] = useState(null);
   const [backendOk, setBackendOk] = useState(null);
   const [introMeshMode, setIntroMeshMode] = useState("normal");
   const [hasAnalyzedInSession, setHasAnalyzedInSession] = useState(false);
+  const runIdRef = useRef(0);
   const toast = useToast();
 
   useEffect(() => {
@@ -79,6 +118,7 @@ function AppShell({ onMeshModeChange }) {
 
   const runAnalysis = useCallback(
     async (req) => {
+      const currentRunId = ++runIdRef.current;
       setLastRequest(req);
       setUploadError(null);
       setSummaryPreview(null);
@@ -116,6 +156,7 @@ function AppShell({ onMeshModeChange }) {
 
         setLoaderStage("preparing");
         const data = await getAnalysis(uploadRes.session_id);
+        if (currentRunId !== runIdRef.current) return;
 
         const isEmptyRepo =
           (data?.summary?.file_count ?? 0) === 0 &&
@@ -135,9 +176,13 @@ function AppShell({ onMeshModeChange }) {
           );
         }
 
+        const derivedIdentity = deriveRepositoryIdentity(req, data);
+        setRepoIdentity(derivedIdentity);
         setSummaryPreview(data.summary);
         setLoaderStage("complete");
-        await new Promise((r) => window.setTimeout(r, 520));
+        onMeshModeChange?.("complete");
+        await new Promise((r) => window.setTimeout(r, 900));
+        if (currentRunId !== runIdRef.current) return;
 
         setSessionId(uploadRes.session_id);
         setAnalysisData(data);
@@ -146,21 +191,24 @@ function AppShell({ onMeshModeChange }) {
           `Analyzed ${(data?.summary?.file_count ?? 0).toLocaleString()} files`
         );
       } catch (err) {
+        if (currentRunId !== runIdRef.current) return;
         const msg = err.message || "Repository extraction and analysis failed.";
         setUploadError(msg);
         setLoaderStage("error");
         toast.error(msg);
       }
     },
-    [toast]
+    [toast, onMeshModeChange]
   );
 
   const handleReset = () => {
+    runIdRef.current++;
     onMeshModeChange?.("normal");
     setHasAnalyzedInSession(true);
     setPhase("upload");
     setAnalysisData(null);
     setSessionId(null);
+    setRepoIdentity({ name: "", fullLabel: "", sourceType: "repo" });
     setUploadError(null);
     setSummaryPreview(null);
     setUploadPercent(0);
@@ -172,8 +220,12 @@ function AppShell({ onMeshModeChange }) {
       <div className="mo-view-enter min-h-full">
         <ErrorBoundary>
           <MainLayout
+            key={sessionId}
             data={analysisData}
             sessionId={sessionId}
+            repoName={repoIdentity.name}
+            repoFullLabel={repoIdentity.fullLabel}
+            repoSourceType={repoIdentity.sourceType}
             onReset={handleReset}
             onMeshModeChange={onMeshModeChange}
           />
@@ -193,7 +245,11 @@ function AppShell({ onMeshModeChange }) {
       loaderStage={loaderStage}
       uploadPercent={uploadPercent}
       sourceLabel={lastRequest?.label}
+      repoName={repoIdentity.name}
       summaryPreview={summaryPreview}
+      onEnterDashboard={() => {
+        if (analysisData) setPhase("dashboard");
+      }}
       onRetry={lastRequest ? () => runAnalysis(lastRequest) : null}
       onBackToUpload={() => {
         setUploadError(null);
@@ -207,13 +263,15 @@ export default function App() {
   const [meshMode, setMeshMode] = useState("normal");
 
   return (
-    <ToastProvider>
-      <div className="relative min-h-full bg-[#071721]">
-        <InteractiveMesh performanceMode={meshMode} />
-        <div className="relative z-10 min-h-full">
-          <AppShell onMeshModeChange={setMeshMode} />
+    <MotionProvider>
+      <ToastProvider>
+        <div className="relative min-h-full bg-[#071721]">
+          <InteractiveMesh performanceMode={meshMode} />
+          <div className="relative z-10 min-h-full">
+            <AppShell onMeshModeChange={setMeshMode} />
+          </div>
         </div>
-      </div>
-    </ToastProvider>
+      </ToastProvider>
+    </MotionProvider>
   );
 }

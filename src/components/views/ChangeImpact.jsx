@@ -15,7 +15,9 @@ import {
 } from "lucide-react";
 import { getImpact } from "../../api";
 import { Badge, Button, Card, EmptyState, PageHeader, Skeleton } from "../ui/Primitives";
+import { MaskReveal } from "../ui/MotionPrimitives";
 import { useToast } from "../ui/ToastProvider";
+import { useSuccessPulse } from "../../utils/motionSystem";
 
 function ImpactSection({ title, icon: Icon, items, emptyText, onSelectItem }) {
   return (
@@ -35,12 +37,19 @@ function ImpactSection({ title, icon: Icon, items, emptyText, onSelectItem }) {
           {items.map((item, i) => (
             <Card
               key={item.id + i}
+              elevate
+              style={{ "--mo-hover-scale": "1.016" }}
               className="mo-clickable p-4"
               onClick={() => onSelectItem?.(item.id)}
               title="Click to analyze this node"
               role="button"
               tabIndex={0}
-              onKeyDown={(e) => e.key === "Enter" && onSelectItem?.(item.id)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" || e.key === " ") {
+                  e.preventDefault();
+                  onSelectItem?.(item.id);
+                }
+              }}
             >
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <span className="mo-code text-xs font-bold break-all text-[#FFF3E5]">
@@ -80,6 +89,7 @@ export default function ChangeImpact({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
   const toast = useToast();
+  const { pulsing: impactSuccess, trigger: triggerImpactSuccess } = useSuccessPulse(550);
 
   const allNodes = useMemo(() => {
     const nodes = [];
@@ -113,6 +123,7 @@ export default function ChangeImpact({
       try {
         const res = await getImpact(sessionId, nodeId);
         setResult(res);
+        triggerImpactSuccess();
       } catch (err) {
         setError(err.message);
         toast.error(err.message || "Failed to analyze change impact");
@@ -139,7 +150,7 @@ export default function ChangeImpact({
         />
 
         {/* Search & Quick Suggestions Card */}
-        <Card className="p-4 sm:p-5">
+        <Card className={`p-4 sm:p-5 transition-opacity duration-250 ${result && !loading ? "opacity-80 hover:opacity-100 focus-within:opacity-100" : ""}`}>
           <div className="flex flex-wrap items-center gap-2.5">
             <div className="relative min-w-[220px] flex-1">
               <Search className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-[#8295A2]" />
@@ -156,11 +167,13 @@ export default function ChangeImpact({
             <Button
               size="md"
               variant="primary"
+              loading={loading}
+              loadingLabel="Analyzing…"
               disabled={!query.trim() || loading}
               onClick={() => analyze(query.trim())}
             >
               <Zap className="h-3.5 w-3.5" />
-              {loading ? "Analyzing…" : "Analyze Impact"}
+              Analyze Impact
             </Button>
           </div>
 
@@ -214,8 +227,8 @@ export default function ChangeImpact({
         )}
 
         {result && !loading && (
-          <div className="mo-view-enter space-y-6">
-            <Card className="flex flex-wrap items-center justify-between gap-4 p-5">
+          <MaskReveal className="space-y-6">
+            <Card glassLevel={3} pulseSuccess={impactSuccess} className="flex flex-wrap items-center justify-between gap-4 p-5">
               <div>
                 <div className="text-[11px] font-bold tracking-wider text-[#8295A2] uppercase">
                   Target Under Analysis
@@ -287,7 +300,7 @@ export default function ChangeImpact({
               </div>
             </Card>
 
-            <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+            <div className="grid grid-cols-1 gap-7 lg:grid-cols-2">
               <ImpactSection
                 title="Affected by this change"
                 icon={ArrowUpRight}
@@ -305,11 +318,11 @@ export default function ChangeImpact({
               />
             </div>
 
-            <div className="mo-glass-card flex items-start gap-2.5 px-4 py-3 text-xs text-[#A9B8C2]">
+            <div className="mo-glass-l2 flex items-start gap-2.5 px-4 py-3 text-xs text-[#A9B8C2]">
               <Info className="mt-0.5 h-4 w-4 shrink-0 text-[#FFF3E5]" />
               <span>{result.note}</span>
             </div>
-          </div>
+          </MaskReveal>
         )}
       </div>
     </div>

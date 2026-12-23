@@ -44,6 +44,11 @@
   *::-webkit-scrollbar-thumb:hover {
     background: #344956;
   }
+
+  :where(button, a, input, select, textarea, [role="button"], [tabindex]):focus-visible {
+    outline: 2px solid rgba(103, 232, 249, 0.78);
+    outline-offset: 2px;
+  }
 }
 
 /* ── Atmospheric backdrops (transparent over InteractiveMesh) ────────────── */
@@ -348,9 +353,9 @@
   cursor: pointer;
 }
 
-.mo-clickable:hover {
-  transform: translateY(-4px);
-  border-color: rgba(255, 243, 229, 0.36);
+.mo-clickable:not(.mo-card-elevate):hover {
+  transform: translateY(-3px) scale(1.02);
+  border-color: rgba(103, 232, 249, 0.34);
   background: linear-gradient(
     145deg,
     rgba(38, 55, 68, 0.66) 0%,
@@ -364,7 +369,7 @@
 }
 
 .mo-clickable:active {
-  transform: translateY(-1px) scale(0.99);
+  transform: scale(0.99);
 }
 
 /* Subtle counting highlight for Overview stat cards */
@@ -380,11 +385,11 @@
 @keyframes mo-view-enter {
   from {
     opacity: 0;
-    transform: translateY(14px);
+    translate: 0 14px;
   }
   to {
     opacity: 1;
-    transform: translateY(0);
+    translate: 0 0;
   }
 }
 
@@ -395,11 +400,11 @@
 @keyframes mo-card-in {
   from {
     opacity: 0;
-    transform: translateY(14px) scale(0.985);
+    translate: 0 14px;
   }
   to {
     opacity: 1;
-    transform: translateY(0) scale(1);
+    translate: 0 0;
   }
 }
 
@@ -675,6 +680,326 @@
 }
 .mo-row-hover:hover {
   background-color: rgba(38, 55, 68, 0.55);
+}
+
+/* ── Global Motion Design System Tokens ─────────────────────────────────── */
+:root {
+  --mo-motion-scale: 1;
+  --mo-dur-icon: calc(150ms * var(--mo-motion-scale));
+  --mo-dur-btn: calc(120ms * var(--mo-motion-scale));
+  --mo-dur-toggle: calc(200ms * var(--mo-motion-scale));
+  --mo-dur-hover: calc(220ms * var(--mo-motion-scale));
+  --mo-dur-card: calc(300ms * var(--mo-motion-scale));
+  --mo-dur-panel: calc(350ms * var(--mo-motion-scale));
+  --mo-dur-mask: calc(450ms * var(--mo-motion-scale));
+  --mo-dur-pulse: 500ms;
+
+  --mo-ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --mo-ease-spring: cubic-bezier(0.34, 1.38, 0.64, 1);
+  --mo-ease-smooth: cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+/* ── 5-Level Glassmorphism Material System ──────────────────────────────── */
+/* Level 01: Main workspace */
+.mo-glass-l1 {
+  background: linear-gradient(
+    165deg,
+    rgba(7, 23, 33, 0.86) 0%,
+    rgba(13, 26, 47, 0.78) 100%
+  );
+  backdrop-filter: blur(14px) saturate(120%);
+  -webkit-backdrop-filter: blur(14px) saturate(120%);
+  border: 1px solid rgba(74, 75, 83, 0.42);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+}
+
+/* Level 02: Cards (elevated surfaces, soft depth shadows, contextual border) */
+.mo-glass-l2 {
+  position: relative;
+  background: linear-gradient(
+    145deg,
+    rgba(13, 26, 47, 0.66) 0%,
+    rgba(7, 23, 33, 0.56) 60%,
+    rgba(38, 55, 68, 0.36) 100%
+  );
+  backdrop-filter: blur(20px) saturate(135%);
+  -webkit-backdrop-filter: blur(20px) saturate(135%);
+  border: 1px solid rgba(169, 184, 194, 0.22);
+  border-radius: 12px;
+  color: #fff3e5;
+  box-shadow:
+    0 14px 36px rgba(2, 8, 14, 0.48),
+    0 2px 8px rgba(7, 23, 33, 0.32),
+    inset 0 1px 0 rgba(255, 243, 229, 0.14),
+    inset 1px 0 0 rgba(34, 211, 238, 0.06);
+}
+
+/* Level 03: Floating elements (popovers, origin menus, tooltips) */
+.mo-glass-l3 {
+  background: linear-gradient(
+    145deg,
+    rgba(13, 26, 47, 0.84) 0%,
+    rgba(7, 23, 33, 0.80) 100%
+  );
+  backdrop-filter: blur(24px) saturate(145%);
+  -webkit-backdrop-filter: blur(24px) saturate(145%);
+  border: 1px solid rgba(103, 232, 249, 0.22);
+  border-radius: 12px;
+  box-shadow:
+    0 20px 48px rgba(2, 8, 14, 0.66),
+    0 0 24px rgba(34, 211, 238, 0.08),
+    inset 0 1px 0 rgba(255, 255, 255, 0.14);
+}
+
+/* Level 04: Modals and command palette */
+.mo-glass-l4 {
+  background: linear-gradient(
+    155deg,
+    rgba(13, 26, 47, 0.92) 0%,
+    rgba(7, 23, 33, 0.90) 100%
+  );
+  backdrop-filter: blur(28px) saturate(150%);
+  -webkit-backdrop-filter: blur(28px) saturate(150%);
+  border: 1px solid rgba(103, 232, 249, 0.28);
+  border-radius: 16px;
+  box-shadow:
+    0 28px 72px rgba(1, 6, 12, 0.78),
+    0 0 40px rgba(34, 211, 238, 0.12),
+    inset 0 1px 0 rgba(255, 255, 255, 0.16);
+}
+
+/* Level 05: Focus overlays & dimmed backdrop */
+.mo-glass-l5-backdrop {
+  background: rgba(4, 12, 18, 0.64);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+}
+
+/* ── Adaptive Card Elevation & Velocity Tilt ────────────────────────────── */
+.mo-card-elevate {
+  --mo-tilt-rx: 0deg;
+  --mo-tilt-ry: 0deg;
+  --mo-spot-x: 50%;
+  --mo-spot-y: 50%;
+  position: relative;
+  z-index: 1;
+  transform-origin: center center;
+  transform: perspective(900px) rotateX(var(--mo-tilt-rx)) rotateY(var(--mo-tilt-ry)) scale(1);
+  transition:
+    transform var(--mo-dur-hover) cubic-bezier(0.22, 1.24, 0.36, 1),
+    border-color var(--mo-dur-hover) ease,
+    box-shadow var(--mo-dur-hover) ease,
+    background var(--mo-dur-hover) ease,
+    z-index 0s linear var(--mo-dur-hover);
+  will-change: transform;
+}
+
+.mo-card-elevate::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: radial-gradient(
+    360px circle at var(--mo-spot-x) var(--mo-spot-y),
+    rgba(103, 232, 249, 0.11),
+    transparent 65%
+  );
+  opacity: 0;
+  transition: opacity var(--mo-dur-hover) ease;
+  pointer-events: none;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .mo-card-elevate:hover {
+    z-index: 20;
+    transform: perspective(900px) rotateX(var(--mo-tilt-rx)) rotateY(var(--mo-tilt-ry)) scale(var(--mo-hover-scale, 1.035));
+    border-color: rgba(103, 232, 249, 0.42);
+    background: linear-gradient(
+      145deg,
+      rgba(22, 42, 62, 0.74) 0%,
+      rgba(10, 27, 40, 0.64) 60%,
+      rgba(44, 64, 78, 0.44) 100%
+    );
+    box-shadow:
+      0 24px 52px rgba(2, 8, 14, 0.68),
+      0 0 28px rgba(34, 211, 238, 0.14),
+      inset 0 1px 0 rgba(255, 255, 255, 0.24),
+      inset 1px 0 0 rgba(103, 232, 249, 0.12);
+    transition:
+      transform var(--mo-dur-hover) cubic-bezier(0.22, 1.24, 0.36, 1),
+      border-color var(--mo-dur-hover) ease,
+      box-shadow var(--mo-dur-hover) ease,
+      background var(--mo-dur-hover) ease,
+      z-index 0s linear 0s;
+  }
+
+  .mo-card-elevate:hover::before {
+    opacity: 1;
+  }
+}
+
+.mo-card-elevate:active {
+  transform: perspective(900px) scale(0.99);
+}
+
+/* ── Success Pulse (4.1) ────────────────────────────────────────────────── */
+@keyframes mo-success-ring {
+  0% {
+    box-shadow:
+      0 0 0 0 rgba(45, 212, 191, 0.55),
+      0 0 16px rgba(45, 212, 191, 0.25);
+    border-color: rgba(45, 212, 191, 0.85);
+  }
+  70% {
+    box-shadow:
+      0 0 0 10px rgba(45, 212, 191, 0),
+      0 0 24px rgba(45, 212, 191, 0.12);
+    border-color: rgba(45, 212, 191, 0.55);
+  }
+  100% {
+    box-shadow: 0 0 0 14px rgba(45, 212, 191, 0);
+  }
+}
+
+.mo-success-pulse {
+  animation: mo-success-ring var(--mo-dur-pulse) var(--mo-ease-out) both;
+}
+
+/* ── Error Shake ────────────────────────────────────────────────────────── */
+@keyframes mo-error-shake {
+  0%, 100% { transform: translateX(0); }
+  20% { transform: translateX(-5px); }
+  40% { transform: translateX(5px); }
+  60% { transform: translateX(-3px); }
+  80% { transform: translateX(3px); }
+}
+
+.mo-error-shake {
+  animation: mo-error-shake 0.36s var(--mo-ease-out);
+}
+
+/* ── Mask Reveal (4.5) ──────────────────────────────────────────────────── */
+@keyframes mo-mask-reveal-y {
+  from {
+    opacity: 0;
+    clip-path: inset(0 0 100% 0 round 12px);
+    translate: 0 8px;
+  }
+  to {
+    opacity: 1;
+    clip-path: inset(-32px -32px -32px -32px round 12px);
+    translate: 0 0;
+  }
+}
+
+.mo-mask-reveal {
+  animation: mo-mask-reveal-y var(--mo-dur-mask) var(--mo-ease-out) both;
+}
+
+/* ── Rubber-Band Spring Panel (4.4) ─────────────────────────────────────── */
+@keyframes mo-spring-panel-in {
+  from {
+    opacity: 0;
+    transform: translateX(16px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0) scale(1);
+  }
+}
+
+.mo-spring-panel {
+  animation: mo-spring-panel-in var(--mo-dur-panel) var(--mo-ease-spring) both;
+}
+
+/* ── Crossfade Icon (4.3) ───────────────────────────────────────────────── */
+@keyframes mo-icon-enter {
+  from {
+    opacity: 0;
+    transform: scale(0.72);
+    filter: blur(3px);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+    filter: blur(0px);
+  }
+}
+
+.mo-icon-crossfade {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  animation: mo-icon-enter var(--mo-dur-icon) var(--mo-ease-out) both;
+}
+
+/* ── Toggle Squash (4.7) ────────────────────────────────────────────────── */
+@keyframes mo-toggle-squash {
+  0% { transform: scale(1, 1); }
+  45% { transform: scale(1.08, 0.88); }
+  100% { transform: scale(1, 1); }
+}
+
+.mo-toggle-squash {
+  animation: mo-toggle-squash var(--mo-dur-toggle) var(--mo-ease-spring);
+}
+
+/* ── Origin-aware Menu Transitions (Phase 10) ───────────────────────────── */
+@keyframes mo-origin-in {
+  from {
+    opacity: 0;
+    transform: scale(0.92);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes mo-origin-out {
+  from {
+    opacity: 1;
+    transform: scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: scale(0.94);
+  }
+}
+
+.mo-origin-enter {
+  animation: mo-origin-in calc(200ms * var(--mo-motion-scale)) var(--mo-ease-spring) forwards;
+}
+
+.mo-origin-exit {
+  animation: mo-origin-out calc(140ms * var(--mo-motion-scale)) var(--mo-ease-out) forwards;
+}
+
+/* ── Upload Dropzone Travelling Border Light & Recessed Surface ─────────── */
+.mo-upload-frame--drag {
+  background: linear-gradient(
+    120deg,
+    rgba(34, 211, 238, 0.72),
+    rgba(45, 212, 191, 0.78),
+    rgba(103, 232, 249, 0.9),
+    rgba(45, 212, 191, 0.75)
+  );
+  background-size: 200% 200%;
+  animation: mo-border-flow 2.8s linear infinite;
+  box-shadow:
+    0 28px 80px rgba(2, 8, 14, 0.75),
+    0 0 56px rgba(34, 211, 238, 0.24);
+}
+
+.mo-dropzone-recessed {
+  box-shadow:
+    inset 0 2px 14px rgba(2, 8, 14, 0.62),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.03);
+}
+
+/* ── Minimal Motion Mode Override ───────────────────────────────────────── */
+[data-mo-motion="minimal"] .mo-card-elevate:hover {
+  transform: none;
 }
 
 /* ── Accessible reduced motion ──────────────────────────────────────────── */

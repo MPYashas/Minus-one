@@ -1,7 +1,8 @@
 import React from "react";
-import { CheckCircle2, AlertCircle, RotateCcw, ArrowLeft, Loader2 } from "lucide-react";
+import { CheckCircle2, AlertCircle, RotateCcw, ArrowLeft, Loader2, ArrowRight, FolderGit2 } from "lucide-react";
 import MinusOneWordmark from "./MinusOneWordmark";
-import { Button } from "./ui/Primitives";
+import { Badge, Button } from "./ui/Primitives";
+import { CrossfadeIcon, MaskReveal } from "./ui/MotionPrimitives";
 
 const STAGES = [
   { id: "receive", label: "Receiving repository" },
@@ -36,10 +37,12 @@ function getStageStatus(index, stageHint, failedStep) {
 
 export default function ExtractionLoader({
   sourceLabel,
+  repoName = "",
   stageHint, // "packaging" | "uploading" | "analyzing" | "preparing" | "complete" | "error"
   uploadPercent = 0,
   summaryPreview = null,
   error,
+  onEnterDashboard,
   onRetry,
   onBack,
   embedded = false,
@@ -71,7 +74,7 @@ export default function ExtractionLoader({
   const content = (
     <div
       className={`mo-upload-frame w-full max-w-[540px] transition-all duration-500 ${
-        isComplete ? "scale-[0.99] opacity-95" : "mo-view-enter"
+        isComplete ? "mo-success-pulse scale-[0.99]" : "mo-view-enter"
       }`}
     >
       <div className="mo-upload-surface relative overflow-hidden p-7 sm:p-9">
@@ -113,13 +116,15 @@ export default function ExtractionLoader({
             </svg>
 
             <div className="relative z-10 flex h-14 w-14 items-center justify-center rounded-[14px] border border-cyan-300/25 bg-[#071721]/85 shadow-[0_0_24px_rgba(34,211,238,0.16)] backdrop-blur-md">
-              {isError ? (
-                <AlertCircle className="h-7 w-7 text-rose-300" strokeWidth={1.8} />
-              ) : isComplete ? (
-                <CheckCircle2 className="h-7 w-7 text-teal-300" strokeWidth={1.8} />
-              ) : (
-                <MinusOneWordmark size="xs" />
-              )}
+              <CrossfadeIcon stateKey={isError ? "err" : isComplete ? "done" : "running"}>
+                {isError ? (
+                  <AlertCircle className="h-7 w-7 text-rose-300" strokeWidth={1.8} />
+                ) : isComplete ? (
+                  <CheckCircle2 className="h-7 w-7 text-teal-300" strokeWidth={1.8} />
+                ) : (
+                  <MinusOneWordmark size="xs" />
+                )}
+              </CrossfadeIcon>
             </div>
           </div>
 
@@ -142,7 +147,7 @@ export default function ExtractionLoader({
 
         {/* Honest Progress Indicator */}
         {!isError && (
-          <div className="mt-7 space-y-3">
+          <div className="mt-7 space-y-3" role="status" aria-live="polite">
             <div className="flex items-center justify-between gap-2 text-xs">
               <span className="truncate font-medium text-white">{statusHeadline}</span>
               <span className="shrink-0 text-[11px] font-semibold text-cyan-200 tabular-nums">
@@ -164,13 +169,44 @@ export default function ExtractionLoader({
             </div>
 
             {summaryPreview && isComplete && (
-              <div className="flex items-center justify-center gap-3 pt-1 text-[11px] font-medium text-teal-200/90">
-                <span>{(summaryPreview.file_count ?? 0).toLocaleString()} files</span>
-                <span>·</span>
-                <span>{(summaryPreview.function_count ?? 0).toLocaleString()} functions</span>
-                <span>·</span>
-                <span>{(summaryPreview.class_count ?? 0).toLocaleString()} classes</span>
-              </div>
+              <MaskReveal className="space-y-3 pt-2 text-center">
+                {repoName && (
+                  <div className="inline-flex items-center gap-1.5 rounded-[8px] border border-teal-400/35 bg-[#071721]/85 px-3 py-1 text-xs font-semibold text-white">
+                    <FolderGit2 className="h-3.5 w-3.5 text-teal-300" />
+                    <span className="mo-code">{repoName}</span>
+                  </div>
+                )}
+                <div className="flex flex-wrap items-center justify-center gap-2.5 text-[11.5px] font-medium text-teal-200/95">
+                  <span>{(summaryPreview.file_count ?? 0).toLocaleString()} files</span>
+                  <span>·</span>
+                  <span>{(summaryPreview.function_count ?? 0).toLocaleString()} functions</span>
+                  <span>·</span>
+                  <span>{(summaryPreview.class_count ?? 0).toLocaleString()} classes</span>
+                </div>
+                {Array.isArray(summaryPreview.languages) && summaryPreview.languages.length > 0 && (
+                  <div className="flex flex-wrap items-center justify-center gap-1.5">
+                    {summaryPreview.languages.slice(0, 5).map((lang) => (
+                      <Badge key={lang} tone="ui">
+                        {lang}
+                      </Badge>
+                    ))}
+                  </div>
+                )}
+                {onEnterDashboard && (
+                  <div className="pt-1">
+                    <Button
+                      size="md"
+                      variant="primary"
+                      magnetic
+                      onClick={onEnterDashboard}
+                      className="w-full border-teal-400/45 bg-[#12263F] hover:border-teal-300/70 hover:bg-[#193454]"
+                    >
+                      Explore Repository
+                      <ArrowRight className="h-4 w-4" />
+                    </Button>
+                  </div>
+                )}
+              </MaskReveal>
             )}
 
             {/* 7-Stage Checklist */}
@@ -216,7 +252,7 @@ export default function ExtractionLoader({
 
         {/* Error state */}
         {isError && (
-          <div className="mt-6 space-y-4">
+          <div className="mo-error-shake mt-6 space-y-4" role="alert">
             <div className="rounded-[10px] border border-rose-700/60 bg-rose-950/40 px-4 py-3 text-xs leading-relaxed text-rose-200">
               {error || "An unexpected error occurred while extracting or analyzing the repository."}
             </div>

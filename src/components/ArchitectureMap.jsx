@@ -306,7 +306,7 @@ export default function ArchitectureMap({
   if (!graph?.nodes?.length) {
     return (
       <div className="mo-graph-canvas flex h-full items-center justify-center p-6">
-        <div className="mo-glass-card max-w-sm px-6 py-8 text-center">
+        <div className="mo-glass-l2 max-w-sm px-6 py-8 text-center">
           <div className="text-sm font-semibold text-[#FFF3E5]">No module structure detected</div>
         </div>
       </div>
@@ -316,7 +316,7 @@ export default function ArchitectureMap({
   return (
     <div className="mo-graph-canvas relative h-full w-full overflow-hidden">
       <div className="pointer-events-none absolute top-4 right-4 z-10 flex items-center gap-2">
-        <div className="mo-glass-hud pointer-events-auto flex items-center gap-0.5 p-1">
+        <div className="mo-glass-l3 pointer-events-auto flex items-center gap-0.5 p-1">
           <button
             type="button"
             onClick={() => controlsRef.current?.zoomIn()}

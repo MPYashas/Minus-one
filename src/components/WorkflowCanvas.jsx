@@ -511,7 +511,7 @@ export default function WorkflowCanvas({
     <div className="mo-graph-canvas relative h-full w-full overflow-hidden">
       {/* Canvas Zoom / Fit / Reset & Export Controls */}
       <div className="pointer-events-none absolute top-3.5 right-3.5 z-10 flex items-center gap-2">
-        <div className="mo-glass-hud pointer-events-auto flex items-center gap-0.5 p-1">
+        <div className="mo-glass-l3 pointer-events-auto flex items-center gap-0.5 p-1">
           <button
             type="button"
             onClick={() => controlsRef.current?.zoomIn()}
@@ -563,36 +563,38 @@ export default function WorkflowCanvas({
         </div>
       </div>
 
-      {/* Flowchart Legend */}
-      <div className="mo-glass-hud pointer-events-none absolute bottom-3.5 left-3.5 z-10 hidden flex-wrap items-center gap-3 px-3 py-2 text-[11px] text-[#A9B8C2] sm:flex">
-        <span className="inline-flex items-center gap-1.5">
-          <span className="h-2.5 w-2.5 rounded-full border border-[#84B59A] bg-[#84B59A]/30" />
-          Entry / Exit
-        </span>
-        <span className="inline-flex items-center gap-1.5">
-          <span className="h-2.5 w-3.5 rounded-[3px] border border-[#6EA8C7] bg-[#0C1E2A]" />
-          Function Call
-        </span>
-        <span className="inline-flex items-center gap-1.5">
-          <span className="h-2.5 w-2.5 rotate-45 border border-[#C9B28A] bg-[#0C1E2A]" />
-          Condition
-        </span>
-        <span className="inline-flex items-center gap-1.5">
-          <span className="h-2.5 w-3 rounded-[2px] border border-[#A6A3C9] bg-[#0C1E2A]" />
-          Loop
-        </span>
-        <span className="inline-flex items-center gap-1.5">
-          <span className="h-2.5 w-3.5 rounded-[3px] border border-dashed border-[#C98B83] bg-[#C98B83]/20" />
-          Exception
-        </span>
-        <span className="inline-flex items-center gap-1.5">
-          <span className="h-2.5 w-3.5 rounded-[3px] border border-[#84B59A] bg-[#0C1E2A]" />
-          Cross-module
-        </span>
-      </div>
+      {/* Bottom Legend + Hint Bar (single non-overlapping flex container) */}
+      <div className="pointer-events-none absolute right-3.5 bottom-3.5 left-3.5 z-10 hidden flex-wrap items-end justify-between gap-2 sm:flex">
+        <div className="mo-glass-l3 flex flex-wrap items-center gap-3 px-3 py-2 text-[11px] text-[#A9B8C2]">
+          <span className="inline-flex items-center gap-1.5">
+            <span className="h-2.5 w-2.5 rounded-full border border-[#84B59A] bg-[#84B59A]/30" />
+            Entry / Exit
+          </span>
+          <span className="inline-flex items-center gap-1.5">
+            <span className="h-2.5 w-3.5 rounded-[3px] border border-[#6EA8C7] bg-[#0C1E2A]" />
+            Function Call
+          </span>
+          <span className="inline-flex items-center gap-1.5">
+            <span className="h-2.5 w-2.5 rotate-45 border border-[#C9B28A] bg-[#0C1E2A]" />
+            Condition
+          </span>
+          <span className="inline-flex items-center gap-1.5">
+            <span className="h-2.5 w-3 rounded-[2px] border border-[#A6A3C9] bg-[#0C1E2A]" />
+            Loop
+          </span>
+          <span className="inline-flex items-center gap-1.5">
+            <span className="h-2.5 w-3.5 rounded-[3px] border border-dashed border-[#C98B83] bg-[#C98B83]/20" />
+            Exception
+          </span>
+          <span className="inline-flex items-center gap-1.5">
+            <span className="h-2.5 w-3.5 rounded-[3px] border border-[#84B59A] bg-[#0C1E2A]" />
+            Cross-module
+          </span>
+        </div>
 
-      <div className="pointer-events-none absolute right-3.5 bottom-3.5 z-10 hidden rounded-[10px] border border-[#344956] bg-[#0C1E2A]/85 px-3 py-1.5 text-[11px] text-[#8295A2] backdrop-blur-sm lg:block">
-        Scroll to zoom · Drag canvas or nodes · Click to inspect · Double-click for source
+        <div className="hidden rounded-[10px] border border-[#344956] bg-[#0C1E2A]/85 px-3 py-1.5 text-[11px] text-[#8295A2] backdrop-blur-sm xl:block">
+          Scroll to zoom · Drag canvas or nodes · Click to inspect · Double-click for source
+        </div>
       </div>
 
       <div ref={containerRef} className="h-full w-full" />

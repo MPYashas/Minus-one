@@ -2,7 +2,9 @@ import React, { useState, useRef, useEffect } from "react";
 import { Sparkles, Send, AlertCircle, RotateCcw, Copy, Check } from "lucide-react";
 import { askAI } from "../../api";
 import { Badge, Button, Card, PageHeader, Skeleton } from "../ui/Primitives";
+import { CrossfadeIcon, HoldToConfirmButton, MaskReveal } from "../ui/MotionPrimitives";
 import { useToast } from "../ui/ToastProvider";
+import { useSuccessPulse } from "../../utils/motionSystem";
 
 const SAMPLE_QUESTIONS = [
   "How is this project structured?",
@@ -109,6 +111,7 @@ export default function AIAssistant({ sessionId }) {
   const [copiedIdx, setCopiedIdx] = useState(null);
   const messagesEndRef = useRef(null);
   const toast = useToast();
+  const { pulsing: answerPulse, trigger: triggerAnswerPulse } = useSuccessPulse(550);
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
@@ -128,6 +131,7 @@ export default function AIAssistant({ sessionId }) {
         ...prev,
         { role: "ai", content: res.answer, model: res.model },
       ]);
+      triggerAnswerPulse();
     } catch (err) {
       const isUnconfigured = err.message?.includes("not configured");
       if (isUnconfigured) setAiUnavailable(true);
@@ -160,10 +164,17 @@ export default function AIAssistant({ sessionId }) {
           subtitle="Ask architectural or symbol-level questions grounded strictly in static analysis telemetry."
           actions={
             messages.length > 0 && (
-              <Button size="sm" variant="ghost" onClick={() => setMessages([])}>
-                <RotateCcw className="h-3.5 w-3.5" />
-                Clear Chat
-              </Button>
+              <HoldToConfirmButton
+                icon={RotateCcw}
+                label="Hold to Clear Chat"
+                holdingLabel="Clearing…"
+                confirmedLabel="Cleared"
+                holdDurationMs={750}
+                onConfirm={() => {
+                  setMessages([]);
+                  toast.info("Conversation cleared");
+                }}
+              />
             )
           }
         />
@@ -179,7 +190,7 @@ export default function AIAssistant({ sessionId }) {
           </div>
         )}
 
-        <Card className="flex min-h-0 flex-1 flex-col overflow-hidden">
+        <Card pulseSuccess={answerPulse} className="flex min-h-0 flex-1 flex-col overflow-hidden">
           {/* Message Feed */}
           <div className="flex-1 space-y-4 overflow-y-auto p-5 sm:p-6">
             {messages.length === 0 && !aiUnavailable && (
@@ -243,7 +254,7 @@ export default function AIAssistant({ sessionId }) {
                     </span>
                     {msg.model && <Badge tone="neutral">{msg.model}</Badge>}
                   </div>
-                  <div className="group relative max-w-[88%] rounded-[12px] rounded-bl-[4px] border border-[#344956] bg-[#071721]/85 px-4 py-3.5 pr-10">
+                  <MaskReveal className="group relative max-w-[88%] rounded-[12px] rounded-bl-[4px] border border-[#344956] bg-[#071721]/85 px-4 py-3.5 pr-10">
                     {renderMarkdown(msg.content)}
                     <button
                       type="button"
@@ -252,13 +263,15 @@ export default function AIAssistant({ sessionId }) {
                       title="Copy response"
                       aria-label="Copy response"
                     >
-                      {copiedIdx === i ? (
-                        <Check className="h-3.5 w-3.5 text-emerald-300" />
-                      ) : (
-                        <Copy className="h-3.5 w-3.5" />
-                      )}
+                      <CrossfadeIcon stateKey={copiedIdx === i ? "copied" : "copy"}>
+                        {copiedIdx === i ? (
+                          <Check className="h-3.5 w-3.5 text-emerald-300" />
+                        ) : (
+                          <Copy className="h-3.5 w-3.5" />
+                        )}
+                      </CrossfadeIcon>
                     </button>
-                  </div>
+                  </MaskReveal>
                 </div>
               );
             })}
@@ -297,6 +310,8 @@ export default function AIAssistant({ sessionId }) {
             <Button
               size="md"
               variant="primary"
+              loading={loading}
+              loadingLabel="Thinking…"
               disabled={!canSend}
               onClick={() => sendMessage(input)}
             >

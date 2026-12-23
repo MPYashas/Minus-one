@@ -111,6 +111,8 @@ function useAnimatedCounters(targets, sessionId, enabled) {
 export default function Overview({
   data,
   sessionId,
+  repoName,
+  repoFullLabel,
   fileIndex,
   selectedDir,
   onSelectDir,
@@ -232,7 +234,11 @@ export default function Overview({
         <PageHeader
           icon={Layers}
           title="Repository Overview"
-          subtitle="Structural telemetry across files, symbols, call relationships, and module dependencies."
+          subtitle={
+            repoFullLabel
+              ? `Structural telemetry for ${repoFullLabel} across files, symbols, call relationships, and module dependencies.`
+              : "Structural telemetry across files, symbols, call relationships, and module dependencies."
+          }
           actions={
             <div className="flex flex-wrap items-center gap-2">
               {summary.analysis_status && (
@@ -278,7 +284,7 @@ export default function Overview({
         />
 
         {summary.truncated && (
-          <div className="mo-glass-card flex items-center gap-3 border-amber-700/60 px-4 py-3 text-xs font-medium text-amber-200">
+          <div className="mo-glass-l2 flex items-center gap-3 border-amber-700/60 px-4 py-3 text-xs font-medium text-amber-200">
             <AlertTriangle className="h-4 w-4 shrink-0 text-amber-300" />
             <span>
               Large repository detected — analysis was capped at the first{" "}
@@ -288,7 +294,7 @@ export default function Overview({
         )}
 
         {summary.parse_errors?.length > 0 && (
-          <div className="mo-glass-card flex items-start gap-3 border-amber-700/60 px-4 py-3 text-xs text-amber-200">
+          <div className="mo-glass-l2 flex items-start gap-3 border-amber-700/60 px-4 py-3 text-xs text-amber-200">
             <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-300" />
             <div className="space-y-1">
               <div className="font-semibold">
@@ -311,16 +317,23 @@ export default function Overview({
             const isCounting = countingFlags[idx];
             const displayValue = counts[idx] ?? 0;
             return (
-              <div
+              <Card
                 key={type}
-                className={`mo-glass-card mo-clickable flex flex-col justify-between p-4 ${
+                elevate
+                tilt
+                className={`mo-clickable flex flex-col justify-between p-4 ${
                   isCounting ? "mo-counting-card" : ""
                 }`}
                 onClick={() => onNavigate("detail", { type })}
                 title={`Open ${label} details`}
                 role="button"
                 tabIndex={0}
-                onKeyDown={(e) => e.key === "Enter" && onNavigate("detail", { type })}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" || e.key === " ") {
+                    e.preventDefault();
+                    onNavigate("detail", { type });
+                  }
+                }}
               >
                 <div className="flex items-center justify-between">
                   <span className="text-[11px] font-semibold tracking-wider text-[#8295A2] uppercase">
@@ -334,9 +347,7 @@ export default function Overview({
                   />
                 </div>
                 <div
-                  className={`mt-3 text-2xl font-bold tracking-tight tabular-nums transition-colors duration-200 ${
-                    isCounting ? "text-[#FFF3E5]" : "text-[#FFF3E5]"
-                  }`}
+                  className="mt-3 text-2xl font-bold tracking-tight text-[#FFF3E5] tabular-nums transition-colors duration-200"
                 >
                   {displayValue.toLocaleString()}
                 </div>
@@ -344,7 +355,7 @@ export default function Overview({
                   <span>{hint}</span>
                   <ArrowRight className="h-3 w-3" />
                 </div>
-              </div>
+              </Card>
             );
           })}
         </section>
@@ -370,6 +381,8 @@ export default function Overview({
                 key={view}
                 size="md"
                 variant={primary ? "primary" : "secondary"}
+                magnetic={!!primary}
+                className="mo-card-elevate"
                 onClick={() => onNavigate(view)}
               >
                 <Icon className="h-4 w-4" strokeWidth={1.8} />
@@ -442,7 +455,12 @@ export default function Overview({
                   title={`Open ${f.path}`}
                   role="button"
                   tabIndex={0}
-                  onKeyDown={(e) => e.key === "Enter" && onOpenFile(f.path)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" || e.key === " ") {
+                      e.preventDefault();
+                      onOpenFile(f.path);
+                    }
+                  }}
                 >
                   <FileCode2 className="h-3.5 w-3.5 shrink-0 text-[#8295A2]" />
                   <span className="mo-code min-w-0 flex-1 truncate font-medium">
@@ -513,7 +531,12 @@ export default function Overview({
                     onClick={() => onOpenFile(f.id)}
                     role="button"
                     tabIndex={0}
-                    onKeyDown={(e) => e.key === "Enter" && onOpenFile(f.id)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" || e.key === " ") {
+                        e.preventDefault();
+                        onOpenFile(f.id);
+                      }
+                    }}
                   >
                     <span className="mo-code min-w-0 truncate font-medium text-[#FFF3E5]">
                       {f.label}
@@ -556,7 +579,7 @@ export default function Overview({
               </div>
             </div>
             <div className="mt-4 pt-2">
-              <Button variant="primary" size="md" onClick={() => onNavigate("health")}>
+              <Button variant="primary" size="md" magnetic onClick={() => onNavigate("health")}>
                 <HeartPulse className="h-4 w-4" />
                 Open Code Health
                 <ArrowRight className="h-3.5 w-3.5" />
