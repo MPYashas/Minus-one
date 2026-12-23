@@ -42,6 +42,7 @@ export function buildTree(files) {
 const CODE_EXTS = new Set([
   ".py", ".js", ".jsx", ".ts", ".tsx", ".mjs", ".cjs",
   ".java", ".c", ".h", ".cpp", ".cc", ".cxx", ".hpp", ".hh", ".hxx",
+  ".go", ".rs", ".cs",
   ".css", ".scss", ".html", ".sql", ".sh",
 ]);
 

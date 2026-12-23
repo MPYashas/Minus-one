@@ -8,7 +8,9 @@ from typing import Any
 from app.services.parsers.base import BaseLanguageParser
 from app.services.parsers.c_adapter import CLanguageParser
 from app.services.parsers.cpp_adapter import CppLanguageParser
+from app.services.parsers.csharp_adapter import CSharpLanguageParser
 from app.services.parsers.extensions import PLANNED_EXTENSIONS, PlannedLanguageExtension
+from app.services.parsers.go_adapter import GoLanguageParser
 from app.services.parsers.java_adapter import JavaLanguageParser
 from app.services.parsers.js_adapter import (
     JavaScriptLanguageParser,
@@ -17,6 +19,7 @@ from app.services.parsers.js_adapter import (
     TypeScriptLanguageParser,
 )
 from app.services.parsers.python_adapter import PythonLanguageParser
+from app.services.parsers.rust_adapter import RustLanguageParser
 
 # Extensions that are configuration, documentation, or styling assets rather than
 # unsupported programming languages.
@@ -24,14 +27,12 @@ CONFIG_AND_ASSET_EXTS = {
     ".json", ".yml", ".yaml", ".toml", ".ini", ".cfg", ".conf",
     ".md", ".txt", ".rst", ".css", ".scss", ".less", ".html", ".htm",
     ".xml", ".svg", ".env", ".lock", ".csv", ".properties", ".gradle",
+    ".mod", ".sum", ".csproj", ".sln", ".props", ".targets",
 }
 
 KNOWN_UNSUPPORTED_CODE_EXTS = {
-    ".go": "Go",
-    ".rs": "Rust",
     ".rb": "Ruby",
     ".php": "PHP",
-    ".cs": "C#",
     ".kt": "Kotlin",
     ".kts": "Kotlin",
     ".swift": "Swift",
@@ -152,6 +153,9 @@ def build_default_registry() -> ParserRegistry:
     reg.register(JavaLanguageParser())
     reg.register(CLanguageParser())
     reg.register(CppLanguageParser())
+    reg.register(GoLanguageParser())
+    reg.register(RustLanguageParser())
+    reg.register(CSharpLanguageParser())
     for spec in PLANNED_EXTENSIONS:
         reg.register_planned(spec)
     return reg

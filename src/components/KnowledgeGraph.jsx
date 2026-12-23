@@ -466,7 +466,7 @@ export default function KnowledgeGraph({
         <div className="mo-glass-card max-w-sm px-6 py-8 text-center">
           <div className="text-sm font-semibold text-[#FFF3E5]">No code symbols detected</div>
           <p className="mt-1 text-xs text-[#A9B8C2]">
-            Upload a Python, JavaScript/TypeScript, Java, C, or C++ repository to explore its Function Map.
+            Upload a Python, JavaScript/TypeScript, Java, C, C++, Go, Rust, or C# repository to explore its Function Map.
           </p>
         </div>
       </div>

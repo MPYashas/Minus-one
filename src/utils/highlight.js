@@ -17,6 +17,15 @@ const C_KEYWORDS =
 const CPP_KEYWORDS =
   `${C_KEYWORDS}|alignas|alignof|and|and_eq|asm|bitand|bitor|bool|catch|class|compl|concept|consteval|constexpr|constinit|const_cast|co_await|co_return|co_yield|decltype|delete|dynamic_cast|explicit|export|final|friend|mutable|namespace|new|noexcept|not|not_eq|nullptr|operator|or|or_eq|override|private|protected|public|reinterpret_cast|requires|static_assert|static_cast|template|this|thread_local|throw|try|typeid|typename|using|virtual|wchar_t|char8_t|char16_t|char32_t|xor|xor_eq`;
 
+const GO_KEYWORDS =
+  "break|case|chan|const|continue|default|defer|else|fallthrough|for|func|go|goto|if|import|interface|map|package|range|return|select|struct|switch|type|var|true|false|nil|iota|any|bool|byte|complex64|complex128|error|float32|float64|int|int8|int16|int32|int64|rune|string|uint|uint8|uint16|uint32|uint64|uintptr|make|new|len|cap|append|copy|close|delete|panic|recover";
+
+const RUST_KEYWORDS =
+  "as|async|await|break|const|continue|crate|dyn|else|enum|extern|false|fn|for|if|impl|in|let|loop|match|mod|move|mut|pub|ref|return|self|Self|static|struct|super|trait|true|type|unsafe|use|where|while|bool|char|str|u8|u16|u32|u64|u128|usize|i8|i16|i32|i64|i128|isize|f32|f64|Option|Some|None|Result|Ok|Err|String|Vec|Box|Rc|Arc";
+
+const CSHARP_KEYWORDS =
+  "abstract|as|async|await|base|bool|break|byte|case|catch|char|checked|class|const|continue|decimal|default|delegate|do|double|else|enum|event|explicit|extern|false|finally|fixed|float|for|foreach|goto|if|implicit|in|init|int|interface|internal|is|lock|long|namespace|new|null|object|operator|out|override|params|partial|private|protected|public|readonly|record|ref|required|return|sbyte|sealed|short|sizeof|stackalloc|static|string|struct|switch|this|throw|true|try|typeof|uint|ulong|unchecked|unsafe|ushort|using|var|virtual|void|volatile|where|while|yield|from|select|orderby|group|join";
+
 const C_STRING = `"(?:\\\\.|[^"\\\\\\n])*"|'(?:\\\\.|[^'\\\\\\n])*'`;
 
 const PY_STRING = `(?:[frbuFRBU]{0,2})(?:"""[\\s\\S]*?"""|'''[\\s\\S]*?'''|"(?:\\\\.|[^"\\\\\\n])*"|'(?:\\\\.|[^'\\\\\\n])*')`;
@@ -43,6 +52,12 @@ function familyFor(language) {
       return "c";
     case "cpp":
       return "cpp";
+    case "go":
+      return "go";
+    case "rust":
+      return "rust";
+    case "csharp":
+      return "csharp";
     case "css":
     case "scss":
     case "less":
@@ -109,6 +124,39 @@ function rulesFor(family) {
         [NUM, "num"],
         [`\\b(?:${CPP_KEYWORDS})\\b`, "kw"],
         ["\\b[a-z_]\\w*(?=\\s*\\()", "fn"],
+        ["\\b[A-Z][A-Za-z0-9_]*\\b", "type"],
+      ];
+    case "go":
+      return [
+        ["/\\*[\\s\\S]*?\\*/", "cmt"],
+        ["//[^\\n]*", "cmt"],
+        [JS_STRING, "str"],
+        [NUM, "num"],
+        [`\\b(?:${GO_KEYWORDS})\\b`, "kw"],
+        ["\\b[a-zA-Z_]\\w*(?=\\s*\\()", "fn"],
+        ["\\b[A-Z][A-Za-z0-9_]*\\b", "type"],
+      ];
+    case "rust":
+      return [
+        ["/\\*[\\s\\S]*?\\*/", "cmt"],
+        ["//[^\\n]*", "cmt"],
+        ["#!?\\[[^\\]]*\\]", "dec"],
+        [C_STRING, "str"],
+        ["'[a-zA-Z_][\\w]*\\b", "dec"],
+        [NUM, "num"],
+        [`\\b(?:${RUST_KEYWORDS})\\b`, "kw"],
+        ["\\b[a-z_]\\w*!?(?=\\s*[!(])", "fn"],
+        ["\\b[A-Z][A-Za-z0-9_]*\\b", "type"],
+      ];
+    case "csharp":
+      return [
+        ["/\\*[\\s\\S]*?\\*/", "cmt"],
+        ["//[^\\n]*", "cmt"],
+        ["^[ \\t]*#[ \\t]*[a-zA-Z_][\\w]*[^\\n]*", "dec"],
+        ['"""[\\s\\S]*?"""|@"(?:""|[^"])*"|"(?:\\\\.|[^"\\\\\\n])*"|\'(?:\\\\.|[^\'\\\\\\n])*\'', "str"],
+        [NUM, "num"],
+        [`\\b(?:${CSHARP_KEYWORDS})\\b`, "kw"],
+        ["\\b[a-zA-Z_]\\w*(?=\\s*\\()", "fn"],
         ["\\b[A-Z][A-Za-z0-9_]*\\b", "type"],
       ];
     case "clike":
@@ -247,7 +295,8 @@ export function highlightCode(code, language) {
 }
 
 export const HIGHLIGHT_LANGS = new Set([
-  "python", "javascript", "jsx", "typescript", "tsx", "java", "c", "cpp", "json",
+  "python", "javascript", "jsx", "typescript", "tsx", "java", "c", "cpp",
+  "go", "rust", "csharp", "json",
   "css", "scss", "less", "html", "xml", "markdown", "yaml",
   "ini", "toml", "env", "bash", "batch", "powershell", "sql",
 ]);

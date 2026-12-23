@@ -246,3 +246,36 @@ test("highlightCode supports Java keywords, annotations, comments, and strings",
   assert.ok(lines[2].some((t) => t.text === "// comment" && t.cls === "cmt"));
   assert.ok(lines[3].some((t) => t.text === '"ok"' && t.cls === "str"));
 });
+
+test("highlightCode supports Go, Rust, and C# keywords, attributes, comments, and strings", () => {
+  assert.ok(HIGHLIGHT_LANGS.has("go"));
+  assert.ok(HIGHLIGHT_LANGS.has("rust"));
+  assert.ok(HIGHLIGHT_LANGS.has("csharp"));
+
+  const goLines = highlightCode(
+    'package main\n// server\nfunc Serve(msg string) {\n  go fmt.Println("hi")\n}',
+    "go",
+  );
+  assert.ok(goLines[0].some((t) => t.text === "package" && t.cls === "kw"));
+  assert.ok(goLines[1].some((t) => t.text === "// server" && t.cls === "cmt"));
+  assert.ok(goLines[2].some((t) => t.text === "func" && t.cls === "kw"));
+  assert.ok(goLines[3].some((t) => t.text === '"hi"' && t.cls === "str"));
+
+  const rustLines = highlightCode(
+    '#[derive(Debug)]\npub async fn run() -> Result<(), String> {\n  println!("ok");\n}',
+    "rust",
+  );
+  assert.ok(rustLines[0].some((t) => t.text === "#[derive(Debug)]" && t.cls === "dec"));
+  assert.ok(rustLines[1].some((t) => t.text === "async" && t.cls === "kw"));
+  assert.ok(rustLines[1].some((t) => t.text === "fn" && t.cls === "kw"));
+  assert.ok(rustLines[2].some((t) => t.text === '"ok"' && t.cls === "str"));
+
+  const csLines = highlightCode(
+    'namespace Acme.App;\n// service\npublic sealed class Api {\n  public async Task Run() { await Task.Delay(1); }\n}',
+    "csharp",
+  );
+  assert.ok(csLines[0].some((t) => t.text === "namespace" && t.cls === "kw"));
+  assert.ok(csLines[1].some((t) => t.text === "// service" && t.cls === "cmt"));
+  assert.ok(csLines[2].some((t) => t.text === "sealed" && t.cls === "kw"));
+  assert.ok(csLines[3].some((t) => t.text === "async" && t.cls === "kw"));
+});

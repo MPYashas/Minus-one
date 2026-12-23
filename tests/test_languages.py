@@ -267,8 +267,8 @@ public class OrderController {
         breakdown = {b["id"]: b for b in s["language_breakdown"]}
         self.assertTrue(breakdown["python"]["supported"])
         self.assertTrue(breakdown["java"]["supported"])
-        self.assertFalse(breakdown["go"]["supported"])
-        self.assertEqual(breakdown["go"]["status"], "unsupported")
+        self.assertTrue(breakdown["go"]["supported"])
+        self.assertEqual(breakdown["go"]["status"], "supported")
         self.assertFalse(breakdown["cobol"]["supported"])
         self.assertEqual(breakdown["cobol"]["status"], "planned")
         self.assertNotIn("config", breakdown)

@@ -124,6 +124,37 @@ def _build_context(result: AnalysisResult) -> str:
         for err in parse_errs[:5]:
             lines.append(f"  - {err.get('file')}: {err.get('error')}")
 
+    proj_meta = s.get("project_metadata") or {}
+    if proj_meta.get("go_modules"):
+        lines.append("\nGo modules (go.mod):")
+        for gm in proj_meta["go_modules"][:10]:
+            req_count = len(gm.get("requires") or [])
+            lines.append(
+                f"  - {gm.get('module') or gm.get('file')} (go {gm.get('go_version') or '?'}, {req_count} required module(s))"
+            )
+    if proj_meta.get("cargo_packages"):
+        lines.append("\nRust Cargo packages (Cargo.toml):")
+        for cp in proj_meta["cargo_packages"][:10]:
+            deps = ", ".join((cp.get("dependencies") or [])[:10])
+            ws = cp.get("workspace_members") or []
+            detail = f"deps: {deps}" if deps else "no listed deps"
+            if ws:
+                detail += f"; workspace members: {', '.join(ws[:8])}"
+            lines.append(f"  - {cp.get('name') or cp.get('file')} v{cp.get('version') or '?'} ({detail})")
+    if proj_meta.get("csharp_projects"):
+        lines.append("\nC# projects (.csproj):")
+        for cs in proj_meta["csharp_projects"][:10]:
+            tfs = ", ".join(cs.get("target_frameworks") or []) or "?"
+            prefs = [p for p in (cs.get("project_references") or [])[:6]]
+            pkgs = [p.get("name") for p in (cs.get("package_references") or [])[:6] if p.get("name")]
+            extra = []
+            if prefs:
+                extra.append(f"project refs: {', '.join(prefs)}")
+            if pkgs:
+                extra.append(f"packages: {', '.join(pkgs)}")
+            extra_str = f"; {'; '.join(extra)}" if extra else ""
+            lines.append(f"  - {cs.get('name')} ({tfs}{extra_str})")
+
     return "\n".join(lines)
 
 
@@ -137,6 +168,7 @@ SYSTEM_PROMPT = textwrap.dedent("""\
     - Do not invent function names, class names, or file paths.
     - Do not treat unresolved, external, macro-generated, or dynamic relationships as confirmed facts.
     - For C/C++, note static analysis limitations when compilation flags or preprocessor context are unavailable.
+    - For Go, Rust, and C#, note limitations where macro expansion, implicit interface satisfaction, or full compiler/Roslyn type resolution is unavailable.
     - Keep answers concise and developer-friendly.
     - Use Markdown (code blocks, bullet lists) where it helps readability.
 """)

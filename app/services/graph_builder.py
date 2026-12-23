@@ -28,15 +28,177 @@ def classify_layer(path: str) -> str:
     return "Core"
 
 
-def build_graphs(file_infos: list[dict]) -> tuple[Graph, Graph, Graph]:
+def build_graphs(
+    file_infos: list[dict],
+    project_metadata: dict | None = None,
+) -> tuple[Graph, Graph, Graph]:
     return (
-        _build_architecture_map(file_infos),
-        _build_dependency_graph(file_infos),
+        _build_architecture_map(file_infos, project_metadata),
+        _build_dependency_graph(file_infos, project_metadata),
         _build_knowledge_graph(file_infos),
     )
 
 
-def _build_architecture_map(file_infos: list[dict]) -> Graph:
+def _go_module_prefixes(project_metadata: dict | None) -> list[tuple[str, str]]:
+    if not project_metadata:
+        return []
+    out: list[tuple[str, str]] = []
+    for gm in project_metadata.get("go_modules") or []:
+        mod = (gm.get("module") or "").strip().rstrip("/")
+        mod_dir = (gm.get("dir") or "").strip("/")
+        if mod:
+            out.append((mod, mod_dir))
+    out.sort(key=lambda item: -len(item[0]))
+    return out
+
+
+def _resolve_go_import_to_files(
+    module: str,
+    go_prefixes: list[tuple[str, str]],
+    dir_to_go_files: dict[str, list[str]],
+) -> list[str]:
+    clean = module.strip().rstrip("/")
+    for mod_prefix, mod_dir in go_prefixes:
+        if clean == mod_prefix or clean.startswith(mod_prefix + "/"):
+            suffix = clean[len(mod_prefix) :].lstrip("/")
+            rel_dir = f"{mod_dir}/{suffix}".strip("/") if mod_dir else suffix
+            return list(dir_to_go_files.get(rel_dir, []))
+    return []
+
+
+def _resolve_rust_mod_to_file(source_file: str, mod_name: str, file_set: set[str]) -> str | None:
+    src_path = PurePosixPath(source_file)
+    parent = src_path.parent
+    parent_str = "" if str(parent) == "." else str(parent)
+    stem = src_path.stem
+    candidates: list[str] = []
+    # Sibling file/folder
+    prefix = f"{parent_str}/" if parent_str else ""
+    candidates.append(f"{prefix}{mod_name}.rs")
+    candidates.append(f"{prefix}{mod_name}/mod.rs")
+    # Submodule under stem/ when not in lib.rs/main.rs/mod.rs
+    if stem not in ("lib", "main", "mod"):
+        candidates.append(f"{prefix}{stem}/{mod_name}.rs")
+        candidates.append(f"{prefix}{stem}/{mod_name}/mod.rs")
+    for cand in candidates:
+        if cand in file_set:
+            return cand
+    return None
+
+
+def _resolve_rust_use_to_files(source_file: str, use_path: str, file_set: set[str]) -> list[str]:
+    """Resolve `crate::`, `self::`, and `super::` Rust `use` paths (including simple `{a, b}` groups)."""
+    raw = use_path.split(" as ", 1)[0].strip()
+    if not raw:
+        return []
+
+    expanded_paths: list[str] = []
+    if "{" in raw and "}" in raw:
+        prefix, rest_part = raw.split("{", 1)
+        inner = rest_part.rsplit("}", 1)[0]
+        prefix = prefix.strip().rstrip("::")
+        for item in inner.split(","):
+            leaf = item.split(" as ", 1)[0].strip()
+            if not leaf or leaf == "self":
+                if prefix:
+                    expanded_paths.append(prefix)
+            elif leaf != "*":
+                expanded_paths.append(f"{prefix}::{leaf}" if prefix else leaf)
+    else:
+        expanded_paths.append(raw)
+
+    src_dir = PurePosixPath(source_file).parent
+    src_dir_str = "" if str(src_dir) == "." else str(src_dir)
+    resolved: list[str] = []
+    seen: set[str] = set()
+
+    for path_expr in expanded_paths[:16]:
+        clean = path_expr.strip().rstrip("::")
+        parts = [p for p in clean.split("::") if p and p != "*"]
+        if not parts:
+            continue
+
+        roots: list[str] = []
+        rest: list[str] = []
+        if parts[0] == "crate":
+            rest = parts[1:]
+            if "src/" in source_file:
+                roots.append(source_file.split("src/", 1)[0] + "src")
+            roots.extend([src_dir_str, ""])
+        elif parts[0] == "self":
+            rest = parts[1:]
+            roots = [src_dir_str]
+        elif parts[0] == "super":
+            cur = src_dir
+            idx = 0
+            while idx < len(parts) and parts[idx] == "super":
+                cur = cur.parent
+                idx += 1
+            cur_str = "" if str(cur) == "." else str(cur)
+            roots = [cur_str]
+            rest = parts[idx:]
+        else:
+            continue
+
+        found: str | None = None
+        for root in roots:
+            for length in range(len(rest), 0, -1):
+                sub = "/".join(rest[:length])
+                base = f"{root}/{sub}" if root else sub
+                for cand in (f"{base}.rs", f"{base}/mod.rs"):
+                    if cand in file_set:
+                        found = cand
+                        break
+                if found:
+                    break
+            if found:
+                break
+        if found and found not in seen:
+            seen.add(found)
+            resolved.append(found)
+    return resolved
+
+
+def _resolve_csproj_dir_edges(
+    project_metadata: dict | None,
+    nodes_map: dict[str, Node],
+) -> list[tuple[str, str]]:
+    """Resolve `.csproj` `ProjectReference` links between repository directories."""
+    if not project_metadata:
+        return []
+    edges: list[tuple[str, str]] = []
+    for proj in project_metadata.get("csharp_projects") or []:
+        src_dir = (proj.get("dir") or "").strip("/") or "."
+        if src_dir not in nodes_map:
+            continue
+        base_parts = () if src_dir == "." else PurePosixPath(src_dir).parts
+        for ref in proj.get("project_references") or []:
+            norm = ref.replace("\\", "/")
+            # Collapse relative `../Other/Other.csproj` safely
+            stack = list(base_parts)
+            valid = True
+            for part in PurePosixPath(norm).parent.parts:
+                if part in ("", "."):
+                    continue
+                if part == "..":
+                    if not stack:
+                        valid = False
+                        break
+                    stack.pop()
+                else:
+                    stack.append(part)
+            if not valid:
+                continue
+            target_dir = "/".join(stack) if stack else "."
+            if target_dir != src_dir and target_dir in nodes_map:
+                edges.append((src_dir, target_dir))
+    return edges
+
+
+def _build_architecture_map(
+    file_infos: list[dict],
+    project_metadata: dict | None = None,
+) -> Graph:
     nodes_map: dict[str, Node] = {}
     edges_set: set[tuple[str, str]] = set()
 
@@ -73,6 +235,8 @@ def _build_architecture_map(file_infos: list[dict]) -> Graph:
     package_to_dirs: dict[str, set[str]] = {}
     file_set: set[str] = set()
     basename_to_files: dict[str, list[str]] = {}
+    dir_to_go_files: dict[str, list[str]] = {}
+    go_prefixes = _go_module_prefixes(project_metadata)
     for info in file_infos:
         rel = info["file"]
         path = PurePosixPath(rel)
@@ -80,6 +244,9 @@ def _build_architecture_map(file_infos: list[dict]) -> Graph:
         file_to_dir[rel] = directory
         file_set.add(rel)
         basename_to_files.setdefault(path.name, []).append(rel)
+        if info.get("language_id") == "go":
+            go_dir = "" if directory == "." else directory
+            dir_to_go_files.setdefault(go_dir, []).append(rel)
         module_to_dir[info["module"]] = directory
         for cls in info.get("classes", []):
             if cls.get("fqn"):
@@ -95,13 +262,26 @@ def _build_architecture_map(file_infos: list[dict]) -> Graph:
             continue
         for imported in info["imports"]:
             mod = imported["module"]
+            itype = imported.get("type")
             target_dirs: list[str] = []
-            if imported.get("type") == "include":
+            if itype == "include":
                 inc_file = _resolve_include_to_file(
                     source_file, mod, imported.get("include_kind"), file_set, basename_to_files
                 )
                 if inc_file and inc_file in file_to_dir:
                     target_dirs.append(file_to_dir[inc_file])
+            elif itype == "go_import":
+                for gf in _resolve_go_import_to_files(mod, go_prefixes, dir_to_go_files):
+                    if gf in file_to_dir:
+                        target_dirs.append(file_to_dir[gf])
+            elif itype == "rust_mod":
+                rm = _resolve_rust_mod_to_file(source_file, mod, file_set)
+                if rm and rm in file_to_dir:
+                    target_dirs.append(file_to_dir[rm])
+            elif itype == "rust_use":
+                for ru in _resolve_rust_use_to_files(source_file, mod, file_set):
+                    if ru in file_to_dir:
+                        target_dirs.append(file_to_dir[ru])
             elif imported.get("wildcard") and mod in package_to_dirs:
                 target_dirs.extend(sorted(package_to_dirs[mod]))
             else:
@@ -119,6 +299,10 @@ def _build_architecture_map(file_infos: list[dict]) -> Graph:
         if info.get("is_entry_point"):
             nodes_map[source_dir].metadata["has_entry_point"] = True
 
+    for src_dir, target_dir in _resolve_csproj_dir_edges(project_metadata, nodes_map):
+        if len(edges_set) < MAX_GRAPH_EDGES:
+            edges_set.add((src_dir, target_dir))
+
     edges = [
         Edge(source=source, target=target, type="depends_on")
         for source, target in edges_set
@@ -126,7 +310,10 @@ def _build_architecture_map(file_infos: list[dict]) -> Graph:
     return Graph(nodes=list(nodes_map.values()), edges=edges)
 
 
-def _build_dependency_graph(file_infos: list[dict]) -> Graph:
+def _build_dependency_graph(
+    file_infos: list[dict],
+    project_metadata: dict | None = None,
+) -> Graph:
     nodes_map: dict[str, Node] = {}
     edges_map: dict[tuple[str, str], int] = {}
     external_packages: set[str] = set()
@@ -134,6 +321,8 @@ def _build_dependency_graph(file_infos: list[dict]) -> Graph:
     package_to_files: dict[str, list[str]] = {}
     file_set: set[str] = set()
     basename_to_files: dict[str, list[str]] = {}
+    dir_to_go_files: dict[str, list[str]] = {}
+    go_prefixes = _go_module_prefixes(project_metadata)
 
     for info in file_infos:
         if len(nodes_map) >= MAX_GRAPH_NODES:
@@ -141,6 +330,10 @@ def _build_dependency_graph(file_infos: list[dict]) -> Graph:
         rel = info["file"]
         file_set.add(rel)
         basename_to_files.setdefault(PurePosixPath(rel).name, []).append(rel)
+        if info.get("language_id") == "go":
+            parent = PurePosixPath(rel).parent
+            go_dir = "" if str(parent) == "." else str(parent)
+            dir_to_go_files.setdefault(go_dir, []).append(rel)
         module_to_file[info["module"]] = rel
         for cls in info.get("classes", []):
             if cls.get("fqn"):
@@ -166,20 +359,29 @@ def _build_dependency_graph(file_infos: list[dict]) -> Graph:
             continue
         for imported in info["imports"]:
             module = imported["module"]
+            itype = imported.get("type")
             target_files: list[str] = []
-            if imported.get("type") == "include":
+            if itype == "include":
                 inc_file = _resolve_include_to_file(
                     source_file, module, imported.get("include_kind"), file_set, basename_to_files
                 )
                 if inc_file:
                     target_files.append(inc_file)
+            elif itype == "go_import":
+                target_files.extend(_resolve_go_import_to_files(module, go_prefixes, dir_to_go_files))
+            elif itype == "rust_mod":
+                rm = _resolve_rust_mod_to_file(source_file, module, file_set)
+                if rm:
+                    target_files.append(rm)
+            elif itype == "rust_use":
+                target_files.extend(_resolve_rust_use_to_files(source_file, module, file_set))
             elif imported.get("wildcard") and module in package_to_files:
                 target_files.extend(package_to_files[module])
             else:
                 tf = _resolve_import_to_file(module, module_to_file)
                 if tf:
                     target_files.append(tf)
-                elif imported.get("type") == "static_import" and "." in module:
+                elif itype == "static_import" and "." in module:
                     tf = _resolve_import_to_file(module.rsplit(".", 1)[0], module_to_file)
                     if tf:
                         target_files.append(tf)
@@ -194,9 +396,19 @@ def _build_dependency_graph(file_infos: list[dict]) -> Graph:
                             edges_map[edge_key] = 1
                 continue
 
-            if imported.get("type") == "include":
+            if itype == "include":
                 # Keep full header name for C/C++ includes (e.g. `stdio.h`, `sys/types.h`, `vector`)
                 package = module[:256]
+            elif itype == "go_import":
+                # Keep full import path for Go packages (e.g. `fmt`, `net/http`, `github.com/gin-gonic/gin`)
+                package = module[:256]
+            elif itype == "rust_use":
+                crate_root = module.split("::", 1)[0].split("{", 1)[0].strip()
+                if crate_root in ("crate", "self", "super", ""):
+                    continue
+                package = crate_root[:256]
+            elif itype == "rust_mod":
+                continue
             else:
                 package = module.split(".")[0].split("/")[0][:256]
             if not package or package.startswith("."):
@@ -286,7 +498,11 @@ def _build_knowledge_graph(file_infos: list[dict]) -> Graph:
                 ],
                 "decorators": cls.get("decorators", [])[:32],
             }
-            for opt_key in ("kind", "language", "namespace", "visibility", "is_template", "template_params", "is_abstract", "fields"):
+            for opt_key in (
+                "kind", "language", "namespace", "visibility", "is_template",
+                "template_params", "is_abstract", "is_static", "is_sealed",
+                "is_partial", "fields",
+            ):
                 if cls.get(opt_key) not in (None, "", []):
                     cls_meta[opt_key] = cls[opt_key][:32] if opt_key == "fields" else cls[opt_key]
             if not add_node(Node(
@@ -329,6 +545,8 @@ def _build_knowledge_graph(file_infos: list[dict]) -> Graph:
                 "param_types", "is_static", "is_virtual", "is_pure_virtual",
                 "is_constructor", "is_destructor", "is_operator", "is_template",
                 "template_params", "is_declaration", "type_references",
+                "receiver", "trait_impl", "is_unsafe", "is_test", "is_proc_macro",
+                "is_extension_method", "concurrency", "rust_metadata", "cs_metadata",
             ):
                 if function.get(opt_key) not in (None, "", []):
                     fn_meta[opt_key] = function[opt_key]
@@ -351,6 +569,9 @@ def _build_knowledge_graph(file_infos: list[dict]) -> Graph:
                 qual_key = f"{function['namespace']}::{function['name']}"[:512]
                 if qual_key not in all_symbols or not function.get("is_declaration"):
                     all_symbols[qual_key] = fqn
+                dot_key = f"{function['namespace']}.{function['name']}"[:512]
+                if dot_key not in all_symbols or not function.get("is_declaration"):
+                    all_symbols[dot_key] = fqn
             add_edge(file_id, fqn, "defines")
             for call in function.get("calls", [])[:32]:
                 add_edge(fqn, f"ref:{call[:512]}", "calls")

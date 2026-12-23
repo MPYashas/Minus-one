@@ -131,7 +131,7 @@ function AppShell({ onMeshModeChange }) {
             ? ` Detected unsupported language(s): ${unsupported.join(", ")}.`
             : "";
           throw new Error(
-            `This repository is empty or contains no supported Python, JavaScript/TypeScript, Java, C, or C++ files.${extra}`
+            `This repository is empty or contains no supported Python, JavaScript/TypeScript, Java, C, C++, Go, Rust, or C# files.${extra}`
           );
         }
 

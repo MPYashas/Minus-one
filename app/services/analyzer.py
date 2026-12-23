@@ -3,6 +3,13 @@ from pathlib import Path
 
 from app.models.schemas import AnalysisResult, MAX_GRAPH_EDGES, MAX_GRAPH_NODES
 from app.services import graph_builder
+from app.services.parsers.project_metadata import (
+    empty_project_metadata,
+    parse_cargo_toml,
+    parse_csproj,
+    parse_go_mod,
+    parse_sln,
+)
 from app.services.parsers.registry import default_registry
 
 
@@ -18,6 +25,9 @@ JS_EXTS = {".js", ".jsx", ".ts", ".tsx", ".mjs", ".cjs"}
 JAVA_EXTS = {".java"}
 C_EXTS = {".c", ".h"}
 CPP_EXTS = {".cpp", ".cc", ".cxx", ".hpp", ".hh", ".hxx"}
+GO_EXTS = {".go"}
+RUST_EXTS = {".rs"}
+CSHARP_EXTS = {".cs"}
 CODE_EXTS = (
     default_registry.supported_extensions()
     | PYTHON_EXTS
@@ -25,17 +35,23 @@ CODE_EXTS = (
     | JAVA_EXTS
     | C_EXTS
     | CPP_EXTS
+    | GO_EXTS
+    | RUST_EXTS
+    | CSHARP_EXTS
 )
 # Extensions retained for the source viewer (beyond code files)
 TEXT_EXTS = {
     ".json", ".yml", ".yaml", ".toml", ".ini", ".cfg", ".conf",
     ".md", ".txt", ".css", ".scss", ".less", ".html", ".htm",
     ".xml", ".svg", ".sh", ".bat", ".ps1", ".sql", ".env",
-    ".properties", ".gradle",
+    ".properties", ".gradle", ".mod", ".sum", ".csproj", ".sln",
+    ".props", ".targets",
 }
 MARKER_FILES = {
     ".gitignore", ".dockerignore", ".editorconfig", ".npmrc",
     ".eslintrc", ".prettierrc", "Dockerfile", "Makefile", "pom.xml",
+    "go.mod", "go.sum", "Cargo.toml", "Cargo.lock",
+    "Directory.Build.props", "Directory.Build.targets",
 }
 
 MAX_FILES = 5000
@@ -53,6 +69,10 @@ EXT_LANGUAGE = {
     ".c": "c", ".h": "c",
     ".cpp": "cpp", ".cc": "cpp", ".cxx": "cpp",
     ".hpp": "cpp", ".hh": "cpp", ".hxx": "cpp",
+    ".go": "go", ".mod": "go", ".sum": "text",
+    ".rs": "rust",
+    ".cs": "csharp", ".csproj": "xml", ".sln": "text",
+    ".props": "xml", ".targets": "xml",
     ".json": "json", ".css": "css", ".scss": "scss", ".less": "less",
     ".html": "html", ".htm": "html", ".md": "markdown", ".yml": "yaml",
     ".yaml": "yaml", ".toml": "toml", ".ini": "ini", ".cfg": "ini",
@@ -87,6 +107,7 @@ def analyze(repo_path: Path, repo_name: str | None = None) -> tuple[AnalysisResu
     file_infos = []
     source_files: dict[str, str] = {}
     file_index: list[dict] = []
+    project_metadata = empty_project_metadata()
     file_count = 0
     source_bytes = 0
     view_bytes = 0
@@ -122,6 +143,24 @@ def analyze(repo_path: Path, repo_name: str | None = None) -> tuple[AnalysisResu
 
         rel_posix = relative_path.as_posix()
         extension = filepath.suffix.lower()
+        lower_name = filepath.name.lower()
+        if lower_name == "go.mod":
+            parsed_mod = parse_go_mod(filepath, repo_path)
+            if parsed_mod:
+                project_metadata["go_modules"].append(parsed_mod)
+        elif lower_name == "cargo.toml":
+            parsed_cargo = parse_cargo_toml(filepath, repo_path)
+            if parsed_cargo:
+                project_metadata["cargo_packages"].append(parsed_cargo)
+        elif extension == ".csproj":
+            parsed_cs = parse_csproj(filepath, repo_path)
+            if parsed_cs:
+                project_metadata["csharp_projects"].append(parsed_cs)
+        elif extension == ".sln":
+            parsed_sln = parse_sln(filepath, repo_path)
+            if parsed_sln:
+                project_metadata["csharp_solutions"].append(parsed_sln)
+
         detected = default_registry.detect_language(filepath)
 
         try:
@@ -204,7 +243,9 @@ def analyze(repo_path: Path, repo_name: str | None = None) -> tuple[AnalysisResu
                 "layer": graph_builder.classify_layer(rel_posix) if info else None,
             })
 
-    architecture_map, dependency_graph, knowledge_graph = graph_builder.build_graphs(file_infos)
+    architecture_map, dependency_graph, knowledge_graph = graph_builder.build_graphs(
+        file_infos, project_metadata=project_metadata
+    )
 
     total_classes = sum(len(info["classes"]) for info in file_infos)
     total_functions = sum(len(info["functions"]) for info in file_infos)
@@ -249,6 +290,7 @@ def analyze(repo_path: Path, repo_name: str | None = None) -> tuple[AnalysisResu
         "graph_limited": graph_limited,
         "walk_limited": walk_limited,
         "source_bytes": source_bytes,
+        "project_metadata": project_metadata,
     }
 
     return (
