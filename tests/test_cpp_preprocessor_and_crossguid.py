@@ -1,6 +1,5 @@
 """Regression tests for C++ preprocessor awareness, error classification, and C++17."""
 
-import os
 import tempfile
 import zipfile
 from pathlib import Path

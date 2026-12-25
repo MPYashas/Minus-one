@@ -771,6 +771,9 @@ def _build_hotspots(
 
     for dup in duplicate_report.get("groups", [])[:10]:
         loc0 = dup["locations"][0]
+        loc_summary = ", ".join(
+            f"{loc['file']}:L{loc['line_start']}" for loc in dup["locations"][:3]
+        )
         hotspots.append({
             "category": "duplication",
             "severity": "medium" if dup["cross_file"] else "low",
@@ -783,7 +786,7 @@ def _build_hotspots(
                 f"Repeated {dup['block_lines']}-line {dup['similarity_type']} block found "
                 f"{dup['occurrences_count']} times."
             ),
-            "evidence": f"Locations: {', '.join(f'{l['file']}:L{l['line_start']}' for l in dup['locations'][:3])}",
+            "evidence": f"Locations: {loc_summary}",
             "suggestion": "Extract shared logic into a reusable function or utility module.",
         })
 

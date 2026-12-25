@@ -197,7 +197,7 @@ def test_parsed_repository_reuses_python_asts_without_reparsing():
 
 
 def test_api_cross_file_scope_roundtrip(tmp_path: Path):
-    from app import dataflow_store, source_store, store
+    from app import source_store, store
     from app.services.analyzer import analyze
 
     (tmp_path / "a.py").write_text("def make_val(x):\n    y = x + 1\n    return y\n", encoding="utf-8")

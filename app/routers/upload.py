@@ -1,5 +1,4 @@
 import shutil
-import uuid
 
 from fastapi import APIRouter, File, HTTPException, UploadFile
 from starlette.concurrency import run_in_threadpool

@@ -21,7 +21,7 @@ from app import (
 )
 from app.main import app
 from app.services import analysis_cache
-from app.services.intelligence_events import create_job, subscribe, unsubscribe
+from app.services.intelligence_events import create_job
 from app.services.intelligence_orchestrator import run_intelligence_pipeline
 
 

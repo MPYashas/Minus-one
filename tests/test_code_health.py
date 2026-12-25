@@ -10,7 +10,7 @@ from fastapi.testclient import TestClient
 from app import source_store, store
 from app.main import app
 from app.services.analyzer import analyze
-from app.services.code_health import HealthThresholds, compute_advanced_health_report
+from app.services.code_health import compute_advanced_health_report
 from app.services.parsed_repository import ParsedFileRecord, ParsedRepository
 
 

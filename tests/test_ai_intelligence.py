@@ -6,7 +6,6 @@ from unittest.mock import patch
 
 from fastapi.testclient import TestClient
 
-from app import store
 from app.main import app
 from app.services import analysis_cache
 from app.services.ai_intelligence import (
