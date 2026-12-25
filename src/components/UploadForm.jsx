@@ -619,9 +619,10 @@ export default function UploadForm({
                   {savedSessions.slice(0, 6).map((sess) => {
                     const isRestoring = restoringSessionId === sess.session_id;
                     const isConfirming = confirmDeleteId === sess.session_id;
-                    const accessed = sess.last_accessed_at
-                      ? new Date(sess.last_accessed_at * 1000).toLocaleString()
-                      : "";
+                    const accessed =
+                      Number.isFinite(Number(sess.last_accessed_at)) && Number(sess.last_accessed_at) > 0
+                        ? new Date(Number(sess.last_accessed_at) * 1000).toLocaleString()
+                        : "";
                     return (
                       <div
                         key={sess.session_id}

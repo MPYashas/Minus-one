@@ -378,7 +378,7 @@ export default function SourceViewer({
             {fileMeta?.name || path.split("/").pop()}
           </span>
           {fileMeta && <Badge tone="ui">{fileMeta.language}</Badge>}
-          {fileMeta && <Badge tone="neutral">{state.file.line_count.toLocaleString()} lines</Badge>}
+          {fileMeta && <Badge tone="neutral">{(state.file?.line_count ?? 0).toLocaleString()} lines</Badge>}
           {fileMeta && <Badge tone="neutral">{fmtSize(state.file.size)}</Badge>}
           {related?.isEntry && <Badge tone="amber">entry point</Badge>}
           {activeSym && activeSym.type !== "file" && (

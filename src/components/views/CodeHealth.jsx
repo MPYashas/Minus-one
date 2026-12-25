@@ -647,7 +647,7 @@ export default function CodeHealth({ sessionId, preloadedHealth = null, onOpenFi
             <AlertTriangle className="h-4 w-4 shrink-0 text-amber-300" />
             <span>
               Repository was truncated during analysis. Metrics reflect the first{" "}
-              {health.summary.file_count.toLocaleString()} files only.
+              {(health.summary?.file_count ?? 0).toLocaleString()} files only.
             </span>
           </div>
         )}

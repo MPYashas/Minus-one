@@ -275,9 +275,9 @@ export default function DataFlowExplorer({
             <Badge tone="ui">{repoName}</Badge>
             {summary && (
               <>
-                <Badge tone="sky">{summary.functions.length.toLocaleString()} functions</Badge>
-                <Badge tone="emerald">{summary.total_nodes.toLocaleString()} data nodes</Badge>
-                <Badge tone="neutral">{summary.total_edges.toLocaleString()} flows</Badge>
+                <Badge tone="sky">{(summary.functions?.length ?? 0).toLocaleString()} functions</Badge>
+                <Badge tone="emerald">{(summary.total_nodes ?? 0).toLocaleString()} data nodes</Badge>
+                <Badge tone="neutral">{(summary.total_edges ?? 0).toLocaleString()} flows</Badge>
               </>
             )}
           </div>

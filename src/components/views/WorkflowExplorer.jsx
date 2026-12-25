@@ -471,10 +471,10 @@ export default function WorkflowExplorer({
             {payload && (
               <>
                 <Badge tone="emerald">
-                  {payload.total_workflows.toLocaleString()} workflows
+                  {(payload.total_workflows ?? 0).toLocaleString()} workflows
                 </Badge>
                 <Badge tone="neutral">
-                  {payload.total_functions_involved.toLocaleString()} functions involved
+                  {(payload.total_functions_involved ?? 0).toLocaleString()} functions involved
                 </Badge>
               </>
             )}

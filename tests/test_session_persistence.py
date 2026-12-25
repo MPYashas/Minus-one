@@ -283,6 +283,11 @@ def test_sessions_api_roundtrip_and_unauthorized_rejection(tmp_path: Path):
         body = res_restore.json()
         assert body["repo_name"] == "api-persist-repo"
         assert store.get_session(sid) is not None
+        assert body["workflows"]["total_workflows"] >= 0
+        assert "total_functions_involved" in body["workflows"]
+        assert isinstance(body["workflows"]["total_functions_involved"], int)
+        assert "languages" in body["workflows"]
+        assert "analysis_note" in body["workflows"]
 
         # Wrong token cannot delete -> 403
         res_forbidden = client.delete(

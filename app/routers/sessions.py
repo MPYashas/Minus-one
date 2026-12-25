@@ -127,8 +127,11 @@ def restore_saved_session(
         wf_payload = {
             "session_id": sid,
             "repo_name": workflows.get("repo_name", restored["repo_name"]),
+            "languages": workflows.get("languages", []),
             "total_workflows": workflows.get("total_workflows", 0),
+            "total_functions_involved": workflows.get("total_functions_involved", 0),
             "workflows": workflows.get("workflows", []),
+            "analysis_note": workflows.get("analysis_note", ""),
             "diagnostics": workflows.get("diagnostics", []),
         }
 

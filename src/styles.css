@@ -299,12 +299,8 @@
 }
 
 .mo-graph-canvas {
-  background-color: rgba(7, 23, 33, 0.22);
-  background-image: radial-gradient(
-    circle at 50% 45%,
-    rgba(38, 55, 68, 0.2) 0%,
-    rgba(7, 23, 33, 0.45) 82%
-  );
+  background-color: #071721;
+  background-image: none;
   contain: layout paint;
 }
 
