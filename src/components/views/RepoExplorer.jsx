@@ -2,6 +2,7 @@ import React, { useMemo } from "react";
 import { Folder, FolderTree, FileCode2, ExternalLink, Route, Workflow } from "lucide-react";
 import DirectoryTree from "../DirectoryTree";
 import { Badge, Button, Card, Skeleton } from "../ui/Primitives";
+import { InfoButton } from "../ui/ContextualHelp";
 import { MaskReveal } from "../ui/MotionPrimitives";
 
 export default function RepoExplorer({
@@ -83,6 +84,7 @@ export default function RepoExplorer({
     <div className="mo-view-enter flex h-full flex-col overflow-hidden bg-transparent p-4 sm:p-5">
       {/* Breadcrumb bar */}
       <div className="mo-glass-l1 mb-3.5 flex flex-wrap items-center gap-2 rounded-[12px] px-4 py-2.5 text-xs">
+        <InfoButton helpId="explorer-feature" />
         <span className="text-[11px] font-semibold tracking-wider text-[#8295A2] uppercase">
           Directory
         </span>

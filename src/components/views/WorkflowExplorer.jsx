@@ -22,6 +22,7 @@ import {
 import { getSourceFile, getWorkflowDetail, getWorkflowNode, getWorkflows } from "../../api";
 import WorkflowCanvas from "../WorkflowCanvas";
 import { Badge, Button, Card, EmptyState, Skeleton } from "../ui/Primitives";
+import { InfoButton } from "../ui/ContextualHelp";
 import { CrossfadeIcon, MaskReveal, SegmentedPillControl, ToggleSwitch } from "../ui/MotionPrimitives";
 import { highlightCode } from "../../utils/highlight";
 import { filterWorkflowGraph } from "../../utils/workflowLayout";
@@ -516,6 +517,9 @@ export default function WorkflowExplorer({
             </div>
 
             <div className="flex items-center gap-2">
+              <InfoButton helpId="workflow-feature" size="sm" />
+              <InfoButton helpId="metric-entry-points" />
+              <InfoButton helpId="action-graph-controls" />
               <div className="relative">
                 <Search className="pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-[#8295A2]" />
                 <input

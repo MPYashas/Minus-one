@@ -6,6 +6,7 @@ import KnowledgeGraph from "../KnowledgeGraph";
 import NodeDetail from "../NodeDetail";
 import SimplifiedExplorer from "../SimplifiedExplorer";
 import { SegmentedPillControl } from "../ui/MotionPrimitives";
+import { InfoButton } from "../ui/ContextualHelp";
 
 const TABS = [
   { id: "simplified", label: "Simplified Map", icon: SlidersHorizontal },
@@ -84,12 +85,27 @@ export default function ArchView({
     <div className="mo-view-enter flex h-full w-full flex-col overflow-hidden bg-transparent">
       {/* Sub-header toolbar */}
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#A9B8C2]/18 bg-[#0C1E2A]/55 px-4 py-2.5 backdrop-blur-2xl sm:px-6">
-        <SegmentedPillControl
-          options={TABS}
-          value={activeTab}
-          onChange={setActiveTab}
-          interactionKey="arch_view_tabs"
-        />
+        <div className="flex items-center gap-2">
+          <SegmentedPillControl
+            options={TABS}
+            value={activeTab}
+            onChange={setActiveTab}
+            interactionKey="arch_view_tabs"
+          />
+          <InfoButton
+            helpId={
+              activeTab === "simplified"
+                ? "simplification-feature"
+                : activeTab === "dependencies"
+                ? "dependency-feature"
+                : activeTab === "architecture"
+                ? "architecture-feature"
+                : "metric-callers-callees"
+            }
+            size="sm"
+          />
+          <InfoButton helpId="action-graph-controls" />
+        </div>
 
         <div className="hidden items-center gap-3 text-[11px] text-[#8295A2] md:flex">
           {activeTab === "simplified" && (

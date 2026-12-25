@@ -16,6 +16,7 @@ import {
 import MinusOneWordmark from "./MinusOneWordmark";
 import ExtractionLoader from "./ExtractionLoader";
 import { Button } from "./ui/Primitives";
+import { InfoButton } from "./ui/ContextualHelp";
 import { CrossfadeIcon, MaskReveal } from "./ui/MotionPrimitives";
 import { useToast } from "./ui/ToastProvider";
 import { useMagnetic, useMotion, useSuccessPulse } from "../utils/motionSystem";
@@ -424,8 +425,9 @@ export default function UploadForm({
                         </button>
                       </div>
 
-                      <div className="mt-3 text-[11px] text-[#AAB5C5]/75">
-                        ZIP archives &amp; folders supported · Maximum size {MAX_ZIP_UPLOAD_MB} MB
+                      <div className="mt-3 flex items-center justify-center gap-1.5 text-[11px] text-[#AAB5C5]/75">
+                        <span>ZIP archives &amp; folders supported · Maximum size {MAX_ZIP_UPLOAD_MB} MB</span>
+                        <InfoButton helpId="upload-feature" />
                       </div>
 
                       {/* Selected File / Folder Pill */}
@@ -610,6 +612,7 @@ export default function UploadForm({
                   <div className="flex items-center gap-2 text-xs font-bold tracking-wider text-[#A9B8C2] uppercase">
                     <Clock className="h-3.5 w-3.5 text-cyan-300" />
                     Recent Repositories ({savedSessions.length})
+                    <InfoButton helpId="sessions-feature" />
                   </div>
                 </div>
                 <div className="divide-y divide-[#344956]/60">

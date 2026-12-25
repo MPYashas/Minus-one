@@ -15,17 +15,19 @@ import {
 } from "lucide-react";
 import { getImpact } from "../../api";
 import { Badge, Button, Card, EmptyState, PageHeader, Skeleton } from "../ui/Primitives";
+import { InfoButton } from "../ui/ContextualHelp";
 import { MaskReveal } from "../ui/MotionPrimitives";
 import { useToast } from "../ui/ToastProvider";
 import { useSuccessPulse } from "../../utils/motionSystem";
 
-function ImpactSection({ title, icon: Icon, items, emptyText, onSelectItem }) {
+function ImpactSection({ title, icon: Icon, items, emptyText, onSelectItem, helpId }) {
   return (
     <div className="space-y-3">
       <div className="flex items-center justify-between border-b border-[#344956]/70 pb-2.5">
         <div className="flex items-center gap-2 text-sm font-bold text-[#FFF3E5]">
           <Icon className="h-4 w-4 text-[#A9B8C2]" />
           <span>{title}</span>
+          {helpId && <InfoButton helpId={helpId} />}
         </div>
         <Badge tone="ui">{items.length}</Badge>
       </div>
@@ -146,6 +148,7 @@ export default function ChangeImpact({
         <PageHeader
           icon={Zap}
           title="Change Impact"
+          helpId="impact-feature"
           subtitle="Select a function, class, or file to trace upstream dependencies and downstream blast radius."
         />
 
@@ -304,6 +307,7 @@ export default function ChangeImpact({
               <ImpactSection
                 title="Affected by this change"
                 icon={ArrowUpRight}
+                helpId="metric-direct-impact"
                 items={result.affected_by_change}
                 emptyText="No other code statically references this symbol."
                 onSelectItem={analyze}
@@ -312,6 +316,7 @@ export default function ChangeImpact({
               <ImpactSection
                 title="This component depends on"
                 icon={ArrowDownRight}
+                helpId="metric-indirect-impact"
                 items={result.depends_on}
                 emptyText="No static dependencies detected."
                 onSelectItem={analyze}

@@ -18,6 +18,7 @@ import {
 } from "lucide-react";
 import { getHealth } from "../../api";
 import { Badge, Card, EmptyState, PageHeader, Skeleton } from "../ui/Primitives";
+import { InfoButton } from "../ui/ContextualHelp";
 
 const STAT_CONFIG = [
   { key: "file_count", label: "Files", icon: Files },
@@ -211,6 +212,7 @@ export default function CodeHealth({ sessionId, preloadedHealth = null, onOpenFi
         <PageHeader
           icon={HeartPulse}
           title="Code Health"
+          helpId="health-feature"
           subtitle="Coupling, fan-in/fan-out centrality, and structural complexity metrics from static analysis."
         />
 
@@ -248,6 +250,7 @@ export default function CodeHealth({ sessionId, preloadedHealth = null, onOpenFi
             <div className="flex flex-wrap items-center gap-2.5">
               <h2 className="text-lg font-bold text-[#FFF3E5]">{label}</h2>
               <Badge tone={tone}>{score} / 100</Badge>
+              <InfoButton helpId="metric-health-score" context={{ score }} />
               {health?.complexity?.average_complexity > 0 && (
                 <Badge tone="sky">Avg CC {health.complexity.average_complexity}</Badge>
               )}
@@ -309,6 +312,7 @@ export default function CodeHealth({ sessionId, preloadedHealth = null, onOpenFi
                 <div className="flex items-center gap-2 text-xs font-bold tracking-wider text-[#A9B8C2] uppercase">
                   <Gauge className="h-3.5 w-3.5 text-[#52D1C6]" />
                   Cyclomatic Complexity ({health.complexity.total_functions_measured} functions)
+                  <InfoButton helpId="metric-complexity" />
                 </div>
                 {health.complexity.approximate_languages?.length > 0 && (
                   <Badge tone="amber">
@@ -398,6 +402,7 @@ export default function CodeHealth({ sessionId, preloadedHealth = null, onOpenFi
                 <div className="flex items-center gap-2 text-xs font-bold tracking-wider text-[#A9B8C2] uppercase">
                   <Flame className="h-3.5 w-3.5 text-amber-300" />
                   Maintainability Hotspots ({health.hotspots?.length ?? 0})
+                  <InfoButton helpId="metric-hotspots" />
                 </div>
               </div>
               {!health.hotspots?.length ? (
@@ -456,6 +461,7 @@ export default function CodeHealth({ sessionId, preloadedHealth = null, onOpenFi
                 <div className="flex items-center gap-2 text-xs font-bold tracking-wider text-[#A9B8C2] uppercase">
                   <Ghost className="h-3.5 w-3.5 text-[#8BB6CC]" />
                   Conservative Dead Code ({health.dead_code?.total_findings ?? 0})
+                  <InfoButton helpId="metric-dead-code" />
                 </div>
                 {health.dead_code?.counts_by_confidence && (
                   <div className="flex items-center gap-1">
@@ -526,6 +532,7 @@ export default function CodeHealth({ sessionId, preloadedHealth = null, onOpenFi
                 <div className="flex items-center gap-2 text-xs font-bold tracking-wider text-[#A9B8C2] uppercase">
                   <Copy className="h-3.5 w-3.5 text-[#52D1C6]" />
                   Duplicate Code Groups ({health.duplicates?.total_groups ?? 0})
+                  <InfoButton helpId="metric-duplicates" />
                 </div>
                 {health.duplicates?.cross_file_groups > 0 && (
                   <Badge tone="sky">

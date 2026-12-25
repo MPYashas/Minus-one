@@ -23,6 +23,7 @@ import {
 import DirectoryTree from "../DirectoryTree";
 import DirTreemap from "../DirTreemap";
 import ExportMenu from "../ExportMenu";
+import { InfoButton } from "../ui/ContextualHelp";
 import { Badge, Button, Card, PageHeader } from "../ui/Primitives";
 
 // Tracks which analyzed repository sessions have already played their entrance counter animation
@@ -234,6 +235,7 @@ export default function Overview({
         <PageHeader
           icon={Layers}
           title="Repository Overview"
+          helpId="overview-feature"
           subtitle={
             repoFullLabel
               ? `Structural telemetry for ${repoFullLabel} across files, symbols, call relationships, and module dependencies.`
@@ -258,6 +260,7 @@ export default function Overview({
                     : "Unsupported Only"}
                 </Badge>
               )}
+              <InfoButton helpId="metric-analysis-status" />
               {(summary.language_breakdown?.length > 0
                 ? summary.language_breakdown
                 : (summary.languages || []).map((lang) => ({

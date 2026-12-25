@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Download, FileCode, Image as ImageIcon, Globe, Loader2, Check } from "lucide-react";
 import { Button } from "./ui/Primitives";
+import { InfoButton } from "./ui/ContextualHelp";
 import { CrossfadeIcon, OriginMenu, ToggleSwitch } from "./ui/MotionPrimitives";
 import { useToast } from "./ui/ToastProvider";
 import { useSuccessPulse } from "../utils/motionSystem";
@@ -150,14 +151,17 @@ export default function ExportMenu({
         ariaLabel={`Export ${visualizationName}`}
         className="absolute right-0 z-[70] mt-2 w-68 overflow-hidden p-2"
       >
-          <div className="border-b border-[#344956]/70 px-2.5 py-1.5">
-            <div className="text-[10.5px] font-bold tracking-wider text-[#8295A2] uppercase">
-              Export Visualization
+          <div className="flex items-center justify-between border-b border-[#344956]/70 px-2.5 py-1.5">
+            <div className="min-w-0">
+              <div className="text-[10.5px] font-bold tracking-wider text-[#8295A2] uppercase">
+                Export Visualization
+              </div>
+              <div className="truncate text-xs font-semibold text-[#FFF3E5]">
+                {visualizationName}
+                {detailName ? ` · ${detailName}` : ""}
+              </div>
             </div>
-            <div className="truncate text-xs font-semibold text-[#FFF3E5]">
-              {visualizationName}
-              {detailName ? ` · ${detailName}` : ""}
-            </div>
+            <InfoButton helpId="export-feature" />
           </div>
 
           <div className="mt-1.5 space-y-1">

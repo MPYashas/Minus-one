@@ -15,6 +15,7 @@ import {
 import { getDataflowGraph, getDataflowJourney, getDataflowSummary } from "../../api";
 import DataFlowCanvas from "../DataFlowCanvas";
 import { Badge, Button, Card, EmptyState, Skeleton } from "../ui/Primitives";
+import { InfoButton } from "../ui/ContextualHelp";
 import { CrossfadeIcon, MaskReveal, SegmentedPillControl } from "../ui/MotionPrimitives";
 import { filterDataflowGraph } from "../../utils/dataflowLayout";
 
@@ -255,9 +256,15 @@ export default function DataFlowExplorer({
               <ArrowRightLeft className="h-4 w-4" />
             </div>
             <div>
-              <h1 className="text-lg font-bold tracking-tight text-[#FFF3E5]">
-                Data Flow Visualization
-              </h1>
+              <div className="flex items-center gap-2">
+                <h1 className="text-lg font-bold tracking-tight text-[#FFF3E5]">
+                  Data Flow Visualization
+                </h1>
+                <InfoButton helpId="dataflow-feature" size="sm" />
+                <InfoButton helpId="metric-data-lineage" />
+                <InfoButton helpId="metric-confidence-levels" />
+                <InfoButton helpId="action-trace-journey" />
+              </div>
               <p className="mt-0.5 text-xs text-[#A9B8C2]">
                 Trace how inputs originate, transform through variables and functions, and reach return values.
               </p>

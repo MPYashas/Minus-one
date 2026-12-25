@@ -28,6 +28,7 @@ import RepoExplorer from "./views/RepoExplorer";
 import MinusOneWordmark from "./MinusOneWordmark";
 import { Badge, Button, Skeleton } from "./ui/Primitives";
 import { CrossfadeIcon, OriginMenu, SegmentedPillControl } from "./ui/MotionPrimitives";
+import { InfoButton } from "./ui/ContextualHelp";
 import { useMotion } from "../utils/motionSystem";
 import { getFileIndex, resolveSymbolNavigation } from "../api";
 import {
@@ -756,34 +757,37 @@ export default function MainLayout({
                 ariaLabel="Quick Jump Search"
                 className="mo-glass-l4 absolute right-0 z-50 mt-2 w-80 overflow-hidden p-2.5 sm:w-[420px]"
               >
-                <div className="relative flex items-center border-b border-[#344956]/70 pb-2">
-                  <Search className="pointer-events-none absolute left-2.5 h-3.5 w-3.5 text-cyan-200/80" />
-                  <input
-                    autoFocus
-                    value={quickQuery}
-                    onChange={(e) => {
-                      setQuickQuery(e.target.value);
-                      setQuickActiveIdx(0);
-                    }}
-                    onKeyDown={(e) => {
-                      if (e.key === "ArrowDown") {
-                        e.preventDefault();
-                        setQuickActiveIdx((i) => Math.min(quickResults.length - 1, i + 1));
-                      } else if (e.key === "ArrowUp") {
-                        e.preventDefault();
-                        setQuickActiveIdx((i) => Math.max(0, i - 1));
-                      } else if (e.key === "Enter" && quickResults[quickActiveIdx]) {
-                        e.preventDefault();
-                        const item = quickResults[quickActiveIdx];
-                        closeSearch();
-                        setQuickQuery("");
-                        if (item.path) openFileAndExplore(item.path, item.line);
-                        else if (item.id) navigate("impact", { nodeId: item.id });
-                      }
-                    }}
-                    placeholder="Jump to file, class, or function…"
-                    className="w-full rounded-[8px] bg-[#071721]/85 py-2 pr-3 pl-8 text-xs text-[#FFF3E5] placeholder:text-[#8295A2] focus:ring-1 focus:ring-cyan-300/45 focus:outline-none"
-                  />
+                <div className="flex items-center gap-1.5 border-b border-[#344956]/70 pb-2">
+                  <div className="relative flex flex-1 items-center">
+                    <Search className="pointer-events-none absolute left-2.5 h-3.5 w-3.5 text-cyan-200/80" />
+                    <input
+                      autoFocus
+                      value={quickQuery}
+                      onChange={(e) => {
+                        setQuickQuery(e.target.value);
+                        setQuickActiveIdx(0);
+                      }}
+                      onKeyDown={(e) => {
+                        if (e.key === "ArrowDown") {
+                          e.preventDefault();
+                          setQuickActiveIdx((i) => Math.min(quickResults.length - 1, i + 1));
+                        } else if (e.key === "ArrowUp") {
+                          e.preventDefault();
+                          setQuickActiveIdx((i) => Math.max(0, i - 1));
+                        } else if (e.key === "Enter" && quickResults[quickActiveIdx]) {
+                          e.preventDefault();
+                          const item = quickResults[quickActiveIdx];
+                          closeSearch();
+                          setQuickQuery("");
+                          if (item.path) openFileAndExplore(item.path, item.line);
+                          else if (item.id) navigate("impact", { nodeId: item.id });
+                        }
+                      }}
+                      placeholder="Jump to file, class, or function…"
+                      className="w-full rounded-[8px] bg-[#071721]/85 py-2 pr-3 pl-8 text-xs text-[#FFF3E5] placeholder:text-[#8295A2] focus:ring-1 focus:ring-cyan-300/45 focus:outline-none"
+                    />
+                  </div>
+                  <InfoButton helpId="action-quick-jump" />
                 </div>
                 <div className="mt-2 max-h-72 space-y-1 overflow-y-auto">
                   {quickResults.length === 0 ? (

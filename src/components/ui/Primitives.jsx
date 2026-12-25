@@ -2,6 +2,7 @@ import React from "react";
 import { Check, Loader2 } from "lucide-react";
 import { useMagnetic, useVelocityTilt } from "../../utils/motionSystem";
 import { CrossfadeIcon } from "./MotionPrimitives";
+import { InfoButton } from "./ContextualHelp";
 
 export function Card({
   className = "",
@@ -147,7 +148,7 @@ export function EmptyState({ icon: Icon, title, description, action }) {
   );
 }
 
-export function PageHeader({ icon: Icon, title, subtitle, actions }) {
+export function PageHeader({ icon: Icon, title, subtitle, actions, helpId, helpContext }) {
   return (
     <div className="mb-6 flex flex-wrap items-start justify-between gap-4">
       <div className="flex items-start gap-3.5">
@@ -157,9 +158,12 @@ export function PageHeader({ icon: Icon, title, subtitle, actions }) {
           </div>
         )}
         <div>
-          <h1 className="text-xl font-bold tracking-tight text-[#FFF3E5] sm:text-2xl">
-            {title}
-          </h1>
+          <div className="flex items-center gap-2">
+            <h1 className="text-xl font-bold tracking-tight text-[#FFF3E5] sm:text-2xl">
+              {title}
+            </h1>
+            {helpId && <InfoButton helpId={helpId} context={helpContext} size="sm" />}
+          </div>
           {subtitle && (
             <p className="mt-1 text-sm leading-relaxed text-[#A9B8C2]">{subtitle}</p>
           )}

@@ -2,6 +2,7 @@ import React, { useState, useRef, useEffect } from "react";
 import { Sparkles, Send, AlertCircle, RotateCcw, Copy, Check, FileCode2 } from "lucide-react";
 import { askAI, clearAIHistory, getAIHistory } from "../../api";
 import { Badge, Button, Card, PageHeader, Skeleton } from "../ui/Primitives";
+import { InfoButton } from "../ui/ContextualHelp";
 import { CrossfadeIcon, HoldToConfirmButton, MaskReveal } from "../ui/MotionPrimitives";
 import { useToast } from "../ui/ToastProvider";
 import { useSuccessPulse } from "../../utils/motionSystem";
@@ -188,21 +189,25 @@ export default function AIAssistant({ sessionId, onOpenFile }) {
         <PageHeader
           icon={Sparkles}
           title="AI Assistant"
+          helpId="ai-feature"
           subtitle="Ask architectural or symbol-level questions grounded strictly in static analysis telemetry."
           actions={
             messages.length > 0 && (
-              <HoldToConfirmButton
-                icon={RotateCcw}
-                label="Hold to Clear Chat"
-                holdingLabel="Clearing…"
-                confirmedLabel="Cleared"
-                holdDurationMs={750}
-                onConfirm={() => {
-                  setMessages([]);
-                  clearAIHistory(sessionId).catch(() => {});
-                  toast.info("Conversation cleared");
-                }}
-              />
+              <div className="flex items-center gap-1.5">
+                <InfoButton helpId="action-clear-ai" />
+                <HoldToConfirmButton
+                  icon={RotateCcw}
+                  label="Hold to Clear Chat"
+                  holdingLabel="Clearing…"
+                  confirmedLabel="Cleared"
+                  holdDurationMs={750}
+                  onConfirm={() => {
+                    setMessages([]);
+                    clearAIHistory(sessionId).catch(() => {});
+                    toast.info("Conversation cleared");
+                  }}
+                />
+              </div>
             )
           }
         />
