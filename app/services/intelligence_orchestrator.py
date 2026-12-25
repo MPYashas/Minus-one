@@ -37,6 +37,85 @@ def _restore_all_stores(session_id: str, bundle: dict[str, Any]) -> None:
     insights_store.save_insights(session_id, bundle["insights"])
 
 
+def _build_live_universe_snapshot(
+    result: AnalysisResult,
+    *,
+    include_symbols: bool = True,
+) -> dict[str, Any]:
+    """Build a bounded progressive graph snapshot from real AnalysisResult data."""
+    dep_nodes = [n for n in result.dependency_graph.nodes if n.type == "file"]
+    dep_edges = result.dependency_graph.edges
+    in_deg: dict[str, int] = {}
+    out_deg: dict[str, int] = {}
+    for e in dep_edges:
+        out_deg[e.source] = out_deg.get(e.source, 0) + 1
+        in_deg[e.target] = in_deg.get(e.target, 0) + 1
+
+    ranked_files = sorted(
+        dep_nodes,
+        key=lambda n: (-(in_deg.get(n.id, 0) + out_deg.get(n.id, 0)), n.id),
+    )[:18]
+    selected_ids = {n.id for n in ranked_files}
+
+    nodes: list[dict[str, Any]] = []
+    for n in ranked_files:
+        meta = n.metadata or {}
+        nodes.append({
+            "id": n.id,
+            "label": n.label.rsplit("/", 1)[-1],
+            "kind": "file",
+            "file": n.id,
+            "language": meta.get("language", ""),
+            "is_entry_point": bool(meta.get("is_entry_point")),
+            "degree": in_deg.get(n.id, 0) + out_deg.get(n.id, 0),
+        })
+
+    edges: list[dict[str, Any]] = []
+    for e in dep_edges:
+        if e.source in selected_ids and e.target in selected_ids and len(edges) < 28:
+            edges.append({"source": e.source, "target": e.target, "kind": e.type})
+
+    if include_symbols:
+        sym_candidates = [
+            n for n in result.knowledge_graph.nodes
+            if n.type in ("class", "function") and n.metadata.get("file") in selected_ids
+        ][:16]
+        for sn in sym_candidates:
+            meta = sn.metadata or {}
+            nodes.append({
+                "id": sn.id,
+                "label": sn.label,
+                "kind": sn.type,
+                "file": meta.get("file", ""),
+                "line_start": meta.get("line_start"),
+                "line_end": meta.get("line_end"),
+                "language": meta.get("language", ""),
+            })
+            f_id = meta.get("file")
+            if f_id in selected_ids and len(edges) < 48:
+                edges.append({"source": f_id, "target": sn.id, "kind": "defines"})
+
+        sym_ids = {n["id"] for n in nodes}
+        for ke in result.knowledge_graph.edges:
+            if ke.type == "calls" and ke.source in sym_ids and ke.target in sym_ids and len(edges) < 56:
+                edges.append({"source": ke.source, "target": ke.target, "kind": "calls"})
+
+    entry_points = [n.id for n in dep_nodes if (n.metadata or {}).get("is_entry_point")][:5]
+    top_hubs = [
+        {"file": n.id, "connections": in_deg.get(n.id, 0) + out_deg.get(n.id, 0)}
+        for n in ranked_files[:3]
+        if (in_deg.get(n.id, 0) + out_deg.get(n.id, 0)) > 0
+    ]
+    return {
+        "universe_nodes": nodes,
+        "universe_edges": edges,
+        "highlights": {
+            "entry_points": entry_points,
+            "top_hubs": top_hubs,
+        },
+    }
+
+
 def run_intelligence_pipeline(
     job: AnalysisJob,
     repo_path: Path,
@@ -127,6 +206,7 @@ def run_intelligence_pipeline(
                 stage=final_stage,
                 progress=100,
                 message="All workspaces restored and ready",
+                data=_build_live_universe_snapshot(result, include_symbols=True),
                 workspace_updates=readiness,
                 stats_updates=stats,
             )
@@ -166,6 +246,7 @@ def run_intelligence_pipeline(
                 f"Detected {', '.join(languages) if languages else 'source files'} "
                 f"across {base_stats['file_count']} files"
             ),
+            data=_build_live_universe_snapshot(result, include_symbols=False),
             stats_updates=base_stats,
             workspace_updates={
                 "overview": "READY",
@@ -183,6 +264,7 @@ def run_intelligence_pipeline(
                 f"{base_stats['class_count']} classes, and "
                 f"{base_stats['dependency_edges']} dependency edges"
             ),
+            data=_build_live_universe_snapshot(result, include_symbols=True),
             workspace_updates={
                 "function_map": "READY",
                 "dependency_graph": "READY",

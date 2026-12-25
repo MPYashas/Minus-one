@@ -279,6 +279,7 @@ function AppShell({ onMeshModeChange }) {
         await new Promise((resolve, reject) => {
           let settled = false;
           let pollTimer = null;
+          let consecutivePollErrors = 0;
 
           const finish = (fn, val) => {
             if (settled) return;
@@ -296,6 +297,7 @@ function AppShell({ onMeshModeChange }) {
               const nextLog = ev.message && !prevLog.some((item) => item.message === ev.message)
                 ? [...prevLog.slice(-14), { seq: ev.seq, message: ev.message, stage: ev.stage }]
                 : prevLog;
+              const evData = ev.data || {};
               return {
                 stage: ev.stage || ev.status || prev?.stage,
                 progress: ev.progress ?? prev?.progress ?? 0,
@@ -307,6 +309,9 @@ function AppShell({ onMeshModeChange }) {
                 },
                 warnings: ev.warnings || prev?.warnings || [],
                 cacheHit: Boolean(ev.cache_hit || prev?.cacheHit),
+                universeNodes: evData.universe_nodes || prev?.universeNodes || [],
+                universeEdges: evData.universe_edges || prev?.universeEdges || [],
+                highlights: evData.highlights || prev?.highlights || null,
                 activityLog: nextLog,
               };
             });
@@ -330,9 +335,16 @@ function AppShell({ onMeshModeChange }) {
             if (settled || currentRunId !== runIdRef.current) return;
             try {
               const snap = await getIntelligenceStatus(analysisId);
+              consecutivePollErrors = 0;
               applySnapshot(snap);
-            } catch {
-              // Ignore transient poll errors while job is running
+            } catch (pollErr) {
+              consecutivePollErrors += 1;
+              if (consecutivePollErrors >= 5) {
+                finish(
+                  reject,
+                  new Error(pollErr?.message || "Lost connection to the analysis job.")
+                );
+              }
             }
           }, 900);
         });

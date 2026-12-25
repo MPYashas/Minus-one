@@ -15,14 +15,14 @@ const BOOST_EDGE_COLORS = Array.from({ length: BOOST_EDGE_STEPS }, (_, i) => {
 
 const SPOKE_STEPS = 5;
 const SPOKE_COLORS = Array.from({ length: SPOKE_STEPS }, (_, i) => {
-  const alpha = (0.05 + (i / (SPOKE_STEPS - 1)) * 0.22).toFixed(3);
-  return `rgba(169, 184, 194, ${alpha})`;
+  const alpha = (0.08 + (i / (SPOKE_STEPS - 1)) * 0.28).toFixed(3);
+  return `rgba(103, 232, 249, ${alpha})`;
 });
 
 const HALO_STEPS = 4;
 const HALO_COLORS = Array.from({ length: HALO_STEPS }, (_, i) => {
-  const alpha = (0.05 + (i / (HALO_STEPS - 1)) * 0.1).toFixed(3);
-  return `rgba(169, 184, 194, ${alpha})`;
+  const alpha = (0.06 + (i / (HALO_STEPS - 1)) * 0.14).toFixed(3);
+  return `rgba(45, 212, 191, ${alpha})`;
 });
 
 const CORE_STEPS = 5;
@@ -79,6 +79,9 @@ export default function InteractiveMesh({ performanceMode = "normal" }) {
     let dpr = 1;
     let graphBlend = modeRef.current === "graph" ? 1 : 0;
     let introReveal = modeRef.current === "intro" ? 0.04 : 1;
+    let wavePhase = 0;
+    let parallaxX = 0;
+    let parallaxY = 0;
 
     const cursor = {
       x: -9999,
@@ -212,49 +215,71 @@ export default function InteractiveMesh({ performanceMode = "normal" }) {
       const motionScale = (1 - graphBlend * 0.55) * (currentMode === "intro" ? 0.78 : dragBoost);
       const dtFrames = Math.min(2.4, Math.max(0.4, dtSec * 60));
 
-      // Smooth, responsive cursor interpolation
+      // Smooth, responsive cursor & parallax interpolation
       if (cursor.active && !isCoarsePointer && !reducedMotion) {
-        const follow = 1 - Math.exp(-20 * dtSec);
+        const follow = 1 - Math.exp(-22 * dtSec);
         cursor.x += (cursor.targetX - cursor.x) * follow;
         cursor.y += (cursor.targetY - cursor.y) * follow;
+        const targetPx = ((cursor.x - width * 0.5) / Math.max(1, width)) * 22 * (1 - graphBlend * 0.7);
+        const targetPy = ((cursor.y - height * 0.5) / Math.max(1, height)) * 22 * (1 - graphBlend * 0.7);
+        parallaxX += (targetPx - parallaxX) * follow;
+        parallaxY += (targetPy - parallaxY) * follow;
+      } else if (!reducedMotion) {
+        const decay = 1 - Math.exp(-4 * dtSec);
+        parallaxX *= 1 - decay;
+        parallaxY *= 1 - decay;
       }
 
-      const maxDist = (166 - graphBlend * 42) * (currentMode === "drag" || currentMode === "complete" ? 1.12 : 1);
+      if (!reducedMotion) {
+        wavePhase = (wavePhase + dtSec * 1.15) % (Math.PI * 2);
+      }
+
+      const maxDist = (172 - graphBlend * 44) * (currentMode === "drag" || currentMode === "complete" ? 1.14 : 1);
       const maxDistSq = maxDist * maxDist;
       const invMaxDist = 1 / maxDist;
       const maxLinksPerNode = isGraphActive ? 2 : 5;
 
-      const cursorRadius = (205 - graphBlend * 75) * (currentMode === "drag" ? 1.2 : 1);
+      const cursorRadius = (230 - graphBlend * 85) * (currentMode === "drag" ? 1.2 : 1);
       const cursorRadiusSq = cursorRadius * cursorRadius;
       const invCursorRadius = 1 / cursorRadius;
+      const repelRadius = 56;
       const cursorActive = cursor.active && !isCoarsePointer && !reducedMotion;
       const cx = cursor.x;
       const cy = cursor.y;
-      const forceScale = (0.025 - graphBlend * 0.015) * dtFrames;
+      const forceScale = (0.042 - graphBlend * 0.028) * dtFrames;
 
-      // 1. Update particles
+      // 1. Update particles (ambient drift + wave + gentle attraction / close repulsion)
       for (let i = 0; i < activeCount; i++) {
         const p = nodes[i];
         p.linkCount = 0;
         p.near = 0;
 
         if (!reducedMotion) {
-          p.phase += 0.0085 * p.depth * motionScale * dtFrames;
-          p.x += (p.vx + Math.cos(p.phase) * 0.085 * p.depth) * motionScale * dtFrames;
-          p.y += (p.vy + Math.sin(p.phase) * 0.085 * p.depth) * motionScale * dtFrames;
+          p.phase += 0.01 * p.depth * motionScale * dtFrames;
+          p.x += (p.vx + Math.cos(p.phase) * 0.1 * p.depth) * motionScale * dtFrames;
+          p.y += (p.vy + Math.sin(p.phase) * 0.1 * p.depth) * motionScale * dtFrames;
 
           if (cursorActive) {
-            const dx = cx - p.x;
-            const dy = cy - p.y;
+            const px = p.x + parallaxX * p.depth;
+            const py = p.y + parallaxY * p.depth;
+            const dx = cx - px;
+            const dy = cy - py;
             if (Math.abs(dx) < cursorRadius && Math.abs(dy) < cursorRadius) {
               const distSq = dx * dx + dy * dy;
               if (distSq > 1 && distSq < cursorRadiusSq) {
                 const dist = Math.sqrt(distSq);
                 const near = 1 - dist * invCursorRadius;
                 p.near = near;
-                const force = near * forceScale * p.depth;
-                p.x += dx * force;
-                p.y += dy * force;
+                if (dist < repelRadius) {
+                  // Gentle close-range repulsion so particles orbit instead of clumping
+                  const repel = ((repelRadius - dist) / repelRadius) * forceScale * 1.45 * p.depth;
+                  p.x -= dx * repel;
+                  p.y -= dy * repel;
+                } else {
+                  const force = near * forceScale * p.depth;
+                  p.x += dx * force;
+                  p.y += dy * force;
+                }
               }
             }
           }
@@ -323,41 +348,50 @@ export default function InteractiveMesh({ performanceMode = "normal" }) {
           }
 
           const depthAvg = (a.depth + b.depth) * 0.5;
-          const intensity = Math.min(1, closeness * depthAvg * (1 - graphBlend * 0.25));
+          const wavePulse = reducedMotion
+            ? 0
+            : Math.max(0, Math.sin(wavePhase - (a.x + a.y) * 0.004)) * 0.18 * (1 - graphBlend);
+          const intensity = Math.min(1, closeness * depthAvg * (1 - graphBlend * 0.25) + wavePulse);
+          const ax = a.x + parallaxX * a.depth;
+          const ay = a.y + parallaxY * a.depth;
+          const bx = b.x + parallaxX * b.depth;
+          const by = b.y + parallaxY * b.depth;
 
-          if (boost > 0.16) {
+          if (boost > 0.14) {
             const combined = Math.min(0.99, intensity * 0.55 + boost * 0.65);
             const idx = Math.min(BOOST_EDGE_STEPS - 1, Math.floor(combined * BOOST_EDGE_STEPS));
-            boostBuckets[idx].push(a.x, a.y, b.x, b.y);
+            boostBuckets[idx].push(ax, ay, bx, by);
           } else {
             const idx = Math.min(BASE_EDGE_STEPS - 1, Math.floor(intensity * BASE_EDGE_STEPS));
-            baseBuckets[idx].push(a.x, a.y, b.x, b.y);
+            baseBuckets[idx].push(ax, ay, bx, by);
           }
 
           if (a.linkCount >= maxLinksPerNode) break;
         }
       }
 
-      // 3. Collect particle fills into quantized buckets
+      // 3. Collect particle fills into quantized buckets (with depth parallax)
       const drawHalos = graphBlend < 0.7;
       for (let i = 0; i < activeCount; i++) {
         const p = nodes[i];
         const near = p.near;
-        const radius = p.baseRadius + near * (1.05 - graphBlend * 0.6);
+        const radius = p.baseRadius + near * (1.15 - graphBlend * 0.6);
+        const px = p.x + parallaxX * p.depth;
+        const py = p.y + parallaxY * p.depth;
 
         if (drawHalos && (near > 0.18 || p.depth > 0.82)) {
           const haloWeight = Math.min(0.99, (p.depth * 0.35 + near * 0.65) * (1 - graphBlend));
           const hIdx = Math.min(HALO_STEPS - 1, Math.floor(haloWeight * HALO_STEPS));
-          haloBuckets[hIdx].push(p.x, p.y, radius * 2.35);
+          haloBuckets[hIdx].push(px, py, radius * 2.45);
         }
 
-        if (near > 0.22 && graphBlend < 0.9) {
+        if (near > 0.2 && graphBlend < 0.9) {
           const wIdx = Math.min(WARM_STEPS - 1, Math.floor(near * WARM_STEPS));
-          warmBuckets[wIdx].push(p.x, p.y, radius);
+          warmBuckets[wIdx].push(px, py, radius);
         } else {
           const coreWeight = Math.min(0.99, p.depth * (1 - graphBlend * 0.28) + near * 0.35);
           const cIdx = Math.min(CORE_STEPS - 1, Math.floor(coreWeight * CORE_STEPS));
-          coreBuckets[cIdx].push(p.x, p.y, radius);
+          coreBuckets[cIdx].push(px, py, radius);
         }
       }
 
@@ -574,8 +608,17 @@ export default function InteractiveMesh({ performanceMode = "normal" }) {
       }
     };
 
+    const onPointerDown = (e) => {
+      if (isCoarsePointer || reducedMotion || modeRef.current === "graph") return;
+      cursor.rippleRadius = 10;
+      cursor.rippleAlpha = 0.32;
+      cursor.rippleX = e.clientX;
+      cursor.rippleY = e.clientY;
+    };
+
     window.addEventListener("resize", onResize, { passive: true });
     window.addEventListener("mousemove", onMouseMove, { passive: true });
+    window.addEventListener("pointerdown", onPointerDown, { passive: true });
     window.addEventListener("wheel", onGraphGesture, { passive: true });
     window.addEventListener("pointerdown", onGraphGesture, { passive: true });
     document.addEventListener("mouseleave", onCursorLeave, { passive: true });
@@ -600,6 +643,7 @@ export default function InteractiveMesh({ performanceMode = "normal" }) {
       }
       window.removeEventListener("resize", onResize);
       window.removeEventListener("mousemove", onMouseMove);
+      window.removeEventListener("pointerdown", onPointerDown);
       window.removeEventListener("wheel", onGraphGesture);
       window.removeEventListener("pointerdown", onGraphGesture);
       document.removeEventListener("mouseleave", onCursorLeave);
