@@ -9,6 +9,9 @@ import {
   CheckCircle2,
   Upload,
   X,
+  Clock,
+  Trash2,
+  RotateCcw,
 } from "lucide-react";
 import MinusOneWordmark from "./MinusOneWordmark";
 import ExtractionLoader from "./ExtractionLoader";
@@ -47,14 +50,20 @@ export default function UploadForm({
   isProcessing = false,
   loaderStage = "uploading",
   uploadPercent = 0,
+  liveIntelligence = null,
   sourceLabel = "",
   repoName = "",
   summaryPreview = null,
   onEnterDashboard,
   onRetry,
   onBackToUpload,
+  savedSessions = [],
+  restoringSessionId = null,
+  onRestoreSession,
+  onDeleteSession,
 }) {
   const [mode, setMode] = useState("file"); // "file" | "github"
+  const [confirmDeleteId, setConfirmDeleteId] = useState(null);
   const [selectedSource, setSelectedSource] = useState(null); // { kind: "zip", file } | { kind: "folder", entries, label, count }
   const [githubUrl, setGithubUrl] = useState("");
   const [isDragging, setIsDragging] = useState(false);
@@ -275,6 +284,7 @@ export default function UploadForm({
             repoName={repoName}
             stageHint={loaderStage}
             uploadPercent={uploadPercent}
+            liveIntelligence={liveIntelligence}
             summaryPreview={summaryPreview}
             error={error}
             onEnterDashboard={onEnterDashboard}
@@ -593,6 +603,87 @@ export default function UploadForm({
                 )}
               </div>
             </div>
+
+            {savedSessions.length > 0 && (
+              <div className="mo-glass-l2 mt-5 w-full rounded-[16px] p-4 sm:p-5">
+                <div className="mb-3 flex items-center justify-between">
+                  <div className="flex items-center gap-2 text-xs font-bold tracking-wider text-[#A9B8C2] uppercase">
+                    <Clock className="h-3.5 w-3.5 text-cyan-300" />
+                    Recent Repositories ({savedSessions.length})
+                  </div>
+                </div>
+                <div className="divide-y divide-[#344956]/60">
+                  {savedSessions.slice(0, 6).map((sess) => {
+                    const isRestoring = restoringSessionId === sess.session_id;
+                    const isConfirming = confirmDeleteId === sess.session_id;
+                    const accessed = sess.last_accessed_at
+                      ? new Date(sess.last_accessed_at * 1000).toLocaleString()
+                      : "";
+                    return (
+                      <div
+                        key={sess.session_id}
+                        className="flex flex-wrap items-center justify-between gap-3 py-2.5 text-xs"
+                      >
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center gap-2">
+                            <span className="mo-code truncate font-semibold text-white">
+                              {sess.repo_name}
+                            </span>
+                            <span
+                              className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                                sess.restorable
+                                  ? "bg-emerald-950/60 text-emerald-300 border border-emerald-700/50"
+                                  : "bg-amber-950/60 text-amber-300 border border-amber-700/50"
+                              }`}
+                            >
+                              {sess.restorable ? "Complete" : "Incomplete"}
+                            </span>
+                          </div>
+                          <div className="mt-0.5 text-[11px] text-[#8295A2]">
+                            {sess.file_count} files · {sess.function_count} functions
+                            {accessed ? ` · ${accessed}` : ""}
+                          </div>
+                        </div>
+
+                        <div className="flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            disabled={!sess.restorable || isRestoring}
+                            onClick={() => onRestoreSession?.(sess.session_id)}
+                            className="inline-flex cursor-pointer items-center gap-1.5 rounded-[8px] border border-cyan-300/35 bg-[#12263F] px-2.5 py-1 text-[11px] font-semibold text-white transition-colors hover:border-cyan-300/65 hover:bg-[#193454] disabled:cursor-not-allowed disabled:opacity-50"
+                          >
+                            <RotateCcw className={`h-3 w-3 ${isRestoring ? "animate-spin" : ""}`} />
+                            {isRestoring ? "Restoring…" : "Reopen"}
+                          </button>
+
+                          {isConfirming ? (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setConfirmDeleteId(null);
+                                onDeleteSession?.(sess.session_id);
+                              }}
+                              className="cursor-pointer rounded-[8px] border border-rose-500/60 bg-rose-950/70 px-2.5 py-1 text-[11px] font-semibold text-rose-200 hover:bg-rose-900/80"
+                            >
+                              Confirm
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => setConfirmDeleteId(sess.session_id)}
+                              className="cursor-pointer rounded-[8px] border border-[#344956] bg-[#071721]/70 p-1.5 text-[#8295A2] hover:border-rose-500/50 hover:text-rose-300"
+                              aria-label={`Delete ${sess.repo_name}`}
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
           </>
         )}
       </main>

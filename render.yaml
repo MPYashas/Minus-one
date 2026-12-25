@@ -16,6 +16,10 @@ services:
         value: "10"
       # Optional: add GEMINI_API_KEY in the Render dashboard -> Environment
       # to enable the AI Assistant tab.
+      # For durable persisted sessions across redeploys on paid plans,
+      # attach a Render Persistent Disk mounted at /var/data/minusone and set:
+      # - key: MINUSONE_DATA_DIR
+      #   value: /var/data/minusone
 
   # ── Frontend: Vite React Static Site ────────────────────────────────────────
   - type: web

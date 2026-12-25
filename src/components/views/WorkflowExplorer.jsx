@@ -105,14 +105,21 @@ function findMatchingNode(nodes, target) {
 export default function WorkflowExplorer({
   data,
   sessionId,
+  preloadedWorkflows = null,
   onOpenFile,
   initialTarget,
   activeSymbolContext,
   onSelectSymbolId,
   onNavigateToView,
 }) {
-  const [listState, setListState] = useState({ status: "loading", payload: null, error: null });
-  const [selectedWfId, setSelectedWfId] = useState(null);
+  const [listState, setListState] = useState(() =>
+    preloadedWorkflows
+      ? { status: "ok", payload: preloadedWorkflows, error: null }
+      : { status: "loading", payload: null, error: null }
+  );
+  const [selectedWfId, setSelectedWfId] = useState(() =>
+    preloadedWorkflows?.workflows?.length > 0 ? preloadedWorkflows.workflows[0].id : null
+  );
   const [wfCache, setWfCache] = useState({});
   const [wfLoading, setWfLoading] = useState(false);
   const [wfError, setWfError] = useState(null);
@@ -137,8 +144,15 @@ export default function WorkflowExplorer({
   const sourceCacheRef = useRef({});
   const pendingTargetRef = useRef(null);
 
-  // Load workflow list once per session
+  // Load workflow list once per session (use preloaded payload immediately when available)
   useEffect(() => {
+    if (preloadedWorkflows) {
+      setListState({ status: "ok", payload: preloadedWorkflows, error: null });
+      if (preloadedWorkflows.workflows?.length > 0 && !pendingTargetRef.current) {
+        setSelectedWfId((prev) => prev || preloadedWorkflows.workflows[0].id);
+      }
+      return;
+    }
     let cancelled = false;
     setListState({ status: "loading", payload: null, error: null });
     setSelectedWfId(null);

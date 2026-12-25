@@ -10,8 +10,9 @@ from typing import Any
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
-from app import store
+from app import insights_store, source_store, store
 from app.models.schemas import AnalysisResult
+from app.services.code_health import compute_advanced_health_report
 
 router = APIRouter()
 
@@ -20,123 +21,31 @@ router = APIRouter()
 # Health endpoint
 # ---------------------------------------------------------------------------
 
+def compute_health_report(
+    result: AnalysisResult,
+    *,
+    sources: dict[str, str] | None = None,
+    parsed_repo: Any | None = None,
+) -> dict[str, Any]:
+    return compute_advanced_health_report(
+        result,
+        sources=sources,
+        parsed_repo=parsed_repo,
+    )
+
+
 @router.get("/insights/{session_id}/health")
 def get_health(session_id: str) -> dict[str, Any]:
+    cached = insights_store.get_insights(session_id)
+    if cached and "health" in cached:
+        return cached["health"]
+
     result: AnalysisResult | None = store.get_session(session_id)
     if result is None:
         raise HTTPException(status_code=404, detail="Session not found or expired.")
 
-    dep_nodes = result.dependency_graph.nodes
-    dep_edges = result.dependency_graph.edges
-    kg_nodes = result.knowledge_graph.nodes
-    kg_edges = result.knowledge_graph.edges
-
-    # --- Degree centrality in dependency graph ----------------------------
-    in_degree: dict[str, int] = {}
-    out_degree: dict[str, int] = {}
-    for edge in dep_edges:
-        out_degree[edge.source] = out_degree.get(edge.source, 0) + 1
-        in_degree[edge.target] = in_degree.get(edge.target, 0) + 1
-
-    # Top 10 most-imported files (highest in-degree, internal only)
-    internal_files = [n for n in dep_nodes if n.type == "file"]
-    top_imported = sorted(
-        internal_files,
-        key=lambda n: in_degree.get(n.id, 0),
-        reverse=True,
-    )[:10]
-
-    # Top 10 files with most dependencies (highest out-degree)
-    top_dependent = sorted(
-        internal_files,
-        key=lambda n: out_degree.get(n.id, 0),
-        reverse=True,
-    )[:10]
-
-    # --- Knowledge-graph metrics ------------------------------------------
-    # Functions with the most callers (high fan-in in calls edges)
-    call_edges = [e for e in kg_edges if e.type == "calls"]
-    call_fan_in: dict[str, int] = {}
-    for edge in call_edges:
-        call_fan_in[edge.target] = call_fan_in.get(edge.target, 0) + 1
-
-    fn_nodes = {n.id: n for n in kg_nodes if n.type == "function"}
-    top_called = sorted(
-        fn_nodes.values(),
-        key=lambda n: call_fan_in.get(n.id, 0),
-        reverse=True,
-    )[:10]
-
-    # Classes with many methods
-    class_nodes = [n for n in kg_nodes if n.type == "class"]
-    complex_classes = sorted(
-        class_nodes,
-        key=lambda n: len(n.metadata.get("methods", [])),
-        reverse=True,
-    )[:10]
-
-    # External package count
-    ext_packages = [n for n in dep_nodes if n.type == "package"]
-
-    s = result.summary
-
-    return {
-        "summary": {
-            "file_count": s.get("file_count", 0),
-            "class_count": s.get("class_count", 0),
-            "function_count": s.get("function_count", 0),
-            "variable_count": s.get("variable_count", 0),
-            "import_count": s.get("import_count", 0),
-            "external_package_count": len(ext_packages),
-            "dependency_edge_count": len(dep_edges),
-            "knowledge_edge_count": len(kg_edges),
-            "languages": s.get("languages", []),
-            "truncated": s.get("truncated", False),
-        },
-        "top_imported_files": [
-            {
-                "id": n.id,
-                "label": n.label,
-                "layer": n.metadata.get("layer", ""),
-                "imported_by": in_degree.get(n.id, 0),
-            }
-            for n in top_imported
-            if in_degree.get(n.id, 0) > 0
-        ],
-        "top_dependent_files": [
-            {
-                "id": n.id,
-                "label": n.label,
-                "layer": n.metadata.get("layer", ""),
-                "depends_on": out_degree.get(n.id, 0),
-            }
-            for n in top_dependent
-            if out_degree.get(n.id, 0) > 0
-        ],
-        "top_called_functions": [
-            {
-                "id": n.id,
-                "label": n.label,
-                "callers": call_fan_in.get(n.id, 0),
-                "is_async": n.metadata.get("is_async", False),
-            }
-            for n in top_called
-            if call_fan_in.get(n.id, 0) > 0
-        ],
-        "complex_classes": [
-            {
-                "id": n.id,
-                "label": n.label,
-                "method_count": len(n.metadata.get("methods", [])),
-                "bases": n.metadata.get("bases", []),
-            }
-            for n in complex_classes
-        ],
-        "external_packages": [
-            {"id": n.id, "label": n.label}
-            for n in ext_packages[:20]
-        ],
-    }
+    sources = source_store.get_all_sources(session_id) or {}
+    return compute_health_report(result, sources=sources)
 
 
 # ---------------------------------------------------------------------------
@@ -147,25 +56,10 @@ class ImpactRequest(BaseModel):
     node_id: str = Field(min_length=1, max_length=2048)
 
 
-@router.post("/insights/{session_id}/impact")
-def get_impact(session_id: str, request: ImpactRequest) -> dict[str, Any]:
-    result: AnalysisResult | None = store.get_session(session_id)
-    if result is None:
-        raise HTTPException(status_code=404, detail="Session not found or expired.")
-
-    node_id = request.node_id
+def build_impact_index(result: AnalysisResult) -> dict[str, Any]:
     kg = result.knowledge_graph
     dep = result.dependency_graph
 
-    # Build adjacency from knowledge graph (both directions)
-    kg_node_map = {n.id: n for n in kg.nodes}
-    if node_id not in kg_node_map:
-        # Also check dependency graph
-        dep_node_map = {n.id: n for n in dep.nodes}
-        if node_id not in dep_node_map:
-            raise HTTPException(status_code=404, detail="Node not found in analysis.")
-
-    # Reverse adjacency: who calls/uses this node?
     reverse_adj: dict[str, list[dict]] = {}
     forward_adj: dict[str, list[dict]] = {}
 
@@ -184,6 +78,33 @@ def get_impact(session_id: str, request: ImpactRequest) -> dict[str, Any]:
         reverse_adj.setdefault(edge.target, []).append(
             {"id": edge.source, "type": edge.type}
         )
+
+    all_nodes = {**{n.id: n for n in kg.nodes}, **{n.id: n for n in dep.nodes}}
+    return {
+        "forward_adj": forward_adj,
+        "reverse_adj": reverse_adj,
+        "all_nodes": all_nodes,
+    }
+
+
+@router.post("/insights/{session_id}/impact")
+def get_impact(session_id: str, request: ImpactRequest) -> dict[str, Any]:
+    cached = insights_store.get_insights(session_id)
+    index = cached.get("impact_index") if cached else None
+
+    if index is None:
+        result: AnalysisResult | None = store.get_session(session_id)
+        if result is None:
+            raise HTTPException(status_code=404, detail="Session not found or expired.")
+        index = build_impact_index(result)
+
+    node_id = request.node_id
+    all_nodes = index["all_nodes"]
+    if node_id not in all_nodes:
+        raise HTTPException(status_code=404, detail="Node not found in analysis.")
+
+    reverse_adj = index["reverse_adj"]
+    forward_adj = index["forward_adj"]
 
     # BFS: direct and indirect dependents (what would break if this node changes)
     def bfs(start: str, adj: dict, max_depth: int = 3, limit: int = 100):
@@ -213,9 +134,6 @@ def get_impact(session_id: str, request: ImpactRequest) -> dict[str, Any]:
 
     affected = bfs(node_id, reverse_adj)
     dependencies = bfs(node_id, forward_adj, max_depth=2, limit=50)
-
-    # Enrich with node metadata
-    all_nodes = {**{n.id: n for n in kg.nodes}, **{n.id: n for n in dep.nodes}}
 
     def enrich(entries: dict) -> list[dict]:
         result_list = []

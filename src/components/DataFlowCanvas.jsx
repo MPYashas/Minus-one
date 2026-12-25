@@ -167,9 +167,11 @@ export default function DataFlowCanvas({
         .attr("d", (d) => d.path)
         .attr("fill", "none")
         .attr("stroke", (d) => EDGE_COLOR[d.type] || "#8BB6CC")
-        .attr("stroke-width", 1.7)
-        .attr("stroke-dasharray", (d) => (d.type === "reassignment" ? "5,3" : "none"))
-        .attr("stroke-opacity", 0.78)
+        .attr("stroke-width", (d) => (d.cross_file ? 2.1 : 1.7))
+        .attr("stroke-dasharray", (d) =>
+          d.type === "reassignment" || d.confidence === "approximate" ? "5,3" : "none"
+        )
+        .attr("stroke-opacity", (d) => (d.confidence === "approximate" ? 0.65 : 0.78))
         .attr("marker-end", (d) => `url(#df-arrow-${d.type in EDGE_COLOR ? d.type : "data_flow"})`);
 
       const labeled = edgeItems.filter((d) => Boolean(d.label));

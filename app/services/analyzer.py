@@ -3,6 +3,7 @@ from pathlib import Path
 
 from app.models.schemas import AnalysisResult, MAX_GRAPH_EDGES, MAX_GRAPH_NODES
 from app.services import graph_builder
+from app.services.parsed_repository import ParsedFileRecord, ParsedRepository
 from app.services.parsers.project_metadata import (
     empty_project_metadata,
     parse_cargo_toml,
@@ -93,9 +94,21 @@ def _is_viewable(name: str, extension: str) -> bool:
 def analyze(repo_path: Path, repo_name: str | None = None) -> tuple[AnalysisResult, dict, list]:
     """Analyze a repository with explicit file, byte, and graph limits.
 
-    Returns ``(analysis_result, source_files, file_index)`` where
-    ``source_files`` maps POSIX relative paths to text content (for the
-    source viewer) and ``file_index`` describes every viewable file.
+    Returns ``(analysis_result, source_files, file_index)`` for backward compatibility.
+    """
+    result, parsed_repo = analyze_repository(repo_path, repo_name)
+    return result, parsed_repo.sources, parsed_repo.file_index
+
+
+def analyze_repository(
+    repo_path: Path,
+    repo_name: str | None = None,
+) -> tuple[AnalysisResult, ParsedRepository]:
+    """Single-pass repository discovery, parsing, and graph generation.
+
+    Returns ``(analysis_result, parsed_repo)`` where ``parsed_repo`` carries
+    shared source text, language-neutral parser metadata, and read-only Python
+    ``ast.Module`` trees for downstream analyzers.
     """
     try:
         repo_path = repo_path.resolve(strict=True)
@@ -107,6 +120,8 @@ def analyze(repo_path: Path, repo_name: str | None = None) -> tuple[AnalysisResu
     file_infos = []
     source_files: dict[str, str] = {}
     file_index: list[dict] = []
+    parsed_files: dict[str, ParsedFileRecord] = {}
+    python_asts: dict[str, object] = {}
     project_metadata = empty_project_metadata()
     file_count = 0
     source_bytes = 0
@@ -202,6 +217,18 @@ def analyze(repo_path: Path, repo_name: str | None = None) -> tuple[AnalysisResu
                     })
 
         if info is not None:
+            ast_tree = info.pop("_ast_tree", None)
+            if ast_tree is not None:
+                python_asts[rel_posix] = ast_tree
+            parsed_files[rel_posix] = ParsedFileRecord(
+                path=rel_posix,
+                language=info.get("language") or detected["name"],
+                language_id=info.get("language_id") or detected["language_id"],
+                ast_tree=ast_tree,
+                parse_info=info,
+                parse_error=info.get("parse_error"),
+                empty_file=bool(info.get("empty_file")),
+            )
             languages.add(info.get("language") or detected["name"])
             file_infos.append(info)
             file_count += 1
@@ -293,6 +320,15 @@ def analyze(repo_path: Path, repo_name: str | None = None) -> tuple[AnalysisResu
         "project_metadata": project_metadata,
     }
 
+    parsed_repo = ParsedRepository(
+        repo_name=resolved_name[:256],
+        files=parsed_files,
+        sources=source_files,
+        file_index=file_index,
+        project_metadata=project_metadata,
+        python_asts=python_asts,
+    )
+
     return (
         AnalysisResult(
             architecture_map=architecture_map,
@@ -300,8 +336,7 @@ def analyze(repo_path: Path, repo_name: str | None = None) -> tuple[AnalysisResu
             knowledge_graph=knowledge_graph,
             summary=summary,
         ),
-        source_files,
-        file_index,
+        parsed_repo,
     )
 
 

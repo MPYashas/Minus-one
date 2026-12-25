@@ -6,7 +6,21 @@ import InteractiveMesh from "./components/InteractiveMesh";
 import { ToastProvider, useToast } from "./components/ui/ToastProvider";
 import { MotionProvider } from "./utils/motionSystem";
 import { Button, Card } from "./components/ui/Primitives";
-import { checkHealth, getAnalysis, uploadGithubUrl, uploadRepo } from "./api";
+import {
+  checkHealth,
+  deleteSavedSession,
+  getAnalysis,
+  getDataflowSummary,
+  getFileIndex,
+  getHealth,
+  getIntelligenceStatus,
+  getWorkflows,
+  listSavedSessions,
+  restoreSavedSession,
+  startIntelligenceGithub,
+  startIntelligenceUpload,
+  subscribeIntelligenceEvents,
+} from "./api";
 import { packageFolderAsZip } from "./utils/zipFolder";
 
 function deriveRepositoryIdentity(req, data) {
@@ -88,13 +102,112 @@ function AppShell({ onMeshModeChange }) {
   const [lastRequest, setLastRequest] = useState(null);
   const [sessionId, setSessionId] = useState(null);
   const [analysisData, setAnalysisData] = useState(null);
+  const [preloadedData, setPreloadedData] = useState(null);
+  const [liveIntelligence, setLiveIntelligence] = useState(null);
   const [repoIdentity, setRepoIdentity] = useState({ name: "", fullLabel: "", sourceType: "repo" });
   const [uploadError, setUploadError] = useState(null);
   const [backendOk, setBackendOk] = useState(null);
   const [introMeshMode, setIntroMeshMode] = useState("normal");
   const [hasAnalyzedInSession, setHasAnalyzedInSession] = useState(false);
+  const [savedSessions, setSavedSessions] = useState([]);
+  const [restoringSessionId, setRestoringSessionId] = useState(null);
   const runIdRef = useRef(0);
+  const unsubEventsRef = useRef(null);
   const toast = useToast();
+
+  useEffect(() => {
+    return () => {
+      unsubEventsRef.current?.();
+      unsubEventsRef.current = null;
+    };
+  }, []);
+
+  const refreshSavedSessions = useCallback(() => {
+    listSavedSessions()
+      .then((res) => {
+        setSavedSessions(Array.isArray(res?.sessions) ? res.sessions : []);
+      })
+      .catch(() => {});
+  }, []);
+
+  const handleRestoreSession = useCallback(
+    async (targetSid, { silent = false } = {}) => {
+      if (!targetSid) return;
+      setRestoringSessionId(targetSid);
+      try {
+        const restored = await restoreSavedSession(targetSid);
+        setSessionId(restored.session_id);
+        setAnalysisData(restored.analysis);
+        setRepoIdentity({
+          name: restored.repo_name || "Repository",
+          fullLabel: restored.source_label || restored.repo_name || "",
+          sourceType: restored.source_type || "repo",
+        });
+        setPreloadedData({
+          fileIndex: restored.file_index || null,
+          workflowsPayload: restored.workflows || null,
+          dataflowSummary: restored.dataflow || null,
+          healthReport: restored.health || null,
+        });
+        try {
+          window.sessionStorage.setItem("minusone_active_session_id", restored.session_id);
+        } catch {
+          // ignore storage errors
+        }
+        setPhase("dashboard");
+        if (!silent) {
+          toast.success(`Restored ${restored.repo_name}`);
+        }
+      } catch (err) {
+        try {
+          if (window.sessionStorage.getItem("minusone_active_session_id") === targetSid) {
+            window.sessionStorage.removeItem("minusone_active_session_id");
+          }
+        } catch {
+          // ignore
+        }
+        if (!silent) {
+          toast.error(err.message || "Could not restore saved repository session.");
+        }
+        refreshSavedSessions();
+      } finally {
+        setRestoringSessionId(null);
+      }
+    },
+    [toast, refreshSavedSessions]
+  );
+
+  const handleDeleteSession = useCallback(
+    async (targetSid) => {
+      try {
+        await deleteSavedSession(targetSid);
+        setSavedSessions((prev) => prev.filter((s) => s.session_id !== targetSid));
+        try {
+          if (window.sessionStorage.getItem("minusone_active_session_id") === targetSid) {
+            window.sessionStorage.removeItem("minusone_active_session_id");
+          }
+        } catch {
+          // ignore
+        }
+        toast.success("Saved session deleted");
+      } catch (err) {
+        toast.error(err.message || "Failed to delete session.");
+      }
+    },
+    [toast]
+  );
+
+  useEffect(() => {
+    refreshSavedSessions();
+    try {
+      const activeSid = window.sessionStorage.getItem("minusone_active_session_id");
+      if (activeSid) {
+        handleRestoreSession(activeSid, { silent: true });
+      }
+    } catch {
+      // ignore
+    }
+  }, [refreshSavedSessions, handleRestoreSession]);
 
   useEffect(() => {
     let cancelled = false;
@@ -119,43 +232,121 @@ function AppShell({ onMeshModeChange }) {
   const runAnalysis = useCallback(
     async (req) => {
       const currentRunId = ++runIdRef.current;
+      unsubEventsRef.current?.();
+      unsubEventsRef.current = null;
+
       setLastRequest(req);
       setUploadError(null);
       setSummaryPreview(null);
+      setPreloadedData(null);
+      setLiveIntelligence(null);
       setUploadPercent(0);
       setPhase("loading");
 
       try {
-        let uploadRes;
+        let jobInfo;
         if (req.mode === "folder") {
           setLoaderStage("packaging");
           const { zipFile } = await packageFolderAsZip(req.entries);
+          if (currentRunId !== runIdRef.current) return;
           setLoaderStage("uploading");
-          uploadRes = await uploadRepo(zipFile, {
+          jobInfo = await startIntelligenceUpload(zipFile, {
             onUploadProgress: (pct) => {
+              if (currentRunId !== runIdRef.current) return;
               setUploadPercent(pct);
-              if (pct >= 100) {
-                setLoaderStage("analyzing");
-              }
+              if (pct >= 100) setLoaderStage("analyzing");
             },
           });
         } else if (req.mode === "file") {
           setLoaderStage("uploading");
-          uploadRes = await uploadRepo(req.file, {
+          jobInfo = await startIntelligenceUpload(req.file, {
             onUploadProgress: (pct) => {
+              if (currentRunId !== runIdRef.current) return;
               setUploadPercent(pct);
-              if (pct >= 100) {
-                setLoaderStage("analyzing");
-              }
+              if (pct >= 100) setLoaderStage("analyzing");
             },
           });
         } else {
           setLoaderStage("analyzing");
-          uploadRes = await uploadGithubUrl(req.githubUrl);
+          jobInfo = await startIntelligenceGithub(req.githubUrl);
         }
 
+        if (currentRunId !== runIdRef.current) return;
+        const analysisId = jobInfo.analysis_id;
+        const sid = jobInfo.session_id;
+
+        // Wait for SSE completion (with status polling fallback)
+        await new Promise((resolve, reject) => {
+          let settled = false;
+          let pollTimer = null;
+
+          const finish = (fn, val) => {
+            if (settled) return;
+            settled = true;
+            if (pollTimer) window.clearInterval(pollTimer);
+            unsubEventsRef.current?.();
+            unsubEventsRef.current = null;
+            fn(val);
+          };
+
+          const applySnapshot = (ev) => {
+            if (currentRunId !== runIdRef.current) return;
+            setLiveIntelligence((prev) => {
+              const prevLog = prev?.activityLog || [];
+              const nextLog = ev.message && !prevLog.some((item) => item.message === ev.message)
+                ? [...prevLog.slice(-14), { seq: ev.seq, message: ev.message, stage: ev.stage }]
+                : prevLog;
+              return {
+                stage: ev.stage || ev.status || prev?.stage,
+                progress: ev.progress ?? prev?.progress ?? 0,
+                message: ev.message || prev?.message || "",
+                stats: { ...(prev?.stats || {}), ...(ev.stats || {}) },
+                workspaceReadiness: {
+                  ...(prev?.workspaceReadiness || {}),
+                  ...(ev.workspace_readiness || {}),
+                },
+                warnings: ev.warnings || prev?.warnings || [],
+                cacheHit: Boolean(ev.cache_hit || prev?.cacheHit),
+                activityLog: nextLog,
+              };
+            });
+
+            const st = ev.stage || ev.status;
+            if (st === "READY" || st === "PARTIALLY_READY" || ev.event_type === "analysis_completed") {
+              finish(resolve, ev);
+            } else if (st === "FAILED" || ev.event_type === "analysis_failed") {
+              finish(reject, new Error(ev.error || ev.message || "Repository analysis failed."));
+            }
+          };
+
+          unsubEventsRef.current = subscribeIntelligenceEvents(analysisId, {
+            onEvent: applySnapshot,
+            onError: () => {
+              // Fallback poll will recover if SSE disconnects
+            },
+          });
+
+          pollTimer = window.setInterval(async () => {
+            if (settled || currentRunId !== runIdRef.current) return;
+            try {
+              const snap = await getIntelligenceStatus(analysisId);
+              applySnapshot(snap);
+            } catch {
+              // Ignore transient poll errors while job is running
+            }
+          }, 900);
+        });
+
+        if (currentRunId !== runIdRef.current) return;
         setLoaderStage("preparing");
-        const data = await getAnalysis(uploadRes.session_id);
+
+        const [data, filesRes, wfRes, dfRes, healthRes] = await Promise.all([
+          getAnalysis(sid),
+          getFileIndex(sid).catch(() => null),
+          getWorkflows(sid).catch(() => null),
+          getDataflowSummary(sid).catch(() => null),
+          getHealth(sid).catch(() => null),
+        ]);
         if (currentRunId !== runIdRef.current) return;
 
         const isEmptyRepo =
@@ -179,14 +370,26 @@ function AppShell({ onMeshModeChange }) {
         const derivedIdentity = deriveRepositoryIdentity(req, data);
         setRepoIdentity(derivedIdentity);
         setSummaryPreview(data.summary);
+        setPreloadedData({
+          fileIndex: filesRes?.files || null,
+          workflowsPayload: wfRes,
+          dataflowSummary: dfRes,
+          healthReport: healthRes,
+        });
         setLoaderStage("complete");
         onMeshModeChange?.("complete");
         await new Promise((r) => window.setTimeout(r, 900));
         if (currentRunId !== runIdRef.current) return;
 
-        setSessionId(uploadRes.session_id);
+        setSessionId(sid);
         setAnalysisData(data);
+        try {
+          window.sessionStorage.setItem("minusone_active_session_id", sid);
+        } catch {
+          // ignore
+        }
         setPhase("dashboard");
+        refreshSavedSessions();
         toast.success(
           `Analyzed ${(data?.summary?.file_count ?? 0).toLocaleString()} files`
         );
@@ -203,16 +406,26 @@ function AppShell({ onMeshModeChange }) {
 
   const handleReset = () => {
     runIdRef.current++;
+    unsubEventsRef.current?.();
+    unsubEventsRef.current = null;
     onMeshModeChange?.("normal");
     setHasAnalyzedInSession(true);
     setPhase("upload");
     setAnalysisData(null);
+    setPreloadedData(null);
+    setLiveIntelligence(null);
     setSessionId(null);
     setRepoIdentity({ name: "", fullLabel: "", sourceType: "repo" });
     setUploadError(null);
     setSummaryPreview(null);
     setUploadPercent(0);
     setLastRequest(null);
+    try {
+      window.sessionStorage.removeItem("minusone_active_session_id");
+    } catch {
+      // ignore
+    }
+    refreshSavedSessions();
   };
 
   if (phase === "dashboard" && analysisData) {
@@ -223,6 +436,7 @@ function AppShell({ onMeshModeChange }) {
             key={sessionId}
             data={analysisData}
             sessionId={sessionId}
+            preloadedData={preloadedData}
             repoName={repoIdentity.name}
             repoFullLabel={repoIdentity.fullLabel}
             repoSourceType={repoIdentity.sourceType}
@@ -244,6 +458,7 @@ function AppShell({ onMeshModeChange }) {
       isProcessing={phase === "loading"}
       loaderStage={loaderStage}
       uploadPercent={uploadPercent}
+      liveIntelligence={liveIntelligence}
       sourceLabel={lastRequest?.label}
       repoName={repoIdentity.name}
       summaryPreview={summaryPreview}
@@ -251,8 +466,15 @@ function AppShell({ onMeshModeChange }) {
         if (analysisData) setPhase("dashboard");
       }}
       onRetry={lastRequest ? () => runAnalysis(lastRequest) : null}
+      savedSessions={savedSessions}
+      restoringSessionId={restoringSessionId}
+      onRestoreSession={handleRestoreSession}
+      onDeleteSession={handleDeleteSession}
       onBackToUpload={() => {
+        unsubEventsRef.current?.();
+        unsubEventsRef.current = null;
         setUploadError(null);
+        setLiveIntelligence(null);
         setPhase("upload");
       }}
     />

@@ -209,8 +209,9 @@ def _count_control_nodes(stmts: list[ast.stmt]) -> int:
 class _RepoSymbolTable:
     """Indexes Python functions, classes, and import bindings across a repository."""
 
-    def __init__(self, sources: dict[str, str]):
+    def __init__(self, sources: dict[str, str], parsed_repo: Any | None = None):
         self.sources = sources
+        self.parsed_repo = parsed_repo
         self.source_lines: dict[str, list[str]] = {
             path: text.splitlines() for path, text in sources.items()
         }
@@ -281,8 +282,21 @@ class _RepoSymbolTable:
             self.module_to_file[pkg_mod] = rel_path
         self.module_to_file[module_path] = rel_path
 
+        tree = self.parsed_repo.get_ast(rel_path) if self.parsed_repo is not None else None
+        if tree is None and self.parsed_repo is not None:
+            rec = self.parsed_repo.files.get(rel_path)
+            if rec is not None and rec.parse_error:
+                self.diagnostics.append({
+                    "file": rel_path,
+                    "error": rec.parse_error,
+                })
+                return
+            if rec is not None and rec.empty_file:
+                return
+
         try:
-            tree = ast.parse(source, filename=rel_path)
+            if tree is None:
+                tree = ast.parse(source, filename=rel_path)
             if not _ast_within_limit(tree):
                 self.diagnostics.append({
                     "file": rel_path,
@@ -2297,6 +2311,8 @@ def _build_ts_lang_workflows(
 def analyze_workflows(
     sources: dict[str, str],
     analysis_result: AnalysisResult | None = None,
+    *,
+    parsed_repo: Any | None = None,
 ) -> dict[str, Any]:
     """Analyze repository sources and return a complete workflow bundle."""
     summary = analysis_result.summary if analysis_result else {}
@@ -2315,7 +2331,7 @@ def analyze_workflows(
             "diagnostics": [{"file": "", "error": "Source files are unavailable for this session."}],
         }
 
-    table = _RepoSymbolTable(sources)
+    table = _RepoSymbolTable(sources, parsed_repo=parsed_repo)
     entries = _score_entry_points(table)
 
     workflows_detail: list[dict[str, Any]] = []

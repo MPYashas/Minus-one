@@ -16,8 +16,15 @@ from typing import Any
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
-from app import store
+from app import insights_store, store
 from app.models.schemas import AnalysisResult
+from app.services.ai_intelligence import (
+    append_conversation_turn,
+    build_grounded_prompt_context,
+    clear_conversation,
+    get_conversation_history,
+    retrieve_relevant_context,
+)
 
 router = APIRouter()
 
@@ -29,10 +36,20 @@ class AskRequest(BaseModel):
     question: str = Field(min_length=1, max_length=2000)
 
 
+class SourceReference(BaseModel):
+    file: str
+    symbol: str
+    kind: str
+    line_start: int
+    line_end: int
+    reason: str = ""
+
+
 class AskResponse(BaseModel):
     answer: str
     model: str
     source: str   # "gemini" | "openai" | "fallback"
+    references: list[SourceReference] = Field(default_factory=list)
 
 
 # ── Context builder ──────────────────────────────────────────────────────────
@@ -159,18 +176,19 @@ def _build_context(result: AnalysisResult) -> str:
 
 
 SYSTEM_PROMPT = textwrap.dedent("""\
-    You are MinusOne, an AI code assistant.  You help developers understand a
-    software repository by answering questions based on static analysis data.
+    You are MinusOne, an AI code intelligence assistant. You help developers
+    understand a software repository by answering questions grounded strictly in
+    retrieved source code and static analysis data.
 
     Rules:
-    - Only answer based on the repository context provided.
-    - If information is not in the context, say so clearly.
-    - Do not invent function names, class names, or file paths.
+    - Base repository-specific answers strictly on the retrieved source snippets,
+      symbol metadata, dependencies, workflows, and data-flow facts provided.
+    - Cite actual file paths, symbol names, and line numbers observed in the context.
+    - Clearly distinguish verified static-analysis findings from inferences or assumptions.
+    - If the provided context does not contain enough evidence, say so explicitly.
+    - Never invent function names, class names, file paths, dependencies, or line numbers.
     - Do not treat unresolved, external, macro-generated, or dynamic relationships as confirmed facts.
-    - For C/C++, note static analysis limitations when compilation flags or preprocessor context are unavailable.
-    - For Go, Rust, and C#, note limitations where macro expansion, implicit interface satisfaction, or full compiler/Roslyn type resolution is unavailable.
-    - Keep answers concise and developer-friendly.
-    - Use Markdown (code blocks, bullet lists) where it helps readability.
+    - Keep answers concise, structured, and developer-friendly using Markdown.
 """)
 
 
@@ -271,7 +289,23 @@ async def ask(request: AskRequest) -> Any:
     if result is None:
         raise HTTPException(status_code=404, detail="Session not found or expired.")
 
-    context = _build_context(result)
+    cached = insights_store.get_insights(request.session_id)
+    base_context = (cached.get("ai_context") if cached else None) or _build_context(result)
+    history = get_conversation_history(request.session_id)
+    retrieval = retrieve_relevant_context(
+        request.session_id,
+        request.question,
+        result,
+        history=history,
+    )
+    context = build_grounded_prompt_context(
+        request.session_id,
+        request.question,
+        result,
+        base_context,
+        retrieval,
+        history,
+    )
 
     # Try Gemini first (free tier), then OpenAI
     gemini_key = os.getenv("GEMINI_API_KEY", "").strip()
@@ -280,7 +314,13 @@ async def ask(request: AskRequest) -> Any:
     if gemini_key:
         try:
             answer, model_name = _call_gemini(request.question, context)
-            return AskResponse(answer=answer, model=model_name, source="gemini")
+            append_conversation_turn(request.session_id, request.question, answer)
+            return AskResponse(
+                answer=answer,
+                model=model_name,
+                source="gemini",
+                references=retrieval["references"],
+            )
         except ValueError as exc:
             # Fall through to OpenAI if key is bad or quota exceeded
             if openai_key:
@@ -291,7 +331,13 @@ async def ask(request: AskRequest) -> Any:
     if openai_key:
         try:
             answer, model_name = _call_openai(request.question, context)
-            return AskResponse(answer=answer, model=model_name, source="openai")
+            append_conversation_turn(request.session_id, request.question, answer)
+            return AskResponse(
+                answer=answer,
+                model=model_name,
+                source="openai",
+                references=retrieval["references"],
+            )
         except ValueError as exc:
             raise HTTPException(status_code=502, detail=str(exc))
 
@@ -304,3 +350,14 @@ async def ask(request: AskRequest) -> Any:
             "GEMINI_API_KEY in your environment, then restart the backend."
         ),
     )
+
+
+@router.get("/ai/history/{session_id}")
+async def read_ai_history(session_id: str) -> dict[str, Any]:
+    return {"session_id": session_id, "history": get_conversation_history(session_id)}
+
+
+@router.delete("/ai/history/{session_id}")
+async def reset_ai_history(session_id: str) -> dict[str, str]:
+    clear_conversation(session_id)
+    return {"status": "cleared"}

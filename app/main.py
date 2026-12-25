@@ -14,7 +14,7 @@ try:
 except ImportError:
     pass
 
-from app.routers import ai, analysis, dataflow, files, insights, navigation, simplification, upload, workflows
+from app.routers import ai, analysis, dataflow, files, insights, intelligence, navigation, sessions, simplification, upload, workflows
 from app.services.repo_loader import MAX_UPLOAD_BYTES, MAX_UPLOAD_MB
 
 
@@ -52,7 +52,13 @@ class RequestBodyLimitMiddleware:
         self.max_bytes = max_bytes
 
     async def __call__(self, scope, receive, send) -> None:
-        upload_paths = {"/api/upload", "/api/upload/github", "/api/ai/ask"}
+        upload_paths = {
+            "/api/upload",
+            "/api/upload/github",
+            "/api/intelligence/upload",
+            "/api/intelligence/upload/github",
+            "/api/ai/ask",
+        }
         if scope["type"] != "http" or scope.get("path") not in upload_paths:
             await self.app(scope, receive, send)
             return
@@ -142,14 +148,17 @@ app.add_middleware(
     allow_origins=allowed_origins,
     allow_origin_regex=allowed_origin_regex,
     allow_credentials=False,
-    allow_methods=["GET", "POST", "OPTIONS"],
-    allow_headers=["Content-Type"],
+    allow_methods=["GET", "POST", "DELETE", "OPTIONS"],
+    allow_headers=["Content-Type", "X-MinusOne-Client-Token"],
 )
 
 
 @app.middleware("http")
 async def request_guards(request: Request, call_next):
-    if request.url.path.startswith("/api/upload") and request.method == "POST":
+    if (
+        (request.url.path.startswith("/api/upload") or request.url.path.startswith("/api/intelligence/upload"))
+        and request.method == "POST"
+    ):
         client_host = request.client.host if request.client else "unknown"
         now = time.monotonic()
         count, reset = _request_buckets.get(
@@ -188,6 +197,7 @@ async def security_headers(request: Request, call_next):
 
 
 app.include_router(upload.router, prefix="/api")
+app.include_router(intelligence.router, prefix="/api")
 app.include_router(analysis.router, prefix="/api")
 app.include_router(files.router, prefix="/api")
 app.include_router(ai.router, prefix="/api")
@@ -196,6 +206,7 @@ app.include_router(workflows.router, prefix="/api")
 app.include_router(navigation.router, prefix="/api")
 app.include_router(simplification.router, prefix="/api")
 app.include_router(dataflow.router, prefix="/api")
+app.include_router(sessions.router, prefix="/api")
 
 
 @app.get("/api/health")

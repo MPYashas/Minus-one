@@ -214,6 +214,228 @@ def collect_syntax_errors(root: Any, source_bytes: bytes) -> str | None:
     return "Syntax error (" + "; ".join(findings) + ")"
 
 
+_OBJECT_DEFINE_RE = re.compile(
+    r"^\s*#\s*define\s+([A-Za-z_][A-Za-z0-9_]*)(?:[ \t]+(.+?))?\s*$"
+)
+_PREPROC_COND_RE = re.compile(r"^\s*#\s*(?:if|ifdef|ifndef|elif|else|endif)\b")
+_UNCLOSED_INCLUDE_RE = re.compile(r'^\s*#\s*include\s*(?:<[^>]*$|"(?:\\.|[^"])*$)')
+_ALL_CAPS_MACRO_RE = re.compile(r"\b([A-Z][A-Z0-9_]{2,})\b")
+
+_BUILTIN_CPP_ATTR_MACROS: dict[str, str] = {
+    "JNIEXPORT": "",
+    "JNICALL": "",
+    "WINAPI": "",
+    "APIENTRY": "",
+    "CALLBACK": "",
+}
+
+
+def extract_object_macros(source: str) -> dict[str, str]:
+    """Extract single-line object-like `#define NAME [expansion]` macros safely.
+
+    Excludes function-like macros (`#define FOO(x)`) and multi-line continuations.
+    """
+    macros: dict[str, str] = {}
+    for line in source.splitlines():
+        if line.rstrip().endswith("\\"):
+            continue
+        m = _OBJECT_DEFINE_RE.match(line)
+        if not m:
+            continue
+        name = m.group(1)
+        raw_val = (m.group(2) or "").strip()
+        # Strip trailing // or /* */ comment on the #define line
+        if "//" in raw_val:
+            raw_val = raw_val.split("//", 1)[0].strip()
+        if "/*" in raw_val:
+            raw_val = re.sub(r"/\*.*?\*/", "", raw_val).strip()
+        # Only expand structural/namespace/qualifier macros or empty attribute macros
+        # (never expand numeric/string constants that aren't structural)
+        if (
+            raw_val == ""
+            or "namespace" in raw_val
+            or raw_val in ("{", "}")
+            or raw_val.endswith("{")
+            or raw_val.startswith("}")
+            or any(kw in raw_val for kw in ("extern", "inline", "static", "virtual", "override", "final", "noexcept"))
+        ):
+            macros[name] = raw_val
+    return macros
+
+
+def preprocess_cpp_for_tree_sitter(
+    source: str,
+    *,
+    extra_macros: dict[str, str] | None = None,
+) -> tuple[str, list[dict[str, Any]]]:
+    """Non-destructive, line-preserving macro adaptation for Tree-sitter C++ parsing.
+
+    Preserves exact 1-to-1 line numbering so all AST source coordinates map back
+    to the untouched original source text.
+    """
+    macros = dict(_BUILTIN_CPP_ATTR_MACROS)
+    if extra_macros:
+        macros.update(extra_macros)
+    macros.update(extract_object_macros(source))
+
+    if not macros:
+        return source, []
+
+    macro_pattern = re.compile(
+        r"\b(" + "|".join(re.escape(k) for k in sorted(macros.keys(), key=len, reverse=True)) + r")\b"
+    )
+    applied: list[dict[str, Any]] = []
+    out_lines: list[str] = []
+    in_block_comment = False
+
+    for idx, line in enumerate(source.splitlines(keepends=False), start=1):
+        stripped = line.lstrip()
+        if in_block_comment:
+            out_lines.append(line)
+            if "*/" in line:
+                in_block_comment = False
+            continue
+        if stripped.startswith("/*") and "*/" not in stripped:
+            in_block_comment = True
+            out_lines.append(line)
+            continue
+        if stripped.startswith("#") or stripped.startswith("//"):
+            out_lines.append(line)
+            continue
+
+        # Avoid replacing inside string literals by splitting on quoted segments
+        parts = re.split(r'("(?:\\.|[^"\\])*"|\'(?:\\.|[^\'\\])*\')', line)
+        changed = False
+        for pi in range(0, len(parts), 2):
+            seg = parts[pi]
+            if not seg:
+                continue
+
+            def _sub(match: re.Match[str]) -> str:
+                nonlocal changed
+                mname = match.group(1)
+                exp = macros.get(mname, mname)
+                if exp != mname:
+                    changed = True
+                    applied.append({"macro": mname, "expansion": exp, "line": idx})
+                return exp
+
+            parts[pi] = macro_pattern.sub(_sub, seg)
+
+        new_line = "".join(parts)
+        # Collapse extra spaces left by empty attribute macro removals without altering line count
+        if changed:
+            new_line = re.sub(r" {2,}", " ", new_line).rstrip()
+        out_lines.append(new_line)
+
+    # Preserve trailing newline presence
+    result = "\n".join(out_lines)
+    if source.endswith("\n"):
+        result += "\n"
+    return result, applied
+
+
+def classify_cpp_syntax_errors(
+    root: Any,
+    source_bytes: bytes,
+    original_source: str,
+) -> tuple[str | None, list[dict[str, Any]]]:
+    """Classify Tree-sitter ERROR/MISSING nodes into genuine vs non-genuine categories.
+
+    Categories:
+      - ``genuine_syntax_error``: Real syntax defect (e.g. unclosed #include <...)
+      - ``conditional_compilation_uncertainty``: Inside/spanning #if/#ifdef/#endif
+      - ``likely_parser_limitation``: Unexpanded ALL_CAPS macro or attribute qualifier
+      - ``unsupported_construct``: C++20/23 modules or compiler extensions
+    """
+    orig_lines = original_source.splitlines()
+    diagnostics: list[dict[str, Any]] = []
+    seen_lines: set[int] = set()
+
+    # Always check preprocessor include lines directly (Tree-sitter sometimes absorbs unclosed <...)
+    for idx, raw_line in enumerate(orig_lines, start=1):
+        if _UNCLOSED_INCLUDE_RE.match(raw_line):
+            seen_lines.add(idx)
+            diagnostics.append({
+                "category": "genuine_syntax_error",
+                "line": idx,
+                "snippet": raw_line.strip()[:64],
+                "message": f"line {idx}: unclosed #include directive '{raw_line.strip()[:48]}'",
+            })
+
+    if getattr(root, "has_error", False):
+        # Track lines inside #if / #ifdef / #ifndef blocks
+        cond_lines: set[int] = set()
+        cond_depth = 0
+        for idx, raw_line in enumerate(orig_lines, start=1):
+            if _PREPROC_COND_RE.match(raw_line):
+                low = raw_line.lstrip()[1:].lstrip()
+                if low.startswith(("if", "ifdef", "ifndef")):
+                    cond_depth += 1
+                elif low.startswith("endif"):
+                    cond_depth = max(0, cond_depth - 1)
+                cond_lines.add(idx)
+            elif cond_depth > 0:
+                cond_lines.add(idx)
+
+        stack = [root]
+        visited = 0
+        while stack and visited < MAX_AST_NODES and len(diagnostics) < MAX_ERROR_REPORTS + 4:
+            node = stack.pop()
+            visited += 1
+            if node.type == "ERROR" or getattr(node, "is_missing", False):
+                ln = int(node.start_point.row) + 1
+                end_ln = int(node.end_point.row) + 1
+                if ln in seen_lines:
+                    continue
+                seen_lines.add(ln)
+                snippet = compact_text(node, source_bytes, 48)
+                orig_line = orig_lines[ln - 1] if 0 < ln <= len(orig_lines) else ""
+
+                if _UNCLOSED_INCLUDE_RE.match(orig_line):
+                    cat = "genuine_syntax_error"
+                    msg = f"line {ln}: unclosed #include directive '{orig_line.strip()[:48]}'"
+                elif any(kw in orig_line for kw in ("export module", "import ", "__asm__", "__attribute__", "__declspec")):
+                    cat = "unsupported_construct"
+                    msg = f"line {ln}: unsupported construct near '{snippet}'"
+                elif ln in cond_lines and end_ln in cond_lines:
+                    cat = "conditional_compilation_uncertainty"
+                    msg = f"line {ln}: conditional compilation block near '{snippet}'"
+                elif (
+                    not _PREPROC_COND_RE.match(orig_line)
+                    and end_ln - ln <= 1
+                    and _ALL_CAPS_MACRO_RE.search(orig_line)
+                ):
+                    cat = "likely_parser_limitation"
+                    msg = f"line {ln}: unexpanded macro near '{snippet}'"
+                else:
+                    cat = "genuine_syntax_error"
+                    msg = (
+                        f"line {ln}: missing {node.type}"
+                        if getattr(node, "is_missing", False)
+                        else (f"line {ln}: near '{snippet}'" if snippet else f"line {ln}")
+                    )
+
+                diagnostics.append({
+                    "category": cat,
+                    "line": ln,
+                    "snippet": snippet,
+                    "message": msg,
+                })
+                continue
+
+            if getattr(node, "has_error", False):
+                for child in reversed(node.children):
+                    if getattr(child, "has_error", False) or child.type == "ERROR" or getattr(child, "is_missing", False):
+                        stack.append(child)
+
+    genuine = [d for d in diagnostics if d["category"] == "genuine_syntax_error"]
+    if genuine:
+        summary = "Genuine syntax error (" + "; ".join(d["message"] for d in genuine[:MAX_ERROR_REPORTS]) + ")"
+        return summary, diagnostics
+    return None, diagnostics
+
+
 def parse_include_directive(node: Any, source_bytes: bytes) -> dict[str, Any] | None:
     """Parse a Tree-sitter `preproc_include` node into MinusOne's import dict."""
     path_node = node.child_by_field_name("path")

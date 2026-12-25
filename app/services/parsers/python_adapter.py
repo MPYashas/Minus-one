@@ -51,7 +51,7 @@ class PythonLanguageParser(BaseLanguageParser):
             )
 
         try:
-            ast.parse(source, filename=rel_path)
+            tree = ast.parse(source, filename=rel_path)
         except SyntaxError as exc:
             return empty_parse_result(
                 rel_path,
@@ -69,10 +69,14 @@ class PythonLanguageParser(BaseLanguageParser):
                 parse_error=f"Parse error: {exc}",
             )
 
-        result = python_parser.parse_file(filepath, repo_root)
+        result, parsed_tree = python_parser.parse_source(
+            source, rel_path, module_path, tree=tree
+        )
         result["package"] = module_path.rsplit(".", 1)[0] if "." in module_path else None
         result["language"] = self.display_name
         result["language_id"] = self.language_id
         result["parse_error"] = None
         result["empty_file"] = False
+        if parsed_tree is not None:
+            result["_ast_tree"] = parsed_tree
         return result

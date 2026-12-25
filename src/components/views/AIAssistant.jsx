@@ -1,6 +1,6 @@
 import React, { useState, useRef, useEffect } from "react";
-import { Sparkles, Send, AlertCircle, RotateCcw, Copy, Check } from "lucide-react";
-import { askAI } from "../../api";
+import { Sparkles, Send, AlertCircle, RotateCcw, Copy, Check, FileCode2 } from "lucide-react";
+import { askAI, clearAIHistory, getAIHistory } from "../../api";
 import { Badge, Button, Card, PageHeader, Skeleton } from "../ui/Primitives";
 import { CrossfadeIcon, HoldToConfirmButton, MaskReveal } from "../ui/MotionPrimitives";
 import { useToast } from "../ui/ToastProvider";
@@ -103,7 +103,7 @@ function renderMarkdown(text) {
   return <div className="space-y-1">{parts}</div>;
 }
 
-export default function AIAssistant({ sessionId }) {
+export default function AIAssistant({ sessionId, onOpenFile }) {
   const [messages, setMessages] = useState([]);
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
@@ -112,6 +112,28 @@ export default function AIAssistant({ sessionId }) {
   const messagesEndRef = useRef(null);
   const toast = useToast();
   const { pulsing: answerPulse, trigger: triggerAnswerPulse } = useSuccessPulse(550);
+
+  useEffect(() => {
+    let cancelled = false;
+    if (!sessionId) return;
+    getAIHistory(sessionId)
+      .then((res) => {
+        if (cancelled) return;
+        const turns = Array.isArray(res?.history) ? res.history : [];
+        if (turns.length > 0) {
+          setMessages(
+            turns.map((t) => ({
+              role: t.role === "assistant" ? "ai" : t.role,
+              content: t.content,
+            }))
+          );
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [sessionId]);
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
@@ -129,7 +151,12 @@ export default function AIAssistant({ sessionId }) {
       const res = await askAI(sessionId, question);
       setMessages((prev) => [
         ...prev,
-        { role: "ai", content: res.answer, model: res.model },
+        {
+          role: "ai",
+          content: res.answer,
+          model: res.model,
+          references: Array.isArray(res.references) ? res.references : [],
+        },
       ]);
       triggerAnswerPulse();
     } catch (err) {
@@ -172,6 +199,7 @@ export default function AIAssistant({ sessionId }) {
                 holdDurationMs={750}
                 onConfirm={() => {
                   setMessages([]);
+                  clearAIHistory(sessionId).catch(() => {});
                   toast.info("Conversation cleared");
                 }}
               />
@@ -256,6 +284,31 @@ export default function AIAssistant({ sessionId }) {
                   </div>
                   <MaskReveal className="group relative max-w-[88%] rounded-[12px] rounded-bl-[4px] border border-[#344956] bg-[#071721]/85 px-4 py-3.5 pr-10">
                     {renderMarkdown(msg.content)}
+                    {msg.references?.length > 0 && (
+                      <div className="mt-3 border-t border-[#344956]/65 pt-2.5">
+                        <div className="mb-1.5 text-[10px] font-bold tracking-wider text-[#8295A2] uppercase">
+                          Retrieved Source References
+                        </div>
+                        <div className="flex flex-wrap gap-1.5">
+                          {msg.references.map((ref, rIdx) => (
+                            <button
+                              key={`${ref.file}-${ref.line_start}-${rIdx}`}
+                              type="button"
+                              onClick={() => onOpenFile?.(ref.file, ref.line_start, ref.line_end)}
+                              title={ref.reason || `Open ${ref.file}:${ref.line_start}`}
+                              className="mo-code inline-flex cursor-pointer items-center gap-1.5 rounded-[8px] border border-[#344956] bg-[#0C1E2A]/90 px-2.5 py-1 text-[11px] font-medium text-[#A9B8C2] transition-colors hover:border-cyan-300/45 hover:bg-[#263744] hover:text-[#FFF3E5]"
+                            >
+                              <FileCode2 className="h-3 w-3 shrink-0 text-cyan-300" />
+                              <span className="max-w-[200px] truncate">{ref.file}</span>
+                              <span className="text-[#8295A2]">
+                                :{ref.line_start}
+                                {ref.line_end && ref.line_end !== ref.line_start ? `-${ref.line_end}` : ""}
+                              </span>
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    )}
                     <button
                       type="button"
                       onClick={() => copyAnswer(msg.content, i)}

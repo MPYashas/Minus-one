@@ -22,6 +22,7 @@ const SCOPE_TABS = [
   { id: "function", label: "By Function" },
   { id: "file", label: "By File" },
   { id: "cross_function", label: "Cross-Function" },
+  { id: "cross_file", label: "Cross-File" },
 ];
 
 const NODE_TYPE_FILTERS = [
@@ -36,14 +37,23 @@ const NODE_TYPE_FILTERS = [
 export default function DataFlowExplorer({
   data,
   sessionId,
+  preloadedDataflow = null,
   onOpenFile,
   onNavigateToView,
   activeSymbolContext,
 }) {
-  const [summaryState, setSummaryState] = useState({ status: "loading", payload: null, error: null });
+  const [summaryState, setSummaryState] = useState(() =>
+    preloadedDataflow
+      ? { status: "ok", payload: preloadedDataflow, error: null }
+      : { status: "loading", payload: null, error: null }
+  );
   const [scope, setScope] = useState("function");
-  const [selectedFunctionId, setSelectedFunctionId] = useState(null);
-  const [selectedFileId, setSelectedFileId] = useState(null);
+  const [selectedFunctionId, setSelectedFunctionId] = useState(
+    () => preloadedDataflow?.functions?.[0]?.fqn || null
+  );
+  const [selectedFileId, setSelectedFileId] = useState(
+    () => preloadedDataflow?.files?.[0]?.file || null
+  );
   const [graphCache, setGraphCache] = useState({});
   const [graphState, setGraphState] = useState({ status: "idle", data: null, error: null });
 
@@ -57,8 +67,18 @@ export default function DataFlowExplorer({
   const [journeyLoading, setJourneyLoading] = useState(false);
   const [focusRequest, setFocusRequest] = useState(null);
 
-  // Load summary once per session
+  // Load summary once per session (use preloaded summary immediately when available)
   useEffect(() => {
+    if (preloadedDataflow) {
+      setSummaryState({ status: "ok", payload: preloadedDataflow, error: null });
+      if (preloadedDataflow.functions?.length) {
+        setSelectedFunctionId((prev) => prev || preloadedDataflow.functions[0].fqn);
+      }
+      if (preloadedDataflow.files?.length) {
+        setSelectedFileId((prev) => prev || preloadedDataflow.files[0].file);
+      }
+      return;
+    }
     let cancelled = false;
     setSummaryState({ status: "loading", payload: null, error: null });
     setGraphCache({});
@@ -260,7 +280,7 @@ export default function DataFlowExplorer({
         {summaryState.status === "ok" && (summary?.functions?.length > 0 || summary?.cross_function_edges > 0) && (
           <div className="mt-3 flex flex-wrap items-center justify-between gap-2.5 border-t border-[#344956]/60 pt-3">
             <div className="flex flex-wrap items-center gap-2">
-              {scope !== "cross_function" && (
+              {scope !== "cross_function" && scope !== "cross_file" && (
                 <button
                   type="button"
                   aria-expanded={showListPanel}
@@ -350,10 +370,10 @@ export default function DataFlowExplorer({
           <div className="flex flex-1 items-center justify-center p-6">
             <EmptyState
               icon={ArrowRightLeft}
-              title="No Python data-flow graphs detected"
+              title="No data-flow graphs detected"
               description={
                 summary?.diagnostics?.[0]?.error ||
-                "Data Flow Visualization analyzes Python AST variable assignments, parameters, transformations, and return paths. Upload a Python repository to explore data journeys."
+                "Data Flow Visualization analyzes variable assignments, parameters, transformations, and return paths across Python, JavaScript/TypeScript, Java, Go, Rust, C#, C, and C++."
               }
             />
           </div>
@@ -363,7 +383,7 @@ export default function DataFlowExplorer({
         (summary?.functions?.length > 0 || summary?.cross_function_edges > 0) && (
           <div className="relative flex min-h-0 flex-1 overflow-hidden">
             {/* Left Scope Selector */}
-            {showListPanel && scope !== "cross_function" && (
+            {showListPanel && scope !== "cross_function" && scope !== "cross_file" && (
               <aside className="absolute inset-y-0 left-0 z-20 flex w-76 max-w-[85vw] flex-col border-r border-[#344956] bg-[#0C1E2A]/92 backdrop-blur-2xl lg:static lg:w-76 lg:shrink-0 lg:bg-[#0C1E2A]/62">
                 <div className="border-b border-[#344956]/70 p-3">
                   <div className="relative">
@@ -484,12 +504,16 @@ export default function DataFlowExplorer({
                         ? selectedFunctionId?.split(".").pop() || ""
                         : scope === "file"
                         ? selectedFileId?.split("/").pop() || ""
+                        : scope === "cross_file"
+                        ? "cross-file-lineage"
                         : "cross-function",
                     title: `Data Flow · ${
                       scope === "function"
                         ? selectedFunctionId || "Function"
                         : scope === "file"
                         ? selectedFileId || "File"
+                        : scope === "cross_file"
+                        ? "Cross-File Lineage"
                         : "Cross-Function"
                     }`,
                     subtitle: `${filteredGraph.nodes.length} nodes · ${filteredGraph.edges.length} data flows`,
@@ -507,6 +531,12 @@ export default function DataFlowExplorer({
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-1.5">
                       <Badge tone="ui">{selectedNode.type}</Badge>
+                      {selectedNode.metadata?.language && (
+                        <Badge tone="neutral">{selectedNode.metadata.language}</Badge>
+                      )}
+                      {selectedNode.metadata?.confidence === "approximate" && (
+                        <Badge tone="amber">approximate</Badge>
+                      )}
                       {selectedNode.version > 1 && (
                         <Badge tone="amber">reassigned v{selectedNode.version}</Badge>
                       )}

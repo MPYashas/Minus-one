@@ -226,10 +226,10 @@ public class OrderController {
         simp_view = get_abstraction_view(sid, result, simp_idx, level="application")
         self.assertGreaterEqual(len(simp_view["graph"]["nodes"]), 1)
 
-        # Data flow reports honest capability note instead of fabricating edges
+        # Data flow extracts Java function/parameter/return nodes via Upgrade 03 adapter
         df_bundle = analyze_dataflow(sources, result)
-        self.assertEqual(df_bundle["total_nodes"], 0)
-        self.assertTrue(df_bundle["diagnostics"])
+        self.assertGreater(df_bundle["total_nodes"], 0)
+        self.assertEqual(df_bundle["diagnostics"], [])
 
     def test_mixed_language_repo_resilience_with_errors_empty_and_unsupported_files(self):
         repo = Path(tempfile.mkdtemp()) / "polyglot_repo"

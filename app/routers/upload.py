@@ -4,25 +4,28 @@ import uuid
 from fastapi import APIRouter, File, HTTPException, UploadFile
 from starlette.concurrency import run_in_threadpool
 
-from app import source_store, store
+from app import store
 from app.models.schemas import GithubUrlRequest, UploadResponse
-from app.services.analyzer import analyze
+from app.services.intelligence_events import create_job
+from app.services.intelligence_orchestrator import run_intelligence_pipeline
 from app.services.repo_loader import cleanup_repository, load_from_github, load_from_zip
 
 router = APIRouter()
 
 
 async def _analyze_repository(repo_path, repo_name: str | None = None):
-    result, sources, file_index = await run_in_threadpool(analyze, repo_path, repo_name)
-    session_id = str(uuid.uuid4())
+    job = create_job(repo_name or "repository")
     try:
-        await run_in_threadpool(store.save_session, session_id, result)
+        await run_in_threadpool(
+            run_intelligence_pipeline,
+            job,
+            repo_path,
+            repo_name,
+            cleanup_after=False,
+        )
     except store.SessionCapacityError as exc:
         raise HTTPException(status_code=413, detail=str(exc)) from exc
-    await run_in_threadpool(
-        source_store.save_sources, session_id, sources, file_index
-    )
-    return UploadResponse(session_id=session_id)
+    return UploadResponse(session_id=job.session_id)
 
 
 @router.post("/upload", response_model=UploadResponse)

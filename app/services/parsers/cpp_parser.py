@@ -18,10 +18,11 @@ from typing import Any
 from app.services.parsers.base import empty_parse_result
 from app.services.parsers.c_cpp_common import (
     MAX_EXTRACTED_ITEMS,
-    collect_syntax_errors,
+    classify_cpp_syntax_errors,
     compact_text,
     extract_calls_from_body,
     extract_control_flow_steps,
+    extract_object_macros,
     extract_parameter_list,
     extract_type_references,
     find_function_declarator,
@@ -32,9 +33,12 @@ from app.services.parsers.c_cpp_common import (
     parse_cpp_tree,
     parse_include_directive,
     parse_preproc_def,
+    preprocess_cpp_for_tree_sitter,
     safe_name,
     unwrap_declarator_name,
 )
+
+_INCLUDE_HEADER_RE = re.compile(r'^\s*#\s*include\s+[<"]([^>"]+)[>"]', re.MULTILINE)
 
 _ACCESS_LABELS = {"public", "protected", "private"}
 
@@ -177,6 +181,7 @@ class _CppParserWalker:
             if ctype in (
                 "preproc_ifdef", "preproc_ifndef", "preproc_if",
                 "preproc_else", "preproc_elif", "linkage_specification",
+                "declaration_list",
             ):
                 self.walk_container(child, ns_stack)
                 continue
@@ -780,7 +785,12 @@ class _CppParserWalker:
             })
 
 
-def parse_cpp_source(source: str, rel_path: str) -> dict[str, Any]:
+def parse_cpp_source(
+    source: str,
+    rel_path: str,
+    *,
+    extra_macros: dict[str, str] | None = None,
+) -> dict[str, Any]:
     """Parse a C++ source string into the normalized MinusOne representation."""
     module_path = module_name_for_path(rel_path)
     package = package_for_module(module_path)
@@ -795,7 +805,11 @@ def parse_cpp_source(source: str, rel_path: str) -> dict[str, Any]:
             empty_file=True,
         )
 
-    source_bytes = source.encode("utf-8", errors="replace")
+    adapted_source, _applied_macros = preprocess_cpp_for_tree_sitter(
+        source,
+        extra_macros=extra_macros,
+    )
+    source_bytes = adapted_source.encode("utf-8", errors="replace")
     try:
         tree = parse_cpp_tree(source_bytes)
     except (OSError, ValueError, RuntimeError, RecursionError) as exc:
@@ -809,7 +823,7 @@ def parse_cpp_source(source: str, rel_path: str) -> dict[str, Any]:
         )
 
     root = tree.root_node
-    parse_error = collect_syntax_errors(root, source_bytes)
+    parse_error, parse_diagnostics = classify_cpp_syntax_errors(root, source_bytes, source)
 
     walker = _CppParserWalker(source_bytes, rel_path, module_path)
     walker.walk_container(root, [])
@@ -852,8 +866,57 @@ def parse_cpp_source(source: str, rel_path: str) -> dict[str, Any]:
         "variables": walker.variables[:MAX_EXTRACTED_ITEMS],
         "is_entry_point": walker.is_entry_point,
         "parse_error": parse_error,
+        "parse_diagnostics": parse_diagnostics,
         "empty_file": False,
     }
+
+
+def _collect_included_header_macros(
+    source: str,
+    filepath: Path,
+    repo_root: Path,
+) -> dict[str, str]:
+    """Collect structural object-like `#define` macros from repo-local included headers."""
+    macros: dict[str, str] = {}
+    root_resolved = repo_root.resolve()
+    headers = _INCLUDE_HEADER_RE.findall(source)[:12]
+    for h in headers:
+        norm = h.strip().replace("\\", "/")
+        if not norm or norm.startswith("/") or ".." in norm.split("/"):
+            continue
+        candidates = [
+            filepath.parent / norm,
+            repo_root / norm,
+            repo_root / "include" / norm,
+            repo_root / "src" / norm,
+        ]
+        target: Path | None = None
+        for cand in candidates:
+            try:
+                res = cand.resolve()
+                if res.is_relative_to(root_resolved) and res.is_file():
+                    target = res
+                    break
+            except OSError:
+                continue
+        if target is None:
+            # Bounded fallback search for nested repo layouts (e.g. crossguid-master/include/...)
+            short_name = norm.rsplit("/", 1)[-1]
+            for hit in repo_root.rglob(short_name):
+                try:
+                    res = hit.resolve()
+                    if res.is_relative_to(root_resolved) and res.is_file() and res.as_posix().endswith(norm):
+                        target = res
+                        break
+                except OSError:
+                    continue
+        if target is not None:
+            try:
+                hdr_src = target.read_text(encoding="utf-8", errors="ignore")
+                macros.update(extract_object_macros(hdr_src))
+            except OSError:
+                continue
+    return macros
 
 
 def parse_file(filepath: Path, repo_root: Path) -> dict[str, Any]:
@@ -872,4 +935,5 @@ def parse_file(filepath: Path, repo_root: Path) -> dict[str, Any]:
             package=package,
             parse_error=f"Unable to read file: {exc}",
         )
-    return parse_cpp_source(source, rel_path)
+    extra_macros = _collect_included_header_macros(source, filepath, repo_root)
+    return parse_cpp_source(source, rel_path, extra_macros=extra_macros)

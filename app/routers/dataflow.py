@@ -42,6 +42,10 @@ def _select_graph_scope(
     function_id: str | None,
     file_id: str | None,
 ) -> tuple[str, str | None, list[dict[str, Any]], list[dict[str, Any]]]:
+    if scope == "cross_file":
+        cfl = bundle.get("cross_file_lineage") or {"nodes": [], "edges": []}
+        return "cross_file", "repository", cfl["nodes"], cfl["edges"]
+
     if scope == "cross_function":
         cf = bundle["cross_function"]
         return "cross_function", "repository", cf["nodes"], cf["edges"]
@@ -87,8 +91,8 @@ async def get_dataflow_graph(
     function_id: str | None = Query(default=None, max_length=1024),
     file_id: str | None = Query(default=None, max_length=1024),
 ) -> dict[str, Any]:
-    if scope not in {"function", "file", "cross_function"}:
-        raise HTTPException(status_code=400, detail="Invalid scope. Use function, file, or cross_function.")
+    if scope not in {"function", "file", "cross_function", "cross_file"}:
+        raise HTTPException(status_code=400, detail="Invalid scope. Use function, file, cross_function, or cross_file.")
 
     bundle = await run_in_threadpool(_get_or_compute_bundle, session_id)
     resolved_scope, target, nodes, edges = _select_graph_scope(bundle, scope, function_id, file_id)

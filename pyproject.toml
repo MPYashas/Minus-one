@@ -2,6 +2,18 @@
 name = "minusone"
 version = "1.0.0"
 description = "MinusOne – Interactive Code Intelligence Platform"
+requires-python = ">=3.10"
+dependencies = [
+    "fastapi==0.143.0",
+    "uvicorn[standard]==0.54.0",
+    "python-multipart==0.0.31",
+    "tree-sitter==0.27.0",
+    "tree-sitter-c==0.24.2",
+    "tree-sitter-cpp==0.23.4",
+    "tree-sitter-go==0.25.0",
+    "tree-sitter-rust==0.24.2",
+    "tree-sitter-c-sharp==0.25.0",
+]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

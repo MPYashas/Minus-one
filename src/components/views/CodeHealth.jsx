@@ -10,9 +10,14 @@ import {
   Workflow,
   AlertTriangle,
   AlertCircle,
+  ExternalLink,
+  Copy,
+  Ghost,
+  Gauge,
+  Flame,
 } from "lucide-react";
 import { getHealth } from "../../api";
-import { Badge, Card, PageHeader, Skeleton } from "../ui/Primitives";
+import { Badge, Card, EmptyState, PageHeader, Skeleton } from "../ui/Primitives";
 
 const STAT_CONFIG = [
   { key: "file_count", label: "Files", icon: Files },
@@ -28,6 +33,38 @@ function computeScore(health) {
   if (!health) {
     return { score: 0, label: "Unknown", tone: "neutral", stroke: "#8295A2", desc: "Loading…" };
   }
+  if (typeof health.health_score === "number") {
+    const score = Math.max(0, Math.min(100, health.health_score));
+    const label =
+      health.health_label ||
+      (score >= 80 ? "Healthy Architecture" : score >= 60 ? "Fair Maintainability" : "Review Recommended");
+    if (score >= 80) {
+      return {
+        score,
+        label,
+        tone: "emerald",
+        stroke: "#6ee7b7",
+        desc: "Measured complexity, coupling, duplication, dead-code, and modularity indicators are well balanced.",
+      };
+    }
+    if (score >= 60) {
+      return {
+        score,
+        label,
+        tone: "amber",
+        stroke: "#fcd34d",
+        desc: "Moderate complexity, duplication, or coupling hotspots detected. Targeted refactoring is recommended.",
+      };
+    }
+    return {
+      score,
+      label,
+      tone: "rose",
+      stroke: "#fda4af",
+      desc: "High complexity, coupling concentration, or maintainability hotspots detected. Review prioritized findings below.",
+    };
+  }
+
   const { summary, top_imported_files, complex_classes } = health;
 
   let score = 100;
@@ -100,18 +137,36 @@ function MetricListCard({ title, items, emptyText, renderBadge }) {
   );
 }
 
-export default function CodeHealth({ sessionId }) {
-  const [health, setHealth] = useState(null);
-  const [loading, setLoading] = useState(true);
+export default function CodeHealth({ sessionId, preloadedHealth = null, onOpenFile }) {
+  const [health, setHealth] = useState(() => preloadedHealth);
+  const [loading, setLoading] = useState(() => !preloadedHealth);
   const [error, setError] = useState(null);
 
+  const openFindingSource = (filePath, lineStart, lineEnd, symbolId) => {
+    if (!filePath || typeof onOpenFile !== "function") return;
+    const start =
+      Number.isFinite(Number(lineStart)) && Number(lineStart) > 0
+        ? Number(lineStart)
+        : 1;
+    const end =
+      Number.isFinite(Number(lineEnd)) && Number(lineEnd) >= start
+        ? Number(lineEnd)
+        : start;
+    onOpenFile(filePath, start, end, symbolId || undefined);
+  };
+
   useEffect(() => {
+    if (preloadedHealth) {
+      setHealth(preloadedHealth);
+      setLoading(false);
+      return;
+    }
     setLoading(true);
     getHealth(sessionId)
       .then(setHealth)
       .catch((err) => setError(err.message))
       .finally(() => setLoading(false));
-  }, [sessionId]);
+  }, [sessionId, preloadedHealth]);
 
   if (loading) {
     return (
@@ -193,10 +248,39 @@ export default function CodeHealth({ sessionId }) {
             <div className="flex flex-wrap items-center gap-2.5">
               <h2 className="text-lg font-bold text-[#FFF3E5]">{label}</h2>
               <Badge tone={tone}>{score} / 100</Badge>
+              {health?.complexity?.average_complexity > 0 && (
+                <Badge tone="sky">Avg CC {health.complexity.average_complexity}</Badge>
+              )}
             </div>
             <p className="mt-1.5 max-w-2xl text-xs leading-relaxed text-[#A9B8C2]">
               {desc}
             </p>
+            {health?.score_breakdown && (
+              <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-5">
+                {Object.entries(health.score_breakdown).map(([cat, info]) => {
+                  const pct = info.max > 0 ? Math.round((info.score / info.max) * 100) : 100;
+                  return (
+                    <div
+                      key={cat}
+                      className="rounded-[8px] border border-[#344956]/70 bg-[#071721]/60 px-2.5 py-1.5"
+                    >
+                      <div className="flex items-center justify-between text-[10px] font-semibold uppercase tracking-wide text-[#8295A2]">
+                        <span>{cat.replace("_", " ")}</span>
+                        <span className="tabular-nums text-[#FFF3E5]">
+                          {info.score}/{info.max}
+                        </span>
+                      </div>
+                      <div className="mt-1 h-1 w-full overflow-hidden rounded-full bg-[#263744]">
+                        <div
+                          className="h-full rounded-full bg-[#52D1C6]"
+                          style={{ width: `${pct}%` }}
+                        />
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
           </div>
         </Card>
 
@@ -216,6 +300,277 @@ export default function CodeHealth({ sessionId }) {
             </Card>
           ))}
         </div>
+
+        {/* Complexity, Dead Code, Duplicates & Maintainability Hotspots */}
+        {health?.complexity && (
+          <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
+            <Card elevate className="p-5">
+              <div className="mb-3 flex items-center justify-between border-b border-[#344956]/70 pb-2.5">
+                <div className="flex items-center gap-2 text-xs font-bold tracking-wider text-[#A9B8C2] uppercase">
+                  <Gauge className="h-3.5 w-3.5 text-[#52D1C6]" />
+                  Cyclomatic Complexity ({health.complexity.total_functions_measured} functions)
+                </div>
+                {health.complexity.approximate_languages?.length > 0 && (
+                  <Badge tone="amber">
+                    Approx: {health.complexity.approximate_languages.join(", ")}
+                  </Badge>
+                )}
+              </div>
+
+              <div className="mb-4 grid grid-cols-4 gap-2 text-center">
+                {[
+                  { k: "low", lbl: "Low (≤5)", toneCls: "text-emerald-300" },
+                  { k: "moderate", lbl: "Mod (6-10)", toneCls: "text-sky-300" },
+                  { k: "high", lbl: "High (11-20)", toneCls: "text-amber-300" },
+                  { k: "critical", lbl: "Crit (21+)", toneCls: "text-rose-300" },
+                ].map((b) => (
+                  <div
+                    key={b.k}
+                    className="rounded-[8px] border border-[#344956]/60 bg-[#071721]/55 px-2 py-2"
+                  >
+                    <div className={`text-lg font-bold tabular-nums ${b.toneCls}`}>
+                      {health.complexity.distribution?.[b.k] ?? 0}
+                    </div>
+                    <div className="text-[10px] text-[#8295A2]">{b.lbl}</div>
+                  </div>
+                ))}
+              </div>
+
+              {health.complexity.high_complexity_functions?.length === 0 ? (
+                <div className="py-3 text-xs text-[#8295A2]">
+                  No measurable functions found in supported languages.
+                </div>
+              ) : (
+                <div className="max-h-64 divide-y divide-[#344956]/50 overflow-y-auto pr-1">
+                  {health.complexity.high_complexity_functions.slice(0, 12).map((fn) => (
+                    <div
+                      key={`${fn.fqn}:${fn.line_start}`}
+                      className="flex items-center justify-between gap-2 py-2 text-xs"
+                    >
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-1.5">
+                          <span className="mo-code truncate font-medium text-[#FFF3E5]">
+                            {fn.name}
+                          </span>
+                          {fn.confidence === "approximate" && (
+                            <Badge tone="amber">approx</Badge>
+                          )}
+                        </div>
+                        <div className="mo-code truncate text-[10.5px] text-[#8295A2]">
+                          {fn.file}:L{fn.line_start}–{fn.line_end} · depth {fn.max_nesting}
+                        </div>
+                      </div>
+                      <div className="flex shrink-0 items-center gap-1.5">
+                        <Badge
+                          tone={
+                            fn.complexity >= 21
+                              ? "rose"
+                              : fn.complexity >= 11
+                              ? "amber"
+                              : "neutral"
+                          }
+                        >
+                          CC {fn.complexity}
+                        </Badge>
+                        {onOpenFile && fn.file && (
+                          <button
+                            type="button"
+                            title="Open in Source Explorer"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              openFindingSource(fn.file, fn.line_start, fn.line_end, fn.fqn);
+                            }}
+                            className="cursor-pointer rounded-[6px] p-1 text-[#8295A2] transition-colors hover:bg-[#263744] hover:text-[#FFF3E5]"
+                            aria-label={`Open ${fn.name} in Source Viewer`}
+                          >
+                            <ExternalLink className="h-3.5 w-3.5" />
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </Card>
+
+            <Card elevate className="p-5">
+              <div className="mb-3 flex items-center justify-between border-b border-[#344956]/70 pb-2.5">
+                <div className="flex items-center gap-2 text-xs font-bold tracking-wider text-[#A9B8C2] uppercase">
+                  <Flame className="h-3.5 w-3.5 text-amber-300" />
+                  Maintainability Hotspots ({health.hotspots?.length ?? 0})
+                </div>
+              </div>
+              {!health.hotspots?.length ? (
+                <div className="py-6 text-xs text-[#8295A2]">
+                  No elevated maintainability hotspots detected.
+                </div>
+              ) : (
+                <div className="max-h-80 divide-y divide-[#344956]/50 overflow-y-auto pr-1">
+                  {health.hotspots.slice(0, 15).map((h, idx) => (
+                    <div key={`${h.file}:${h.line_start}:${idx}`} className="py-2.5 text-xs">
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex min-w-0 items-center gap-1.5">
+                          <Badge
+                            tone={
+                              h.severity === "high"
+                                ? "rose"
+                                : h.severity === "medium"
+                                ? "amber"
+                                : "neutral"
+                            }
+                          >
+                            {h.severity}
+                          </Badge>
+                          <Badge tone="ui">{h.category}</Badge>
+                          <span className="mo-code truncate font-semibold text-[#FFF3E5]">
+                            {h.symbol}
+                          </span>
+                        </div>
+                        {onOpenFile && h.file && (
+                          <button
+                            type="button"
+                            title="Open in Source Explorer"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              openFindingSource(h.file, h.line_start, h.line_end, h.symbol);
+                            }}
+                            className="shrink-0 cursor-pointer rounded-[6px] p-1 text-[#8295A2] transition-colors hover:bg-[#263744] hover:text-[#FFF3E5]"
+                            aria-label={`Open ${h.file} in Source Viewer`}
+                          >
+                            <ExternalLink className="h-3.5 w-3.5" />
+                          </button>
+                        )}
+                      </div>
+                      <p className="mt-1 text-[11.5px] text-[#A9B8C2]">{h.explanation}</p>
+                      <p className="mt-0.5 text-[10.5px] text-[#8295A2]">
+                        {h.file}:L{h.line_start} · {h.suggestion}
+                      </p>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </Card>
+
+            <Card elevate className="p-5">
+              <div className="mb-3 flex items-center justify-between border-b border-[#344956]/70 pb-2.5">
+                <div className="flex items-center gap-2 text-xs font-bold tracking-wider text-[#A9B8C2] uppercase">
+                  <Ghost className="h-3.5 w-3.5 text-[#8BB6CC]" />
+                  Conservative Dead Code ({health.dead_code?.total_findings ?? 0})
+                </div>
+                {health.dead_code?.counts_by_confidence && (
+                  <div className="flex items-center gap-1">
+                    <Badge tone="rose">
+                      {health.dead_code.counts_by_confidence.confirmed} confirmed
+                    </Badge>
+                    <Badge tone="amber">
+                      {health.dead_code.counts_by_confidence.likely} likely
+                    </Badge>
+                    <Badge tone="neutral">
+                      {health.dead_code.counts_by_confidence.potential} potential
+                    </Badge>
+                  </div>
+                )}
+              </div>
+              {!health.dead_code?.findings?.length ? (
+                <div className="py-4 text-xs text-[#8295A2]">
+                  No unused imports, unreachable statements, or unreferenced internal symbols found.
+                </div>
+              ) : (
+                <div className="max-h-72 divide-y divide-[#344956]/50 overflow-y-auto pr-1">
+                  {health.dead_code.findings.slice(0, 20).map((f, idx) => (
+                    <div key={`${f.file}:${f.line_start}:${idx}`} className="py-2 text-xs">
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex min-w-0 items-center gap-1.5">
+                          <Badge
+                            tone={
+                              f.confidence === "confirmed"
+                                ? "rose"
+                                : f.confidence === "likely"
+                                ? "amber"
+                                : "neutral"
+                            }
+                          >
+                            {f.confidence}
+                          </Badge>
+                          <span className="mo-code truncate font-medium text-[#FFF3E5]">
+                            {f.symbol}
+                          </span>
+                        </div>
+                        {onOpenFile && f.file && (
+                          <button
+                            type="button"
+                            title="Open in Source Explorer"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              openFindingSource(f.file, f.line_start, f.line_end, f.symbol);
+                            }}
+                            className="shrink-0 cursor-pointer rounded-[6px] p-1 text-[#8295A2] transition-colors hover:bg-[#263744] hover:text-[#FFF3E5]"
+                            aria-label={`Open ${f.symbol} in Source Viewer`}
+                          >
+                            <ExternalLink className="h-3.5 w-3.5" />
+                          </button>
+                        )}
+                      </div>
+                      <p className="mt-1 text-[11px] text-[#A9B8C2]">{f.explanation}</p>
+                      <div className="mo-code mt-0.5 text-[10px] text-[#8295A2]">
+                        {f.file}:L{f.line_start}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </Card>
+
+            <Card elevate className="p-5">
+              <div className="mb-3 flex items-center justify-between border-b border-[#344956]/70 pb-2.5">
+                <div className="flex items-center gap-2 text-xs font-bold tracking-wider text-[#A9B8C2] uppercase">
+                  <Copy className="h-3.5 w-3.5 text-[#52D1C6]" />
+                  Duplicate Code Groups ({health.duplicates?.total_groups ?? 0})
+                </div>
+                {health.duplicates?.cross_file_groups > 0 && (
+                  <Badge tone="sky">
+                    {health.duplicates.cross_file_groups} cross-file
+                  </Badge>
+                )}
+              </div>
+              {!health.duplicates?.groups?.length ? (
+                <div className="py-4 text-xs text-[#8295A2]">
+                  No repeated code blocks (≥6 normalized lines) detected.
+                </div>
+              ) : (
+                <div className="max-h-72 divide-y divide-[#344956]/50 overflow-y-auto pr-1">
+                  {health.duplicates.groups.slice(0, 15).map((grp) => (
+                    <div key={grp.id} className="py-2.5 text-xs">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <Badge tone={grp.similarity_type === "structural" ? "emerald" : "amber"}>
+                          {grp.similarity_type} · {grp.similarity_pct}%
+                        </Badge>
+                        <Badge tone="ui">{grp.occurrences_count}× occurrences</Badge>
+                        {grp.cross_file && <Badge tone="sky">cross-file</Badge>}
+                      </div>
+                      <div className="mt-1.5 flex flex-wrap gap-1.5">
+                        {grp.locations.map((loc, idx) => (
+                          <button
+                            key={`${loc.file}:${loc.line_start}:${idx}`}
+                            type="button"
+                            title="Open in Source Explorer"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              openFindingSource(loc.file, loc.line_start, loc.line_end);
+                            }}
+                            className="mo-code inline-flex cursor-pointer items-center gap-1 rounded-[6px] border border-[#344956] bg-[#071721]/70 px-2 py-0.5 text-[10.5px] text-[#A9B8C2] transition-colors hover:border-[#496373] hover:text-[#FFF3E5]"
+                          >
+                            {loc.file}:L{loc.line_start}–{loc.line_end}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </Card>
+          </div>
+        )}
 
         {/* Coupling Metrics */}
         <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">

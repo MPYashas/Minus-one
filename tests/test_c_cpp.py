@@ -425,11 +425,11 @@ class FullPipelineCCppIntegrationTests(unittest.TestCase):
         self.assertEqual(nav.status_code, 200)
         self.assertEqual(nav.json()["symbol"]["name"], "vec_dot")
 
-        # Data flow returns honest capability note
+        # Data flow extracts C function/variable nodes via cross-language adapter
         df = self.client.get(f"/api/dataflow/{sid}")
         self.assertEqual(df.status_code, 200)
-        self.assertEqual(df.json()["total_nodes"], 0)
-        self.assertTrue(df.json()["diagnostics"])
+        self.assertGreater(df.json()["total_nodes"], 0)
+        self.assertEqual(df.json()["diagnostics"], [])
 
         # AI context includes C structs, functions & header dependencies
         result_obj = store.get_session(sid)

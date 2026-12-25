@@ -12,6 +12,10 @@ import ast
 from typing import Any
 
 from app.models.schemas import AnalysisResult
+from app.services.dataflow_adapters import (
+    detect_language_id,
+    extract_non_python_dataflow,
+)
 from app.services.workflow_analyzer import (
     _RepoSymbolTable,
     _call_display_name,
@@ -574,10 +578,16 @@ def _build_module_globals(table: _RepoSymbolTable) -> dict[str, dict[str, dict[s
     for rel_path, source in table.sources.items():
         if not rel_path.endswith(".py"):
             continue
-        try:
-            tree = ast.parse(source, filename=rel_path)
-        except (SyntaxError, ValueError, RecursionError):
-            continue
+        tree = table.parsed_repo.get_ast(rel_path) if table.parsed_repo is not None else None
+        if tree is None and table.parsed_repo is not None:
+            rec = table.parsed_repo.files.get(rel_path)
+            if rec is not None and (rec.parse_error or rec.empty_file):
+                continue
+        if tree is None:
+            try:
+                tree = ast.parse(source, filename=rel_path)
+            except (SyntaxError, ValueError, RecursionError):
+                continue
         module_path = rel_path.replace("/", ".").removesuffix(".py")
         file_globals: dict[str, dict[str, Any]] = {}
         for node in ast.iter_child_nodes(tree):
@@ -614,6 +624,8 @@ def _build_module_globals(table: _RepoSymbolTable) -> dict[str, dict[str, dict[s
 def analyze_dataflow(
     sources: dict[str, str],
     analysis_result: AnalysisResult | None = None,
+    *,
+    parsed_repo: Any | None = None,
 ) -> dict[str, Any]:
     """Analyze repository Python ASTs to build function, file, and cross-function data-flow graphs."""
     summary = analysis_result.summary if analysis_result else {}
@@ -633,7 +645,7 @@ def analyze_dataflow(
             "diagnostics": [{"file": "", "error": "Source files are unavailable for this session."}],
         }
 
-    table = _RepoSymbolTable(sources)
+    table = _RepoSymbolTable(sources, parsed_repo=parsed_repo)
     module_globals = _build_module_globals(table)
 
     by_function: dict[str, dict[str, Any]] = {}
@@ -660,6 +672,8 @@ def analyze_dataflow(
             "line_start": fn.line_start,
             "line_end": fn.line_end,
             "module": fn.module,
+            "language": "python",
+            "confidence": "confirmed",
             "node_count": len(built["nodes"]),
             "edge_count": len(built["edges"]),
             "param_count": len(built["param_node_ids"]),
@@ -681,57 +695,178 @@ def analyze_dataflow(
                 f_bucket["edge_keys"].add(ek)
                 f_bucket["edges"].append(e)
 
+    # Non-Python cross-language data-flow extraction (reuses ParsedRepository parse_info when present)
+    non_py_fn_meta: dict[str, dict[str, Any]] = {}
+    all_fn_by_short: dict[str, list[str]] = {}
+    for py_fqn, py_fn in table.functions.items():
+        all_fn_by_short.setdefault(py_fn.name, []).append(py_fqn)
+
+    parsed_files = getattr(parsed_repo, "files", None) or {}
+    for rel_path in sorted(sources.keys()):
+        if len(function_summaries) >= MAX_FUNCTIONS_ANALYZED:
+            break
+        lang_id = detect_language_id(rel_path)
+        if not lang_id or lang_id == "python":
+            continue
+        p_rec = parsed_files.get(rel_path)
+        parse_info = getattr(p_rec, "parse_info", None) if p_rec is not None else None
+        extracted = extract_non_python_dataflow(
+            rel_path,
+            sources[rel_path],
+            parse_info=parse_info,
+            language_id=lang_id,
+        )
+        for fn_built in extracted.get("functions", []):
+            if len(function_summaries) >= MAX_FUNCTIONS_ANALYZED:
+                break
+            fqn = fn_built["fqn"]
+            if fqn in by_function:
+                continue
+            by_function[fqn] = fn_built
+            non_py_fn_meta[fqn] = {
+                "name": fn_built["name"],
+                "file": fn_built["file"],
+                "line_start": fn_built["line_start"],
+                "line_end": fn_built["line_end"],
+                "module": fn_built["module"],
+                "params": [p[0] for p in fn_built["param_node_ids"]],
+                "language": fn_built.get("language", lang_id),
+                "confidence": fn_built.get("confidence", "approximate"),
+            }
+            all_fn_by_short.setdefault(fn_built["name"], []).append(fqn)
+            for n in fn_built["nodes"]:
+                node_lookup[n["id"]] = n
+            function_summaries.append({
+                "fqn": fqn,
+                "name": fn_built["name"],
+                "file": fn_built["file"],
+                "line_start": fn_built["line_start"],
+                "line_end": fn_built["line_end"],
+                "module": fn_built["module"],
+                "language": fn_built.get("language", lang_id),
+                "confidence": fn_built.get("confidence", "approximate"),
+                "node_count": len(fn_built["nodes"]),
+                "edge_count": len(fn_built["edges"]),
+                "param_count": len(fn_built["param_node_ids"]),
+                "return_count": len(fn_built["return_node_ids"]),
+                "calls_count": len(fn_built["call_links"]),
+            })
+            f_bucket = by_file.setdefault(
+                rel_path,
+                {"file": rel_path, "nodes": [], "edges": [], "node_ids": set(), "edge_keys": set()},
+            )
+            for n in fn_built["nodes"]:
+                if n["id"] not in f_bucket["node_ids"] and len(f_bucket["nodes"]) < MAX_NODES_PER_VIEW:
+                    f_bucket["node_ids"].add(n["id"])
+                    f_bucket["nodes"].append(n)
+            for e in fn_built["edges"]:
+                ek = (e["source"], e["target"], e["type"], e["label"])
+                if ek not in f_bucket["edge_keys"] and len(f_bucket["edges"]) < MAX_EDGES_PER_VIEW:
+                    f_bucket["edge_keys"].add(ek)
+                    f_bucket["edges"].append(e)
+
     # Inter-procedural data-flow links (argument passing & return propagation between functions)
     cross_nodes_map: dict[str, dict[str, Any]] = {}
     cross_edges: list[dict[str, Any]] = []
     cross_edge_keys: set[tuple[str, str, str, str]] = set()
+    lineage_nodes_map: dict[str, dict[str, Any]] = {}
+    lineage_edges: list[dict[str, Any]] = []
+    lineage_edge_keys: set[tuple[str, str, str, str]] = set()
 
     def ensure_fn_summary_node(fn_fqn: str) -> str | None:
         fn_obj = table.functions.get(fn_fqn)
-        if not fn_obj:
+        if fn_obj:
+            label = f"{fn_obj.class_name}.{fn_obj.name}()" if fn_obj.class_name else f"{fn_obj.name}()"
+            op = f"def {fn_obj.name}({', '.join(fn_obj.params)})"
+            meta_info = {
+                "file": fn_obj.file,
+                "line_start": fn_obj.line_start,
+                "line_end": fn_obj.line_end,
+                "module": fn_obj.module,
+                "params": fn_obj.params,
+                "language": "python",
+                "confidence": "confirmed",
+            }
+        elif fn_fqn in non_py_fn_meta:
+            m = non_py_fn_meta[fn_fqn]
+            label = f"{m['name']}()"
+            op = f"{m['name']}({', '.join(m['params'])})"
+            meta_info = m
+        else:
             return None
+
         nid = f"df_fn:{fn_fqn}"
         if nid not in cross_nodes_map and len(cross_nodes_map) < MAX_NODES_PER_VIEW:
             cross_nodes_map[nid] = {
                 "id": nid,
                 "type": "function",
-                "label": f"{fn_obj.class_name}.{fn_obj.name}()" if fn_obj.class_name else f"{fn_obj.name}()",
+                "label": label,
                 "variable": None,
                 "version": 1,
-                "operation": f"def {fn_obj.name}({', '.join(fn_obj.params)})",
+                "operation": op,
                 "transform_kind": None,
-                "file": fn_obj.file,
-                "line_start": fn_obj.line_start,
-                "line_end": fn_obj.line_end,
+                "file": meta_info["file"],
+                "line_start": meta_info["line_start"],
+                "line_end": meta_info["line_end"],
                 "col_start": 1,
                 "col_end": 1,
-                "function": fn_obj.fqn,
-                "module": fn_obj.module,
-                "symbol_id": fn_obj.fqn,
-                "metadata": {"params": fn_obj.params},
+                "function": fn_fqn,
+                "module": meta_info["module"],
+                "symbol_id": fn_fqn,
+                "metadata": {
+                    "params": meta_info["params"],
+                    "language": meta_info["language"],
+                    "confidence": meta_info["confidence"],
+                },
             }
             node_lookup.setdefault(nid, cross_nodes_map[nid])
         return nid if nid in cross_nodes_map else None
 
+    def _resolve_non_py_callee(caller_file: str, clink: dict[str, Any]) -> tuple[str | None, str]:
+        short = clink.get("callee_short") or ""
+        candidates = all_fn_by_short.get(short, [])
+        if not candidates:
+            return None, "approximate"
+        same_file = [c for c in candidates if by_function.get(c, {}).get("file") == caller_file]
+        if len(same_file) == 1:
+            return same_file[0], clink.get("confidence", "confirmed")
+        if len(candidates) == 1:
+            return candidates[0], clink.get("confidence", "confirmed")
+        return candidates[0], "approximate"
+
     for caller_fqn, built in by_function.items():
         for clink in built["call_links"]:
-            callee_fqn = clink["callee_fqn"]
+            if "callee_fqn" in clink:
+                callee_fqn = clink["callee_fqn"]
+                link_conf = "confirmed"
+                arg_pairs = [
+                    (idx, kw_name, [s[0] for s in reads])
+                    for idx, kw_name, reads in clink["arg_sources"]
+                ]
+            else:
+                callee_fqn, link_conf = _resolve_non_py_callee(built["file"], clink)
+                if not callee_fqn:
+                    continue
+                arg_pairs = [
+                    (idx, None, ids)
+                    for idx, ids in enumerate(clink.get("arg_groups", []))
+                ]
+
             callee_built = by_function.get(callee_fqn)
             if not callee_built:
                 continue
 
-            # Wire inter-procedural edges inside file view if both in same file
             caller_file = built["file"]
             callee_file = callee_built["file"]
             callee_params = callee_built["param_node_ids"]
 
-            # Also build cross-function summary graph
+            # Cross-function summary graph
             src_fn_id = ensure_fn_summary_node(caller_fqn)
             tgt_fn_id = ensure_fn_summary_node(callee_fqn)
             if src_fn_id and tgt_fn_id and len(cross_edges) < MAX_EDGES_PER_VIEW:
                 arg_labels = [
                     callee_params[idx][0]
-                    for idx, _kw, _reads in clink["arg_sources"]
+                    for idx, _kw, _ids in arg_pairs
                     if 0 <= idx < len(callee_params)
                 ]
                 lbl = ", ".join(arg_labels[:3]) if arg_labels else "call"
@@ -746,6 +881,8 @@ def analyze_dataflow(
                         "label": lbl[:40],
                         "file": caller_file,
                         "line": clink["line"],
+                        "confidence": link_conf,
+                        "cross_file": caller_file != callee_file,
                     })
                 if callee_built["return_node_ids"] and clink["target_ids"]:
                     rk = (tgt_fn_id, src_fn_id, "returns_data", "return")
@@ -759,55 +896,134 @@ def analyze_dataflow(
                             "label": "return",
                             "file": callee_file,
                             "line": callee_built["line_end"],
+                            "confidence": link_conf,
+                            "cross_file": caller_file != callee_file,
                         })
 
-            # If in same file, connect caller arg -> callee param & callee return -> caller target
-            if caller_file == callee_file:
-                fb = by_file.get(caller_file)
-                if fb:
-                    for idx, kw_name, reads in clink["arg_sources"]:
-                        target_param_id = None
-                        target_param_name = None
-                        if kw_name:
-                            for pname, pid in callee_params:
-                                if pname == kw_name:
-                                    target_param_id, target_param_name = pid, pname
-                                    break
-                        elif 0 <= idx < len(callee_params):
-                            target_param_name, target_param_id = callee_params[idx]
+            # Wire argument -> parameter and return -> target
+            for idx, kw_name, src_ids in arg_pairs:
+                target_param_id = None
+                target_param_name = None
+                if kw_name:
+                    for pname, pid in callee_params:
+                        if pname == kw_name:
+                            target_param_id, target_param_name = pid, pname
+                            break
+                elif 0 <= idx < len(callee_params):
+                    target_param_name, target_param_id = callee_params[idx]
 
-                        if target_param_id and target_param_id in fb["node_ids"]:
-                            for src_id, _v in reads:
-                                if src_id in fb["node_ids"]:
-                                    ek = (src_id, target_param_id, "passes_argument", target_param_name or "")
-                                    if ek not in fb["edge_keys"] and len(fb["edges"]) < MAX_EDGES_PER_VIEW:
-                                        fb["edge_keys"].add(ek)
-                                        fb["edges"].append({
-                                            "id": f"dff:{len(fb['edges']) + 1}",
-                                            "source": src_id,
-                                            "target": target_param_id,
-                                            "type": "passes_argument",
-                                            "label": f"→ {target_param_name}",
-                                            "file": caller_file,
-                                            "line": clink["line"],
-                                        })
+                if not target_param_id:
+                    continue
 
-                    for ret_id in callee_built["return_node_ids"]:
-                        if ret_id in fb["node_ids"]:
-                            for tid in clink["target_ids"]:
-                                if tid in fb["node_ids"]:
-                                    ek = (ret_id, tid, "returns_data", "return")
-                                    if ek not in fb["edge_keys"] and len(fb["edges"]) < MAX_EDGES_PER_VIEW:
-                                        fb["edge_keys"].add(ek)
-                                        fb["edges"].append({
-                                            "id": f"dff:{len(fb['edges']) + 1}",
-                                            "source": ret_id,
-                                            "target": tid,
-                                            "type": "returns_data",
-                                            "label": "return",
-                                            "file": callee_file,
-                                            "line": clink["line"],
-                                        })
+                for src_id in src_ids:
+                    if caller_file == callee_file:
+                        fb = by_file.get(caller_file)
+                        if fb and target_param_id in fb["node_ids"] and src_id in fb["node_ids"]:
+                            ek = (src_id, target_param_id, "passes_argument", target_param_name or "")
+                            if ek not in fb["edge_keys"] and len(fb["edges"]) < MAX_EDGES_PER_VIEW:
+                                fb["edge_keys"].add(ek)
+                                fb["edges"].append({
+                                    "id": f"dff:{len(fb['edges']) + 1}",
+                                    "source": src_id,
+                                    "target": target_param_id,
+                                    "type": "passes_argument",
+                                    "label": f"→ {target_param_name}",
+                                    "file": caller_file,
+                                    "line": clink["line"],
+                                    "confidence": link_conf,
+                                })
+                    else:
+                        if (
+                            src_id in node_lookup
+                            and target_param_id in node_lookup
+                            and len(lineage_nodes_map) < MAX_NODES_PER_VIEW
+                            and len(lineage_edges) < MAX_EDGES_PER_VIEW
+                        ):
+                            lineage_nodes_map.setdefault(src_id, node_lookup[src_id])
+                            lineage_nodes_map.setdefault(target_param_id, node_lookup[target_param_id])
+                            lek = (src_id, target_param_id, "passes_argument", target_param_name or "")
+                            if lek not in lineage_edge_keys:
+                                lineage_edge_keys.add(lek)
+                                lineage_edges.append({
+                                    "id": f"dfl:{len(lineage_edges) + 1}",
+                                    "source": src_id,
+                                    "target": target_param_id,
+                                    "type": "passes_argument",
+                                    "label": f"→ {target_param_name}",
+                                    "file": caller_file,
+                                    "line": clink["line"],
+                                    "confidence": link_conf,
+                                    "cross_file": True,
+                                })
+
+            for ret_id in callee_built["return_node_ids"]:
+                for tid in clink["target_ids"]:
+                    if caller_file == callee_file:
+                        fb = by_file.get(caller_file)
+                        if fb and ret_id in fb["node_ids"] and tid in fb["node_ids"]:
+                            ek = (ret_id, tid, "returns_data", "return")
+                            if ek not in fb["edge_keys"] and len(fb["edges"]) < MAX_EDGES_PER_VIEW:
+                                fb["edge_keys"].add(ek)
+                                fb["edges"].append({
+                                    "id": f"dff:{len(fb['edges']) + 1}",
+                                    "source": ret_id,
+                                    "target": tid,
+                                    "type": "returns_data",
+                                    "label": "return",
+                                    "file": callee_file,
+                                    "line": clink["line"],
+                                    "confidence": link_conf,
+                                })
+                    else:
+                        if (
+                            ret_id in node_lookup
+                            and tid in node_lookup
+                            and len(lineage_nodes_map) < MAX_NODES_PER_VIEW
+                            and len(lineage_edges) < MAX_EDGES_PER_VIEW
+                        ):
+                            lineage_nodes_map.setdefault(ret_id, node_lookup[ret_id])
+                            lineage_nodes_map.setdefault(tid, node_lookup[tid])
+                            lek = (ret_id, tid, "returns_data", "return")
+                            if lek not in lineage_edge_keys:
+                                lineage_edge_keys.add(lek)
+                                lineage_edges.append({
+                                    "id": f"dfl:{len(lineage_edges) + 1}",
+                                    "source": ret_id,
+                                    "target": tid,
+                                    "type": "returns_data",
+                                    "label": "return",
+                                    "file": callee_file,
+                                    "line": clink["line"],
+                                    "confidence": link_conf,
+                                    "cross_file": True,
+                                })
+
+    # Stitch intra-function edges for functions participating in cross_file_lineage
+    # so end-to-end upstream/downstream journeys traverse continuously across files.
+    if lineage_nodes_map:
+        participating_fns = {
+            n.get("function") for n in lineage_nodes_map.values() if n.get("function")
+        }
+        for fn_fqn in sorted(participating_fns):
+            fn_built = by_function.get(fn_fqn)
+            if not fn_built:
+                continue
+            for fn_n in fn_built["nodes"]:
+                if len(lineage_nodes_map) >= MAX_NODES_PER_VIEW:
+                    break
+                lineage_nodes_map.setdefault(fn_n["id"], fn_n)
+            for fn_e in fn_built["edges"]:
+                if len(lineage_edges) >= MAX_EDGES_PER_VIEW:
+                    break
+                if fn_e["source"] in lineage_nodes_map and fn_e["target"] in lineage_nodes_map:
+                    lek = (fn_e["source"], fn_e["target"], fn_e["type"], fn_e["label"])
+                    if lek not in lineage_edge_keys:
+                        lineage_edge_keys.add(lek)
+                        lineage_edges.append({
+                            **fn_e,
+                            "id": f"dfl:{len(lineage_edges) + 1}",
+                            "cross_file": False,
+                        })
 
     file_summaries = []
     clean_by_file: dict[str, dict[str, Any]] = {}
@@ -826,21 +1042,12 @@ def analyze_dataflow(
     function_summaries.sort(key=lambda f: (-f["edge_count"], f["file"], f["line_start"]))
 
     diagnostics = list(table.diagnostics)
-    if not function_summaries and (
-        table._java_files
-        or table._js_files
-        or table._c_files
-        or table._cpp_files
-        or table._go_files
-        or table._rust_files
-        or table._csharp_files
-    ):
+    if not function_summaries and sources:
         diagnostics.append({
             "file": "",
             "error": (
-                "AST SSA Data Flow tracking currently supports Python files. "
-                "C, C++, Java, Go, Rust, C#, and JavaScript/TypeScript files support Architecture, Dependency Graph, "
-                "Function Map, Call Graph, Workflow Explorer, Simplification, and Source Navigation."
+                "No data-flow functions were extracted from the repository files. "
+                "Supported languages: Python, JavaScript, TypeScript, Java, Go, Rust, C#, C, and C++."
             ),
         })
 
@@ -854,6 +1061,10 @@ def analyze_dataflow(
             "nodes": list(cross_nodes_map.values()),
             "edges": cross_edges,
         },
+        "cross_file_lineage": {
+            "nodes": list(lineage_nodes_map.values()),
+            "edges": lineage_edges,
+        },
         "node_lookup": node_lookup,
         "total_nodes": sum(len(b["nodes"]) for b in by_function.values()),
         "total_edges": sum(len(b["edges"]) for b in by_function.values()),
@@ -865,6 +1076,9 @@ def trace_data_journey(
     nodes: list[dict[str, Any]],
     edges: list[dict[str, Any]],
     focus_node_id: str,
+    *,
+    max_depth: int = 24,
+    max_nodes: int = 400,
 ) -> dict[str, Any]:
     """Compute upstream origin nodes, downstream destination nodes, and journey edges."""
     node_ids = {n["id"] for n in nodes}
@@ -879,28 +1093,32 @@ def trace_data_journey(
 
     upstream: set[str] = set()
     journey_edges: set[str] = set()
-    q = [focus_node_id]
+    q: list[tuple[str, int]] = [(focus_node_id, 0)]
     visited = {focus_node_id}
-    while q:
-        cur = q.pop(0)
+    while q and len(visited) < max_nodes:
+        cur, depth = q.pop(0)
+        if depth >= max_depth:
+            continue
         for e in rev.get(cur, []):
             journey_edges.add(e["id"])
             if e["source"] not in visited:
                 visited.add(e["source"])
                 upstream.add(e["source"])
-                q.append(e["source"])
+                q.append((e["source"], depth + 1))
 
     downstream: set[str] = set()
-    q = [focus_node_id]
+    q = [(focus_node_id, 0)]
     visited_d = {focus_node_id}
-    while q:
-        cur = q.pop(0)
+    while q and len(visited_d) < max_nodes:
+        cur, depth = q.pop(0)
+        if depth >= max_depth:
+            continue
         for e in fwd.get(cur, []):
             journey_edges.add(e["id"])
             if e["target"] not in visited_d:
                 visited_d.add(e["target"])
                 downstream.add(e["target"])
-                q.append(e["target"])
+                q.append((e["target"], depth + 1))
 
     return {
         "upstream_ids": sorted(upstream),

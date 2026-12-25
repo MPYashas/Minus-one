@@ -90,6 +90,7 @@ const GRAPH_VIEWS = new Set(["simplified", "functions", "workflows", "dataflow",
 export default function MainLayout({
   data,
   sessionId,
+  preloadedData = null,
   repoName = "",
   repoFullLabel = "",
   repoSourceType = "repo",
@@ -102,8 +103,8 @@ export default function MainLayout({
   const [collapsed, setCollapsed] = useState(false);
   const [selectedDir, setSelectedDir] = useState("");
   const [selectedFile, setSelectedFile] = useState(null);
-  const [fileIndex, setFileIndex] = useState(null);
-  const [fileIndexLoading, setFileIndexLoading] = useState(true);
+  const [fileIndex, setFileIndex] = useState(() => preloadedData?.fileIndex || null);
+  const [fileIndexLoading, setFileIndexLoading] = useState(() => !preloadedData?.fileIndex);
   const [viewer, setViewer] = useState(null);
   const [activeSymbolContext, setActiveSymbolContext] = useState(null);
   const [symbolLoading, setSymbolLoading] = useState(false);
@@ -175,6 +176,11 @@ export default function MainLayout({
   }, [searchOpen, closeSearch, motionMenuOpen, closeMotionMenu, trackSearch]);
 
   useEffect(() => {
+    if (preloadedData?.fileIndex) {
+      setFileIndex(preloadedData.fileIndex);
+      setFileIndexLoading(false);
+      return;
+    }
     let cancelled = false;
     getFileIndex(sessionId)
       .then((res) => {
@@ -942,6 +948,7 @@ export default function MainLayout({
             {activeView === "workflows" && (
               <WorkflowExplorer
                 {...viewProps}
+                preloadedWorkflows={preloadedData?.workflowsPayload}
                 initialTarget={viewParams.workflowTarget}
                 activeSymbolContext={activeSymbolContext}
                 onSelectSymbolId={(symId, node) => syncSymbolById(symId, node)}
@@ -950,6 +957,7 @@ export default function MainLayout({
             {activeView === "dataflow" && (
               <DataFlowExplorer
                 {...viewProps}
+                preloadedDataflow={preloadedData?.dataflowSummary}
                 activeSymbolContext={activeSymbolContext}
               />
             )}
@@ -983,7 +991,9 @@ export default function MainLayout({
             {activeView === "impact" && (
               <ChangeImpact {...viewProps} initialNodeId={viewParams.nodeId} />
             )}
-            {activeView === "health" && <CodeHealth {...viewProps} />}
+            {activeView === "health" && (
+              <CodeHealth {...viewProps} preloadedHealth={preloadedData?.healthReport} />
+            )}
             {activeView === "detail" && (
               <DetailView
                 {...viewProps}

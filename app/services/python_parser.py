@@ -42,11 +42,28 @@ def parse_file(filepath: Path, repo_root: Path) -> dict:
 
     try:
         source = filepath.read_text(encoding="utf-8", errors="ignore")
-        tree = ast.parse(source, filename=str(filepath))
-        if not _ast_within_limit(tree):
-            return _empty_result(rel_path, module_path)
-    except (OSError, SyntaxError, ValueError, RecursionError):
+    except OSError:
         return _empty_result(rel_path, module_path)
+
+    result, _tree = parse_source(source, rel_path, module_path)
+    return result
+
+
+def parse_source(
+    source: str,
+    rel_path: str,
+    module_path: str,
+    *,
+    tree: ast.Module | None = None,
+) -> tuple[dict, ast.Module | None]:
+    """Extract Python symbols from source or a pre-parsed ``ast.Module``."""
+    try:
+        if tree is None:
+            tree = ast.parse(source, filename=rel_path)
+        if not _ast_within_limit(tree):
+            return _empty_result(rel_path, module_path), None
+    except (SyntaxError, ValueError, RecursionError):
+        return _empty_result(rel_path, module_path), None
 
     imports = []
     classes = []
@@ -200,7 +217,7 @@ def parse_file(filepath: Path, repo_root: Path) -> dict:
         "functions": functions,
         "variables": variables,
         "is_entry_point": is_entry_point,
-    }
+    }, tree
 
 
 def _extract_calls(node: ast.AST) -> list[str]:
