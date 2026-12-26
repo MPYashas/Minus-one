@@ -54,8 +54,8 @@ test("styles.css retains logo geometry and dark navy theme, with no intro animat
   // Minus bar is a solid rectangle: border-radius: 0
   assert.match(css, /border-radius:\s*0/);
 
-  // Dark navy background preserved
-  assert.match(css, /background-color:\s*#071721/);
+  // Dark Carbon theme background preserved
+  assert.match(css, /--bg-app:\s*#0B0F14/);
 
   // Intro animation classes removed
   assert.doesNotMatch(css, /\.mo-wm-animated\s*\{/);
