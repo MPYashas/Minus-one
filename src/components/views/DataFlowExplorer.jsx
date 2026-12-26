@@ -1,4 +1,5 @@
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import gsap from "gsap";
 import {
   ArrowRightLeft,
   Search,
@@ -9,14 +10,18 @@ import {
   ArrowRight,
   Workflow,
   Route,
-  PanelLeft,
+  PanelLeftClose,
+  PanelLeftOpen,
+  Layers,
   X,
 } from "lucide-react";
 import { getDataflowGraph, getDataflowJourney, getDataflowSummary } from "../../api";
 import DataFlowCanvas from "../DataFlowCanvas";
 import { Badge, Button, Card, EmptyState, Skeleton } from "../ui/Primitives";
 import { InfoButton } from "../ui/ContextualHelp";
-import { CrossfadeIcon, MaskReveal, SegmentedPillControl } from "../ui/MotionPrimitives";
+import { CrossfadeIcon, MaskReveal } from "../ui/MotionPrimitives";
+import SmartDropdown from "../ui/SmartDropdown";
+import { useMotion } from "../../utils/motionSystem";
 import { filterDataflowGraph } from "../../utils/dataflowLayout";
 
 const SCOPE_TABS = [
@@ -67,6 +72,31 @@ export default function DataFlowExplorer({
   const [journeyDetail, setJourneyDetail] = useState(null);
   const [journeyLoading, setJourneyLoading] = useState(false);
   const [focusRequest, setFocusRequest] = useState(null);
+  const listPanelRef = useRef(null);
+  const panelFirstRenderRef = useRef(true);
+  const { prefersReducedMotion, intensity, getDuration } = useMotion("dataflow_panel");
+
+  useLayoutEffect(() => {
+    const panel = listPanelRef.current;
+    if (!panel) return;
+    const isVisible = showListPanel && scope !== "cross_function" && scope !== "cross_file";
+    if (panelFirstRenderRef.current || prefersReducedMotion || intensity === "minimal") {
+      panelFirstRenderRef.current = false;
+      gsap.set(panel, {
+        width: isVisible ? 304 : 0,
+        opacity: isVisible ? 1 : 0,
+      });
+      return;
+    }
+    const dur = Math.max(0.2, Math.min(0.28, getDuration(250) / 1000));
+    const tween = gsap.to(panel, {
+      width: isVisible ? 304 : 0,
+      opacity: isVisible ? 1 : 0,
+      duration: dur,
+      ease: "power2.out",
+    });
+    return () => tween.kill();
+  }, [showListPanel, scope, prefersReducedMotion, intensity, getDuration]);
 
   // Load summary once per session (use preloaded summary immediately when available)
   useEffect(() => {
@@ -261,9 +291,6 @@ export default function DataFlowExplorer({
                   Data Flow Visualization
                 </h1>
                 <InfoButton helpId="dataflow-feature" size="sm" />
-                <InfoButton helpId="metric-data-lineage" />
-                <InfoButton helpId="metric-confidence-levels" />
-                <InfoButton helpId="action-trace-journey" />
               </div>
               <p className="mt-0.5 text-xs text-[#A9B8C2]">
                 Trace how inputs originate, transform through variables and functions, and reach return values.
@@ -287,37 +314,25 @@ export default function DataFlowExplorer({
         {summaryState.status === "ok" && (summary?.functions?.length > 0 || summary?.cross_function_edges > 0) && (
           <div className="mt-3 flex flex-wrap items-center justify-between gap-2.5 border-t border-[#344956]/60 pt-3">
             <div className="flex flex-wrap items-center gap-2">
-              {scope !== "cross_function" && scope !== "cross_file" && (
-                <button
-                  type="button"
-                  aria-expanded={showListPanel}
-                  onClick={() => setShowListPanel((v) => !v)}
-                  className={`inline-flex cursor-pointer items-center gap-1.5 rounded-[8px] border px-2.5 py-1 text-xs font-semibold transition-colors ${
-                    showListPanel
-                      ? "border-[#496373] bg-[#344956] text-[#FFF3E5]"
-                      : "border-[#344956] bg-[#071721]/70 text-[#A9B8C2] hover:bg-[#263744] hover:text-[#FFF3E5]"
-                  }`}
-                >
-                  <PanelLeft className="h-3.5 w-3.5" />
-                  {scope === "file" ? "Files" : "Functions"} ({filteredList.length})
-                </button>
-              )}
-
-              <SegmentedPillControl
-                options={SCOPE_TABS}
+              <SmartDropdown
+                label="View Mode"
+                icon={Layers}
                 value={scope}
                 onChange={(nextScope) => {
                   setScope(nextScope);
                   setSelectedNode(null);
                 }}
-                interactionKey="dataflow_scope"
+                options={SCOPE_TABS}
+                minWidth={190}
               />
 
-              <SegmentedPillControl
-                options={NODE_TYPE_FILTERS}
+              <SmartDropdown
+                label="Node Type"
+                icon={Filter}
                 value={nodeTypeFilter}
                 onChange={setNodeTypeFilter}
-                interactionKey="dataflow_node_filter"
+                options={NODE_TYPE_FILTERS}
+                minWidth={190}
               />
             </div>
 
@@ -389,10 +404,34 @@ export default function DataFlowExplorer({
       {summaryState.status === "ok" &&
         (summary?.functions?.length > 0 || summary?.cross_function_edges > 0) && (
           <div className="relative flex min-h-0 flex-1 overflow-hidden">
-            {/* Left Scope Selector */}
-            {showListPanel && scope !== "cross_function" && scope !== "cross_file" && (
-              <aside className="absolute inset-y-0 left-0 z-20 flex w-76 max-w-[85vw] flex-col border-r border-[#344956] bg-[#0C1E2A]/92 backdrop-blur-2xl lg:static lg:w-76 lg:shrink-0 lg:bg-[#0C1E2A]/62">
-                <div className="border-b border-[#344956]/70 p-3">
+            {/* Left Scope Selector (kept mounted for smooth GSAP width collapse & canvas preservation) */}
+            <aside
+              ref={listPanelRef}
+              aria-hidden={!showListPanel || scope === "cross_function" || scope === "cross_file"}
+              className={`flex min-h-0 shrink-0 flex-col overflow-hidden bg-[#0C1E2A]/62 ${
+                showListPanel && scope !== "cross_function" && scope !== "cross_file"
+                  ? "border-r border-[#344956]"
+                  : "pointer-events-none border-r-0"
+              }`}
+              style={{ width: showListPanel && scope !== "cross_function" && scope !== "cross_file" ? 304 : 0 }}
+            >
+              <div className="flex w-[304px] min-h-0 flex-1 flex-col">
+                <div className="flex items-center justify-between gap-2 border-b border-[#344956]/70 px-3 py-2.5">
+                  <span className="text-[11px] font-bold tracking-wider text-[#A9B8C2] uppercase">
+                    {scope === "file" ? "Files" : "Functions"} ({filteredList.length})
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setShowListPanel(false)}
+                    title={scope === "file" ? "Collapse file list" : "Collapse function list"}
+                    aria-label={scope === "file" ? "Collapse file list" : "Collapse function list"}
+                    className="inline-flex cursor-pointer rounded-[8px] p-1 text-[#A9B8C2] transition-colors hover:bg-[#263744] hover:text-[#FFF3E5]"
+                  >
+                    <PanelLeftClose className="h-4 w-4" />
+                  </button>
+                </div>
+
+                <div className="border-b border-[#344956]/70 p-2.5">
                   <div className="relative">
                     <Search className="pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-[#8295A2]" />
                     <input
@@ -450,11 +489,23 @@ export default function DataFlowExplorer({
                     {summary.diagnostics.length} file(s) skipped due to syntax warnings
                   </div>
                 )}
-              </aside>
-            )}
+              </div>
+            </aside>
 
             {/* Center Canvas */}
             <div className="relative min-h-0 min-w-0 flex-1 overflow-hidden">
+              {!showListPanel && scope !== "cross_function" && scope !== "cross_file" && (
+                <button
+                  type="button"
+                  onClick={() => setShowListPanel(true)}
+                  title={scope === "file" ? "Expand file list" : "Expand function list"}
+                  aria-label={scope === "file" ? "Expand file list" : "Expand function list"}
+                  className="absolute top-3 left-3 z-20 inline-flex cursor-pointer items-center gap-1.5 rounded-[9px] border border-[#344956] bg-[#0C1E2A]/90 px-2.5 py-1.5 text-xs font-semibold text-[#FFF3E5] shadow-lg backdrop-blur-xl transition-colors hover:border-[#496373] hover:bg-[#263744]"
+                >
+                  <PanelLeftOpen className="h-3.5 w-3.5 text-cyan-300" />
+                  <span>{scope === "file" ? "Files" : "Functions"}</span>
+                </button>
+              )}
               {graphState.status === "loading" && (
                 <div className="flex h-full items-center justify-center p-6 text-xs text-[#A9B8C2]">
                   Loading data-flow graph…

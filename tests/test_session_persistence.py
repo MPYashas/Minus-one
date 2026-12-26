@@ -303,3 +303,98 @@ def test_sessions_api_roundtrip_and_unauthorized_rejection(tmp_path: Path):
         )
         assert res_del.status_code == 200
         assert store.get_session(sid) is None
+
+
+def test_persisted_session_restores_impact_nodes_and_handles_legacy_strings(tmp_path: Path):
+    import json
+
+    from app.models.schemas import Node
+    from app.routers.insights import build_impact_index, compute_health_report
+
+    data_dir = tmp_path / "persist_impact"
+    db_path = data_dir / "sessions.db"
+    repo_dir = tmp_path / "repo"
+    repo_dir.mkdir()
+    (repo_dir / "validator.py").write_text(
+        "def validate_tx(amount: int) -> bool:\n    return amount > 0\n",
+        encoding="utf-8",
+    )
+    (repo_dir / "service.py").write_text(
+        "from validator import validate_tx\n\ndef submit_tx(amount: int) -> bool:\n    return validate_tx(amount)\n",
+        encoding="utf-8",
+    )
+    result, sources, file_index = analyze(repo_dir, repo_name="impact-persist-repo")
+    impact_index = build_impact_index(result)
+    insights_bundle = {
+        "health": compute_health_report(result, sources=sources),
+        "impact_index": impact_index,
+    }
+    owner = "token_impact_client_123"
+    sid = "sess_impact_restore"
+
+    with patch.object(sp, "DATA_DIR", data_dir), patch.object(sp, "DB_PATH", db_path), patch.object(
+        sp, "ARTIFACTS_DIR", data_dir / "artifacts"
+    ):
+        sp.save_persisted_session(
+            session_id=sid,
+            owner_token=owner,
+            repo_name="impact-persist-repo",
+            source_type="zip",
+            source_label="impact.zip",
+            fingerprint="fp_impact",
+            analysis_result=result,
+            sources=sources,
+            file_index=file_index,
+            insights=insights_bundle,
+            data_dir=data_dir,
+            db_path=db_path,
+        )
+
+        # Verify artifact stored structured Node dicts, not stringified Pydantic objects
+        art_file = data_dir / "artifacts" / f"{sid}.json"
+        raw_art = json.loads(art_file.read_text(encoding="utf-8"))
+        saved_nodes = raw_art["insights"]["impact_index"]["all_nodes"]
+        assert "validator.validate_tx" in saved_nodes
+        assert isinstance(saved_nodes["validator.validate_tx"], dict)
+        assert saved_nodes["validator.validate_tx"]["label"] == "validate_tx"
+
+        # Restore into clean memory and run Change Impact
+        _clear_memory_stores(sid)
+        client = TestClient(app)
+        res_restore = client.post(
+            f"/api/sessions/{sid}/restore",
+            headers={"X-MinusOne-Client-Token": owner},
+        )
+        assert res_restore.status_code == 200
+
+        restored_cached = insights_store.get_insights(sid)
+        assert isinstance(restored_cached["impact_index"]["all_nodes"]["validator.validate_tx"], Node)
+
+        res_impact = client.post(
+            f"/api/insights/{sid}/impact",
+            json={"node_id": "validator.validate_tx"},
+        )
+        assert res_impact.status_code == 200
+        imp_body = res_impact.json()
+        assert imp_body["source"]["label"] == "validate_tx"
+        assert any(item["id"] == "service.submit_tx" for item in imp_body["affected_by_change"])
+
+        # Backward compatibility: simulate an older persisted artifact with stringified Node values
+        raw_art["insights"]["impact_index"]["all_nodes"] = {
+            k: f"id='{k}' label='stale' type='function'" for k in saved_nodes
+        }
+        art_file.write_text(json.dumps(raw_art), encoding="utf-8")
+        _clear_memory_stores(sid)
+
+        res_legacy_restore = client.post(
+            f"/api/sessions/{sid}/restore",
+            headers={"X-MinusOne-Client-Token": owner},
+        )
+        assert res_legacy_restore.status_code == 200
+
+        res_legacy_impact = client.post(
+            f"/api/insights/{sid}/impact",
+            json={"node_id": "validator.validate_tx"},
+        )
+        assert res_legacy_impact.status_code == 200
+        assert res_legacy_impact.json()["source"]["label"] == "validate_tx"

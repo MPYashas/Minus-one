@@ -771,71 +771,36 @@
   -webkit-backdrop-filter: blur(8px);
 }
 
-/* ── Adaptive Card Elevation & Velocity Tilt ────────────────────────────── */
+/* ── Subtle Card Elevation (no glow, no 3D tilt) ─────────────────────────── */
 .mo-card-elevate {
-  --mo-tilt-rx: 0deg;
-  --mo-tilt-ry: 0deg;
-  --mo-spot-x: 50%;
-  --mo-spot-y: 50%;
   position: relative;
   z-index: 1;
   transform-origin: center center;
-  transform: perspective(900px) rotateX(var(--mo-tilt-rx)) rotateY(var(--mo-tilt-ry)) scale(1);
+  transform: scale(1);
   transition:
-    transform var(--mo-dur-hover) cubic-bezier(0.22, 1.24, 0.36, 1),
-    border-color var(--mo-dur-hover) ease,
-    box-shadow var(--mo-dur-hover) ease,
-    background var(--mo-dur-hover) ease,
-    z-index 0s linear var(--mo-dur-hover);
+    transform 200ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 200ms ease,
+    box-shadow 200ms ease,
+    z-index 0s linear 200ms;
   will-change: transform;
-}
-
-.mo-card-elevate::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  background: radial-gradient(
-    360px circle at var(--mo-spot-x) var(--mo-spot-y),
-    rgba(103, 232, 249, 0.11),
-    transparent 65%
-  );
-  opacity: 0;
-  transition: opacity var(--mo-dur-hover) ease;
-  pointer-events: none;
 }
 
 @media (hover: hover) and (pointer: fine) {
   .mo-card-elevate:hover {
     z-index: 20;
-    transform: perspective(900px) rotateX(var(--mo-tilt-rx)) rotateY(var(--mo-tilt-ry)) scale(var(--mo-hover-scale, 1.035));
-    border-color: rgba(103, 232, 249, 0.42);
-    background: linear-gradient(
-      145deg,
-      rgba(22, 42, 62, 0.74) 0%,
-      rgba(10, 27, 40, 0.64) 60%,
-      rgba(44, 64, 78, 0.44) 100%
-    );
-    box-shadow:
-      0 24px 52px rgba(2, 8, 14, 0.68),
-      0 0 28px rgba(34, 211, 238, 0.14),
-      inset 0 1px 0 rgba(255, 255, 255, 0.24),
-      inset 1px 0 0 rgba(103, 232, 249, 0.12);
+    transform: scale(1.012);
+    border-color: rgba(169, 184, 194, 0.34);
+    box-shadow: 0 14px 32px rgba(2, 8, 14, 0.46);
     transition:
-      transform var(--mo-dur-hover) cubic-bezier(0.22, 1.24, 0.36, 1),
-      border-color var(--mo-dur-hover) ease,
-      box-shadow var(--mo-dur-hover) ease,
-      background var(--mo-dur-hover) ease,
+      transform 200ms cubic-bezier(0.22, 1, 0.36, 1),
+      border-color 200ms ease,
+      box-shadow 200ms ease,
       z-index 0s linear 0s;
-  }
-
-  .mo-card-elevate:hover::before {
-    opacity: 1;
   }
 }
 
 .mo-card-elevate:active {
-  transform: perspective(900px) scale(0.99);
+  transform: scale(0.995);
 }
 
 /* ── Success Pulse (4.1) ────────────────────────────────────────────────── */

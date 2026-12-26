@@ -18,7 +18,7 @@ import time
 from pathlib import Path
 from typing import Any
 
-from app.models.schemas import AnalysisResult
+from app.models.schemas import AnalysisResult, Node
 from app.services.analysis_cache import ANALYZER_VERSION
 
 ARTIFACT_SCHEMA_VERSION = "1.0.0"
@@ -130,10 +130,59 @@ def init_db(db_path: Path | None = None) -> None:
             )
 
 
+def _json_default(obj: Any) -> Any:
+    if hasattr(obj, "model_dump"):
+        return obj.model_dump(mode="json")
+    return str(obj)
+
+
+def _restore_insights_bundle(
+    raw_insights: Any,
+    analysis_result: AnalysisResult,
+) -> dict[str, Any]:
+    """Rehydrate serialized Node objects in impact_index, with fallback for legacy artifacts."""
+    if not isinstance(raw_insights, dict):
+        return {}
+    insights = dict(raw_insights)
+    impact_index = insights.get("impact_index")
+    if not isinstance(impact_index, dict):
+        return insights
+
+    rebuilt = dict(impact_index)
+    raw_nodes = rebuilt.get("all_nodes")
+    restored_nodes: dict[str, Node] = {}
+    needs_rebuild = not isinstance(raw_nodes, dict)
+
+    if isinstance(raw_nodes, dict):
+        for nid, val in raw_nodes.items():
+            if isinstance(val, Node):
+                restored_nodes[nid] = val
+            elif isinstance(val, dict):
+                try:
+                    restored_nodes[nid] = Node.model_validate(val)
+                except Exception:
+                    needs_rebuild = True
+                    break
+            else:
+                # Legacy artifacts serialized Pydantic Node objects with default=str
+                needs_rebuild = True
+                break
+
+    if needs_rebuild:
+        restored_nodes = {
+            **{n.id: n for n in analysis_result.knowledge_graph.nodes},
+            **{n.id: n for n in analysis_result.dependency_graph.nodes},
+        }
+
+    rebuilt["all_nodes"] = restored_nodes
+    insights["impact_index"] = rebuilt
+    return insights
+
+
 def _atomic_write_json(target_path: Path, payload: dict[str, Any]) -> int:
     """Write JSON atomically via temp file in same directory + os.replace()."""
     target_path.parent.mkdir(parents=True, exist_ok=True)
-    serialized = json.dumps(payload, separators=(",", ":"), default=str)
+    serialized = json.dumps(payload, separators=(",", ":"), default=_json_default)
     encoded = serialized.encode("utf-8")
     fd, tmp_name = tempfile.mkstemp(
         dir=str(target_path.parent),
@@ -421,7 +470,7 @@ def load_persisted_session(
         "file_index": raw.get("file_index") or [],
         "workflows": raw.get("workflows") or {},
         "dataflow": raw.get("dataflow") or {},
-        "insights": raw.get("insights") or {},
+        "insights": _restore_insights_bundle(raw.get("insights"), analysis_result),
         "simplification": raw.get("simplification") or {},
     }
 

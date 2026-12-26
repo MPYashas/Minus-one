@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import * as d3 from "d3";
-import { Search, ZoomIn, ZoomOut, Maximize2, RotateCcw, X, Crosshair } from "lucide-react";
+import { Search, ZoomIn, ZoomOut, Maximize2, RotateCcw, X, Crosshair, Filter } from "lucide-react";
 import {
   COLORS,
   addZoom,
@@ -18,7 +18,8 @@ import {
   simplifyGraphData,
 } from "../utils/graphSimplification";
 import ExportMenu from "./ExportMenu";
-import { SegmentedPillControl, ToggleSwitch } from "./ui/MotionPrimitives";
+import { ToggleSwitch } from "./ui/MotionPrimitives";
+import SmartDropdown from "./ui/SmartDropdown";
 
 const FILTER_MODES = [
   { id: "all", label: "All Symbols" },
@@ -479,11 +480,13 @@ export default function KnowledgeGraph({
       {/* Top floating controls */}
       <div className="pointer-events-none absolute top-4 right-4 left-4 z-10 flex flex-wrap items-center justify-between gap-3">
         <div className="mo-glass-l3 pointer-events-auto flex flex-wrap items-center gap-2 px-2 py-1">
-          <SegmentedPillControl
-            options={FILTER_MODES}
+          <SmartDropdown
+            label="View"
+            icon={Filter}
             value={mode}
             onChange={setMode}
-            interactionKey="kg_mode_filter"
+            options={FILTER_MODES}
+            minWidth={175}
           />
           <span className="hidden h-4 w-px bg-[#344956] 2xl:inline-block" />
           <span className="hidden px-1.5 text-[11px] font-medium text-[#8295A2] 2xl:inline-block">

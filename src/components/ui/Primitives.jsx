@@ -109,16 +109,16 @@ export function Button({
 
 export function Badge({ tone = "neutral", className = "", children }) {
   const tones = {
-    neutral: "bg-[#071721] text-[#A9B8C2] border-[#344956]",
-    ui: "bg-[#344956] text-[#FFF3E5] border-[#496373]",
-    amber: "bg-amber-950/50 text-amber-200 border-amber-700/60",
-    emerald: "bg-emerald-950/50 text-emerald-200 border-emerald-700/60",
-    rose: "bg-rose-950/50 text-rose-200 border-rose-700/60",
-    sky: "bg-[#263744] text-[#FFF3E5] border-[#344956]",
+    neutral: "bg-[#0B1C27]/70 text-[#8295A2] border-[#344956]/45",
+    ui: "bg-[#152836]/80 text-[#A9B8C2] border-[#344956]/55",
+    amber: "bg-amber-950/35 text-amber-200/90 border-amber-700/35",
+    emerald: "bg-emerald-950/35 text-emerald-200/90 border-emerald-700/35",
+    rose: "bg-rose-950/35 text-rose-200/90 border-rose-700/35",
+    sky: "bg-[#122634]/75 text-[#A9B8C2] border-[#344956]/45",
   };
   return (
     <span
-      className={`inline-flex items-center gap-1 rounded-[10px] border px-2.5 py-0.5 text-[11px] font-semibold tracking-tight whitespace-nowrap ${
+      className={`inline-flex items-center gap-1 rounded-[5px] border px-1.5 py-0.5 text-[11px] font-medium tracking-tight whitespace-nowrap select-text ${
         tones[tone] || tones.neutral
       } ${className}`}
     >

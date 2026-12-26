@@ -58,6 +58,14 @@ function Th({ label, k, sort, sortKey, dir, width }) {
   return (
     <th
       onClick={() => sort(k)}
+      onKeyDown={(e) => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          sort(k);
+        }
+      }}
+      role="button"
+      tabIndex={0}
       style={{ width }}
       className="cursor-pointer border-b border-[#344956] bg-[#071721]/80 px-3.5 py-2.5 text-left text-[11px] font-bold tracking-wider whitespace-nowrap text-[#A9B8C2] uppercase select-none hover:text-[#FFF3E5]"
     >
@@ -379,7 +387,7 @@ function FunctionsView({ data, onOpenFile }) {
             </thead>
             <tbody className="divide-y divide-[#344956]/55 text-xs text-[#FFF3E5]">
               {sorted.map((f) => (
-                <tr key={f.id} className="mo-row-hover">
+                <tr key={f.id}>
                   <td className="mo-code px-3.5 py-2.5 font-semibold whitespace-nowrap">
                     {f.metadata?.is_async && <Badge tone="amber" className="mr-1.5">async</Badge>}
                     {f.label}()
@@ -464,7 +472,7 @@ function VariablesView({ data, onOpenFile }) {
             </thead>
             <tbody className="divide-y divide-[#344956]/55 text-xs text-[#FFF3E5]">
               {sorted.map((v) => (
-                <tr key={v.id} className="mo-row-hover">
+                <tr key={v.id}>
                   <td className="mo-code px-3.5 py-2.5 font-semibold">{v.label}</td>
                   <td className="mo-code px-3.5 py-2.5 text-[#A9B8C2]">{v.metadata?.type || "–"}</td>
                   <td className="px-3.5 py-2.5 text-[#8295A2]">{v.metadata?.scope || "module"}</td>
@@ -573,7 +581,7 @@ function ImportsView({ data, onOpenFile, onNavigate }) {
             </thead>
             <tbody className="divide-y divide-[#344956]/55 text-xs text-[#FFF3E5]">
               {sorted.map((r) => (
-                <tr key={r.key} className="mo-row-hover">
+                <tr key={r.key}>
                   <td className="mo-code px-3.5 py-2.5 font-semibold">
                     <button
                       type="button"
@@ -674,7 +682,7 @@ function ArchNodesView({ data, onNavigate, onSelectDir }) {
             </thead>
             <tbody className="divide-y divide-[#344956]/55 text-xs text-[#FFF3E5]">
               {sorted.map((n) => (
-                <tr key={n.id} className="mo-row-hover">
+                <tr key={n.id}>
                   <td className="mo-code px-3.5 py-2.5 font-semibold">
                     {n.id}
                     {n.hasEntry && <Badge tone="amber" className="ml-2">entry point</Badge>}
@@ -775,7 +783,7 @@ function DepEdgesView({ data, onOpenFile }) {
             </thead>
             <tbody className="divide-y divide-[#344956]/55 text-xs text-[#FFF3E5]">
               {sorted.map((e) => (
-                <tr key={e.key} className="mo-row-hover">
+                <tr key={e.key}>
                   <td className="mo-code px-3.5 py-2.5 font-semibold">
                     <button
                       type="button"

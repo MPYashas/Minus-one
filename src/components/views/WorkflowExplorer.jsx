@@ -1,4 +1,5 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import gsap from "gsap";
 import {
   Route,
   Search,
@@ -13,6 +14,8 @@ import {
   ExternalLink,
   Code2,
   PanelLeft,
+  PanelLeftClose,
+  PanelLeftOpen,
   X,
   Info,
   Sparkles,
@@ -24,6 +27,8 @@ import WorkflowCanvas from "../WorkflowCanvas";
 import { Badge, Button, Card, EmptyState, Skeleton } from "../ui/Primitives";
 import { InfoButton } from "../ui/ContextualHelp";
 import { CrossfadeIcon, MaskReveal, SegmentedPillControl, ToggleSwitch } from "../ui/MotionPrimitives";
+import SmartDropdown from "../ui/SmartDropdown";
+import { useMotion } from "../../utils/motionSystem";
 import { highlightCode } from "../../utils/highlight";
 import { filterWorkflowGraph } from "../../utils/workflowLayout";
 
@@ -128,6 +133,30 @@ export default function WorkflowExplorer({
   const [wfSearch, setWfSearch] = useState("");
   const [entryFilter, setEntryFilter] = useState("all");
   const [showListPanel, setShowListPanel] = useState(true);
+  const wfPanelRef = useRef(null);
+  const wfPanelFirstRenderRef = useRef(true);
+  const { prefersReducedMotion, intensity, getDuration } = useMotion("workflow_panel");
+
+  useLayoutEffect(() => {
+    const panel = wfPanelRef.current;
+    if (!panel) return;
+    if (wfPanelFirstRenderRef.current || prefersReducedMotion || intensity === "minimal") {
+      wfPanelFirstRenderRef.current = false;
+      gsap.set(panel, {
+        width: showListPanel ? 304 : 0,
+        opacity: showListPanel ? 1 : 0,
+      });
+      return;
+    }
+    const dur = Math.max(0.2, Math.min(0.28, getDuration(250) / 1000));
+    const tween = gsap.to(panel, {
+      width: showListPanel ? 304 : 0,
+      opacity: showListPanel ? 1 : 0,
+      duration: dur,
+      ease: "power2.out",
+    });
+    return () => tween.kill();
+  }, [showListPanel, prefersReducedMotion, intensity, getDuration]);
 
   const [abstractionLevel, setAbstractionLevel] = useState("detail");
   const [nodeFilter, setNodeFilter] = useState("all");
@@ -449,10 +478,9 @@ export default function WorkflowExplorer({
                 <h1 className="text-lg font-bold tracking-tight text-[#FFF3E5]">
                   Workflow Explorer
                 </h1>
-                <Badge tone="neutral" className="text-[10.5px]">
-                  <Info className="h-3 w-3 text-[#6EA8C7]" />
-                  Statically Inferred Paths
-                </Badge>
+                <span className="text-[11px] font-medium text-[#8295A2]">
+                  · Statically Inferred Paths
+                </span>
               </div>
               <p className="mt-0.5 text-xs text-[#A9B8C2]">
                 Explore how your application executes, from function calls to conditional branches and data transformations.
@@ -507,19 +535,19 @@ export default function WorkflowExplorer({
                 interactionKey="workflow_abstraction"
               />
 
-              {/* Node type filters */}
-              <SegmentedPillControl
-                options={NODE_FILTERS}
+              {/* Node type filter dropdown */}
+              <SmartDropdown
+                label="Filter"
+                icon={Filter}
                 value={nodeFilter}
                 onChange={setNodeFilter}
-                interactionKey="workflow_node_filter"
+                options={NODE_FILTERS}
+                minWidth={175}
               />
             </div>
 
             <div className="flex items-center gap-2">
               <InfoButton helpId="workflow-feature" size="sm" />
-              <InfoButton helpId="metric-entry-points" />
-              <InfoButton helpId="action-graph-controls" />
               <div className="relative">
                 <Search className="pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-[#8295A2]" />
                 <input
@@ -615,10 +643,31 @@ export default function WorkflowExplorer({
 
       {listState.status === "ok" && (payload?.workflows?.length || 0) > 0 && (
         <div className="relative flex min-h-0 flex-1 overflow-hidden">
-          {/* Section B: Workflow Selection Panel */}
-          {showListPanel && (
-            <aside className="absolute inset-y-0 left-0 z-20 flex w-76 max-w-[85vw] flex-col border-r border-[#344956] bg-[#0C1E2A]/90 backdrop-blur-2xl lg:static lg:w-76 lg:shrink-0 lg:bg-[#0C1E2A]/62">
-              <div className="space-y-2 border-b border-[#344956]/70 p-3">
+          {/* Section B: Workflow Selection Panel (kept mounted for smooth GSAP width collapse) */}
+          <aside
+            ref={wfPanelRef}
+            aria-hidden={!showListPanel}
+            className={`flex min-h-0 shrink-0 flex-col overflow-hidden bg-[#0C1E2A]/62 ${
+              showListPanel ? "border-r border-[#344956]" : "pointer-events-none border-r-0"
+            }`}
+            style={{ width: showListPanel ? 304 : 0 }}
+          >
+            <div className="flex w-[304px] min-h-0 flex-1 flex-col">
+              <div className="flex items-center justify-between gap-2 border-b border-[#344956]/70 px-3 py-2.5">
+                <span className="text-[11px] font-bold tracking-wider text-[#A9B8C2] uppercase">
+                  Workflows ({filteredWorkflows.length})
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setShowListPanel(false)}
+                  title="Collapse workflow list"
+                  aria-label="Collapse workflow list"
+                  className="inline-flex cursor-pointer rounded-[8px] p-1 text-[#A9B8C2] transition-colors hover:bg-[#263744] hover:text-[#FFF3E5]"
+                >
+                  <PanelLeftClose className="h-4 w-4" />
+                </button>
+              </div>
+              <div className="space-y-2 border-b border-[#344956]/70 p-2.5">
                 <div className="relative">
                   <Search className="pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-[#8295A2]" />
                   <input
@@ -708,11 +757,23 @@ export default function WorkflowExplorer({
                   </div>
                 </div>
               )}
-            </aside>
-          )}
+            </div>
+          </aside>
 
           {/* Center: Interactive Workflow Canvas + Optional Data Transformation Strip */}
           <div className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
+            {!showListPanel && (
+              <button
+                type="button"
+                onClick={() => setShowListPanel(true)}
+                title="Expand workflow list"
+                aria-label="Expand workflow list"
+                className="absolute top-3 left-3 z-20 inline-flex cursor-pointer items-center gap-1.5 rounded-[9px] border border-[#344956] bg-[#0C1E2A]/90 px-2.5 py-1.5 text-xs font-semibold text-[#FFF3E5] shadow-lg backdrop-blur-xl transition-colors hover:border-[#496373] hover:bg-[#263744]"
+              >
+                <PanelLeftOpen className="h-3.5 w-3.5 text-cyan-300" />
+                <span>Workflows</span>
+              </button>
+            )}
             {activeWorkflow?.truncated && (
               <div className="flex items-center gap-2 border-b border-amber-700/40 bg-amber-950/35 px-4 py-1.5 text-[11.5px] text-amber-200">
                 <AlertTriangle className="h-3.5 w-3.5 shrink-0" />

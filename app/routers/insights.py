@@ -100,6 +100,14 @@ def get_impact(session_id: str, request: ImpactRequest) -> dict[str, Any]:
 
     node_id = request.node_id
     all_nodes = index["all_nodes"]
+    sample_node = all_nodes.get(node_id)
+    if isinstance(sample_node, str):
+        result = store.get_session(session_id)
+        if result is not None:
+            index = build_impact_index(result)
+            all_nodes = index["all_nodes"]
+            if cached is not None:
+                cached["impact_index"] = index
     if node_id not in all_nodes:
         raise HTTPException(status_code=404, detail="Node not found in analysis.")
 
