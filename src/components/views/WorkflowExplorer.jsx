@@ -210,10 +210,20 @@ export default function WorkflowExplorer({
   }, [sessionId]);
 
   // Load selected workflow detail lazily (and cache locally)
+  const wfCacheRef = useRef(wfCache);
+  wfCacheRef.current = wfCache;
   const activeWorkflow = selectedWfId ? wfCache[selectedWfId] : null;
 
   useEffect(() => {
-    if (!selectedWfId || wfCache[selectedWfId]) return;
+    if (!selectedWfId) {
+      setWfLoading(false);
+      return;
+    }
+    if (wfCacheRef.current[selectedWfId]) {
+      setWfLoading(false);
+      setWfError(null);
+      return;
+    }
     let cancelled = false;
     setWfLoading(true);
     setWfError(null);
@@ -222,18 +232,19 @@ export default function WorkflowExplorer({
       .then((detail) => {
         if (cancelled) return;
         setWfCache((prev) => ({ ...prev, [selectedWfId]: detail }));
+        setWfLoading(false);
       })
       .catch((err) => {
-        if (!cancelled) setWfError(err.message || "Failed to load workflow.");
-      })
-      .finally(() => {
-        if (!cancelled) setWfLoading(false);
+        if (!cancelled) {
+          setWfError(err.message || "Failed to load workflow.");
+          setWfLoading(false);
+        }
       });
 
     return () => {
       cancelled = true;
     };
-  }, [sessionId, selectedWfId, wfCache]);
+  }, [sessionId, selectedWfId]);
 
   // Handle external Source -> Diagram navigation (initialTarget or activeSymbolContext)
   const effectiveTarget = useMemo(() => {
@@ -829,7 +840,7 @@ export default function WorkflowExplorer({
             )}
 
             <div className="relative min-h-0 flex-1">
-              {wfLoading && (
+              {wfLoading && !activeWorkflow && (
                 <div className="flex h-full items-center justify-center p-6">
                   <div className="mo-glass-l2 px-6 py-4 text-xs text-[#8B949E]">
                     Loading execution flowchart…
@@ -900,7 +911,7 @@ export default function WorkflowExplorer({
 
           {/* Right Inspector Panel: Node Details + Bidirectional Source Viewer */}
           {selectedNode && (
-            <aside className="mo-spring-panel absolute inset-y-0 right-0 z-20 flex w-88 max-w-[92vw] flex-col border-l border-[#232D3A] bg-[#11161D]/92 shadow-2xl md:static md:w-96 md:shrink-0 md:bg-[#11161D]/70">
+            <aside className="mo-spring-panel absolute inset-x-0 bottom-0 z-20 flex h-[48%] max-h-[380px] flex-col border-t border-[#232D3A] bg-[#11161D]/95 shadow-2xl md:static md:inset-auto md:h-auto md:max-h-none md:w-96 md:shrink-0 md:border-t-0 md:border-l md:bg-[#11161D]/70">
               {/* Inspector Header */}
               <div className="flex items-start justify-between gap-2 border-b border-[#232D3A]/75 px-4 py-3">
                 <div className="min-w-0 flex-1">

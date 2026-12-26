@@ -331,7 +331,7 @@ export default function ArchView({
           activeTab !== "simplified" &&
           activeTab !== "workflows" &&
           activeTab !== "dataflow" && (
-          <aside className="mo-spring-panel absolute inset-y-0 right-0 z-20 w-80 max-w-full border-l border-[#232D3A] shadow-2xl md:static md:w-80 md:shrink-0">
+          <aside className="mo-spring-panel absolute inset-x-0 bottom-0 z-20 h-[48%] max-h-[380px] border-t border-[#232D3A] shadow-2xl md:static md:inset-auto md:h-auto md:max-h-none md:w-80 md:shrink-0 md:border-t-0 md:border-l">
             <NodeDetail
               node={selectedNode}
               symbolContext={activeSymbolContext}

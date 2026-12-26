@@ -975,19 +975,26 @@ export default function MainLayout({
                             ? Box
                             : Code2;
                         const isSelected = idx === quickActiveIdx;
+                        const handlePick = () => {
+                          closeSearch();
+                          setQuickQuery("");
+                          if (item.path) {
+                            openFileAndExplore(item.path, item.line);
+                          } else if (item.id) {
+                            navigate("impact", { nodeId: item.id });
+                          }
+                        };
                         return (
                           <button
                             key={`${item.kind}-${item.sub}-${item.label}-${idx}`}
                             type="button"
                             onMouseEnter={() => setQuickActiveIdx(idx)}
-                            onClick={() => {
-                              closeSearch();
-                              setQuickQuery("");
-                              if (item.path) {
-                                openFileAndExplore(item.path, item.line);
-                              } else if (item.id) {
-                                navigate("impact", { nodeId: item.id });
-                              }
+                            onMouseDown={(e) => {
+                              e.preventDefault();
+                              handlePick();
+                            }}
+                            onClick={(e) => {
+                              if (e.detail === 0) handlePick();
                             }}
                             className={`flex w-full cursor-pointer items-center gap-2.5 rounded-[8px] px-2.5 py-2 text-left transition-colors ${
                               isSelected ? "bg-[#11161D] ring-1 ring-[#2EA09E]/45" : "hover:bg-[#11161D]"

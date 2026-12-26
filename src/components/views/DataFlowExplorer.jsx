@@ -584,7 +584,7 @@ export default function DataFlowExplorer({
 
             {/* Right Inspector: Journey + Exact Source Location */}
             {selectedNode && (
-              <aside className="mo-spring-panel absolute inset-y-0 right-0 z-20 flex w-88 max-w-[92vw] flex-col border-l border-[#232D3A] bg-[#11161D]/92 shadow-2xl md:static md:w-96 md:shrink-0 md:bg-[#11161D]/70">
+              <aside className="mo-spring-panel absolute inset-x-0 bottom-0 z-20 flex h-[48%] max-h-[380px] flex-col border-t border-[#232D3A] bg-[#11161D]/95 shadow-2xl md:static md:inset-auto md:h-auto md:max-h-none md:w-96 md:shrink-0 md:border-t-0 md:border-l md:bg-[#11161D]/70">
                 <div className="flex items-start justify-between gap-2 border-b border-[#232D3A]/75 px-4 py-3">
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-1.5">

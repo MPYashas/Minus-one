@@ -339,7 +339,9 @@ export default function SimplifiedExplorer({
               className="w-44 rounded-[8px] border border-[#232D3A] bg-[#0B0F14]/75 px-2.5 py-1 text-xs text-[#E6EDF3] placeholder:text-[#6E7681] focus:border-[#8B949E]/55 focus:outline-none"
             />
             <span className="hidden text-[11px] text-[#6E7681] md:inline">
-              {simplifiedGraph.nodes.length} nodes · {simplifiedGraph.edges.length} links
+              {viewState.status === "loading" && !data
+                ? "Loading…"
+                : `${simplifiedGraph.nodes.length} nodes · ${simplifiedGraph.edges.length} links`}
             </span>
           </div>
         </div>
@@ -440,7 +442,41 @@ export default function SimplifiedExplorer({
             </div>
           )}
 
-          {data && scope.level !== "code" && (
+          {data && scope.level !== "code" && simplifiedGraph.nodes.length === 0 && (
+            <div className="flex h-full items-center justify-center p-6">
+              <EmptyState
+                icon={Layers}
+                title={
+                  hideExternal || importanceFilter !== "all" || relationshipFilter !== "all" || searchQuery.trim()
+                    ? "No nodes match the active filters"
+                    : `No items at the ${scope.level} level`
+                }
+                description={
+                  hideExternal || importanceFilter !== "all" || relationshipFilter !== "all" || searchQuery.trim()
+                    ? "Reset filters to view all modules and relationships at this abstraction level."
+                    : "This repository has no module groups or symbols to display at this level."
+                }
+                action={
+                  (hideExternal || importanceFilter !== "all" || relationshipFilter !== "all" || searchQuery.trim()) && (
+                    <Button
+                      size="sm"
+                      variant="primary"
+                      onClick={() => {
+                        setHideExternal(false);
+                        setImportanceFilter("all");
+                        setRelationshipFilter("all");
+                        setSearchQuery("");
+                      }}
+                    >
+                      Reset Filters
+                    </Button>
+                  )
+                }
+              />
+            </div>
+          )}
+
+          {data && scope.level !== "code" && simplifiedGraph.nodes.length > 0 && (
             <ProgressiveGraph
               graph={simplifiedGraph}
               selectedNodeId={selectedNode?.id}
@@ -460,7 +496,7 @@ export default function SimplifiedExplorer({
 
         {/* Right Contextual Inspector */}
         {selectedNode && scope.level !== "code" && (
-          <aside className="absolute inset-y-0 right-0 z-20 flex w-84 max-w-[90vw] flex-col border-l border-[#232D3A] bg-[#11161D]/90 shadow-2xl md:static md:w-84 md:shrink-0 md:bg-[#11161D]/68">
+          <aside className="absolute inset-x-0 bottom-0 z-20 flex h-[48%] max-h-[380px] flex-col border-t border-[#232D3A] bg-[#11161D]/95 shadow-2xl md:static md:inset-auto md:h-auto md:max-h-none md:w-84 md:shrink-0 md:border-t-0 md:border-l md:bg-[#11161D]/68">
             <div className="border-b border-[#232D3A]/75 px-4 py-3.5">
               <div className="flex items-center justify-between gap-2">
                 <Badge tone="ui">{selectedNode.type.replace(/_/g, " ")}</Badge>
