@@ -1,8 +1,9 @@
-import React, { useState, useEffect, useCallback, useRef, Component } from "react";
+import React, { useState, useEffect, useCallback, useRef, Component, lazy, Suspense } from "react";
 import { AlertTriangle } from "lucide-react";
 import UploadForm from "./components/UploadForm";
 import MainLayout from "./components/MainLayout";
 import InteractiveMesh from "./components/InteractiveMesh";
+import FlowingWaveBackground from "./animation-lab/FlowingWaveBackground";
 import { ToastProvider, useToast } from "./components/ui/ToastProvider";
 import { MotionProvider } from "./utils/motionSystem";
 import { Button, Card } from "./components/ui/Primitives";
@@ -493,13 +494,27 @@ function AppShell({ onMeshModeChange }) {
   );
 }
 
+const AnimationLab = lazy(() => import("./animation-lab/AnimationLab"));
+
 export default function App() {
   const [meshMode, setMeshMode] = useState("normal");
+
+  if (
+    typeof window !== "undefined" &&
+    window.location.pathname.replace(/\/+$/, "") === "/animation-lab"
+  ) {
+    return (
+      <Suspense fallback={<div className="min-h-screen bg-[#071721]" />}>
+        <AnimationLab />
+      </Suspense>
+    );
+  }
 
   return (
     <MotionProvider>
       <ToastProvider>
         <div className="relative min-h-full bg-[#071721]">
+          <FlowingWaveBackground />
           <InteractiveMesh performanceMode={meshMode} />
           <div className="relative z-10 min-h-full">
             <AppShell onMeshModeChange={setMeshMode} />

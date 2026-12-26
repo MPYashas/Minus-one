@@ -14,6 +14,7 @@ import {
   RotateCcw,
 } from "lucide-react";
 import MinusOneWordmark from "./MinusOneWordmark";
+import MinusOneLogoReveal from "../animation-lab/MinusOneLogoReveal";
 import ExtractionLoader from "./ExtractionLoader";
 import { Button } from "./ui/Primitives";
 import { InfoButton } from "./ui/ContextualHelp";
@@ -300,6 +301,9 @@ export default function UploadForm({
                 isDragging ? "opacity-45" : "opacity-100"
               }`}
             >
+              <div className="mb-5 flex justify-center">
+                <MinusOneLogoReveal sizeClassName="w-[min(58vw,280px)] sm:w-[min(44vw,320px)]" />
+              </div>
               <div className="mb-4 inline-flex items-center gap-2 rounded-full border border-cyan-300/20 bg-[#0D1A2F]/75 px-3.5 py-1 text-xs font-medium text-[#AAB5C5] shadow-[0_0_20px_rgba(34,211,238,0.08)] backdrop-blur-md">
                 <span className="h-1.5 w-1.5 rounded-full bg-cyan-300 shadow-[0_0_8px_rgba(103,232,249,0.9)]" />
                 Understand your code. Before you change it.
