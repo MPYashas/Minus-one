@@ -4,7 +4,7 @@ version = "1.0.0"
 description = "MinusOne – Interactive Code Intelligence Platform"
 requires-python = ">=3.10"
 dependencies = [
-    "fastapi==0.143.0",
+    "fastapi==0.162.5",
     "uvicorn[standard]==0.54.0",
     "python-multipart==0.0.31",
     "tree-sitter==0.27.0",
