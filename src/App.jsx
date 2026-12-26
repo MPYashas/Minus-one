@@ -1,7 +1,6 @@
 import React, { useState, useEffect, useCallback, useRef, Component, lazy, Suspense } from "react";
 import { AlertTriangle } from "lucide-react";
 import UploadForm from "./components/UploadForm";
-import MainLayout from "./components/MainLayout";
 import InteractiveMesh from "./components/InteractiveMesh";
 import FlowingWaveBackground from "./animation-lab/FlowingWaveBackground";
 import { ToastProvider, useToast } from "./components/ui/ToastProvider";
@@ -449,17 +448,25 @@ function AppShell({ onMeshModeChange, onPhaseChange }) {
     return (
       <div className="mo-view-enter min-h-full">
         <ErrorBoundary>
-          <MainLayout
-            key={sessionId}
-            data={analysisData}
-            sessionId={sessionId}
-            preloadedData={preloadedData}
-            repoName={repoIdentity.name}
-            repoFullLabel={repoIdentity.fullLabel}
-            repoSourceType={repoIdentity.sourceType}
-            onReset={handleReset}
-            onMeshModeChange={onMeshModeChange}
-          />
+          <Suspense
+            fallback={
+              <div className="flex min-h-screen items-center justify-center bg-[#071721] text-sm text-[#A9B8C2]">
+                Loading workspace…
+              </div>
+            }
+          >
+            <MainLayout
+              key={sessionId}
+              data={analysisData}
+              sessionId={sessionId}
+              preloadedData={preloadedData}
+              repoName={repoIdentity.name}
+              repoFullLabel={repoIdentity.fullLabel}
+              repoSourceType={repoIdentity.sourceType}
+              onReset={handleReset}
+              onMeshModeChange={onMeshModeChange}
+            />
+          </Suspense>
         </ErrorBoundary>
       </div>
     );
@@ -498,6 +505,7 @@ function AppShell({ onMeshModeChange, onPhaseChange }) {
   );
 }
 
+const MainLayout = lazy(() => import("./components/MainLayout"));
 const AnimationLab = lazy(() => import("./animation-lab/AnimationLab"));
 
 export default function App() {

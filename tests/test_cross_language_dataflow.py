@@ -35,7 +35,9 @@ def test_javascript_and_typescript_dataflow_extraction():
     assert "applyDiscount" in fn_names
     assert "computeCheckout" in fn_names
     assert fn_names["applyDiscount"]["language"] == "javascript"
+    assert fn_names["applyDiscount"]["confidence"] == "approximate"
     assert fn_names["computeCheckout"]["language"] == "typescript"
+    assert fn_names["computeCheckout"]["confidence"] == "approximate"
 
     apply_graph = bundle["by_function"][fn_names["applyDiscount"]["fqn"]]
     node_types = {n["type"] for n in apply_graph["nodes"]}
@@ -68,7 +70,7 @@ def test_java_dataflow_extraction():
     fn = bundle["functions"][0]
     assert fn["name"] == "computeScore"
     assert fn["language"] == "java"
-    assert fn["confidence"] == "confirmed"
+    assert fn["confidence"] == "approximate"
     g = bundle["by_function"][fn["fqn"]]
     assert any(n["type"] == "parameter" and n["variable"] == "base" for n in g["nodes"])
     assert any(n["type"] == "return" for n in g["nodes"])

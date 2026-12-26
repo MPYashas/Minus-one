@@ -24,7 +24,6 @@ import {
   FolderGit2,
 } from "lucide-react";
 import Overview from "./views/Overview";
-import RepoExplorer from "./views/RepoExplorer";
 import minusOneLogo from "../animation-lab/minusone-logo.png";
 import { Badge, Button, Skeleton } from "./ui/Primitives";
 import { CrossfadeIcon, OriginMenu, SegmentedPillControl } from "./ui/MotionPrimitives";
@@ -36,6 +35,7 @@ import {
   pushNavigationHistory,
 } from "../utils/symbolNavigation";
 
+const RepoExplorer = lazy(() => import("./views/RepoExplorer"));
 const ArchView = lazy(() => import("./views/ArchView"));
 const WorkflowExplorer = lazy(() => import("./views/WorkflowExplorer"));
 const DataFlowExplorer = lazy(() => import("./views/DataFlowExplorer"));

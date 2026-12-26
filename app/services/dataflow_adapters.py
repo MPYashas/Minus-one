@@ -51,9 +51,9 @@ EXT_TO_LANGUAGE_ID: dict[str, str] = {
 
 LANGUAGE_CONFIDENCE: dict[str, str] = {
     "python": "confirmed",
-    "javascript": "confirmed",
-    "typescript": "confirmed",
-    "java": "confirmed",
+    "javascript": "approximate",
+    "typescript": "approximate",
+    "java": "approximate",
     "go": "approximate",
     "rust": "approximate",
     "csharp": "approximate",

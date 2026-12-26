@@ -829,9 +829,9 @@ def analyze_dataflow(
             return None, "approximate"
         same_file = [c for c in candidates if by_function.get(c, {}).get("file") == caller_file]
         if len(same_file) == 1:
-            return same_file[0], clink.get("confidence", "confirmed")
+            return same_file[0], clink.get("confidence", "approximate")
         if len(candidates) == 1:
-            return candidates[0], clink.get("confidence", "confirmed")
+            return candidates[0], clink.get("confidence", "approximate")
         return candidates[0], "approximate"
 
     for caller_fqn, built in by_function.items():

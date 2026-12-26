@@ -32,4 +32,21 @@ export default defineConfig({
     port: 4173,
     strictPort: true,
   },
+  build: {
+    rolldownOptions: {
+      output: {
+        manualChunks(id) {
+          if (id.includes("node_modules/react/") || id.includes("node_modules/react-dom/")) {
+            return "vendor-react";
+          }
+          if (id.includes("node_modules/d3")) {
+            return "vendor-d3";
+          }
+          if (id.includes("node_modules/gsap") || id.includes("node_modules/@gsap")) {
+            return "vendor-gsap";
+          }
+        },
+      },
+    },
+  },
 });
