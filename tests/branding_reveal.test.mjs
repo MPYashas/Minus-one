@@ -93,6 +93,6 @@ test("UploadForm has no intro overlay, no scene state, and no animation timers",
   assert.doesNotMatch(source, /<canvas/i);
   assert.doesNotMatch(source, /getImageData/);
 
-  // Logo component still used (branding preserved)
-  assert.match(source, /MinusOneWordmark/);
+  // Logo reveal component used (branding preserved)
+  assert.match(source, /MinusOneLogoReveal/);
 });
