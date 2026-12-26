@@ -254,6 +254,11 @@ export default function CodeHealth({ sessionId, preloadedHealth = null, onOpenFi
               {health?.complexity?.average_complexity > 0 && (
                 <Badge tone="sky">Avg CC {health.complexity.average_complexity}</Badge>
               )}
+              {health?.test_metrics?.file_count > 0 && (
+                <Badge tone="neutral">
+                  Prod scope · {health.summary?.production_file_count ?? 0} files ({health.test_metrics.file_count} test files tracked separately)
+                </Badge>
+              )}
             </div>
             <p className="mt-1.5 max-w-2xl text-xs leading-relaxed text-[#A9B8C2]">
               {desc}

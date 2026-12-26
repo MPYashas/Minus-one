@@ -291,7 +291,7 @@ function ClassesView({ data, onOpenFile }) {
                     <tr>
                       <td colSpan={5} className="bg-[#071721]/65 px-4 py-3">
                         <div className="mb-2 text-[11px] font-bold tracking-wider text-[#8295A2] uppercase">
-                          Methods & properties
+                          Methods &amp; properties
                         </div>
                         <div className="flex flex-wrap gap-1.5">
                           {(c.metadata?.methods || []).map((m, idx) => (

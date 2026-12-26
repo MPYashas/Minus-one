@@ -23,6 +23,7 @@ from typing import Any
 
 from app.models.schemas import AnalysisResult
 from app.services.dataflow_adapters import detect_language_id, _discover_functions_fallback
+from app.services.js_ast_complexity import AST_SUPPORTED_JS_LANGS, analyze_js_ast_batch
 
 MAX_FILES_ANALYZED = 600
 MAX_FUNCTIONS_REPORTED = 250
@@ -40,8 +41,20 @@ _PY_DECISION_NODES = (
 )
 
 _APPROX_DECISION_RE = re.compile(
-    r"\b(if|else\s+if|elif|for|while|case|catch)\b|&&|\|\||\?"
+    r"\b(if|else\s+if|elif|for|while|case|catch)\b|&&|\|\||\?\?|(?<![?.])\?(?![.?])"
 )
+_APPROX_COMPLEXITY_LANGS = frozenset({
+    "javascript", "jsx", "typescript", "tsx", "java", "go", "rust", "csharp", "c", "cpp",
+})
+
+_TEST_FILE_RE = re.compile(
+    r"(?:^|/)(?:tests?|__tests__)/|(?:^|/)test_[^/]+\.py$|_test\.py$|\.(?:test|spec)\.[jt]sx?$",
+    re.IGNORECASE,
+)
+
+
+def _is_test_file(rel_path: str) -> bool:
+    return bool(_TEST_FILE_RE.search((rel_path or "").replace("\\", "/")))
 _STRING_RE = re.compile(r'(["\'`])(?:\\.|(?!\1).)*\1')
 
 _ENTRY_POINT_NAMES: frozenset[str] = frozenset({
@@ -161,7 +174,12 @@ def _python_fn_complexity(fn_node: ast.FunctionDef | ast.AsyncFunctionDef) -> di
     }
 
 
-def _approx_fn_complexity(lines: list[str], line_start: int, line_end: int) -> dict[str, Any]:
+def _approx_fn_complexity(
+    lines: list[str],
+    line_start: int,
+    line_end: int,
+    excluded_ranges: list[tuple[int, int]] | None = None,
+) -> dict[str, Any]:
     """Comment/string-aware approximate cyclomatic complexity for brace-scoped languages."""
     branches = 0
     loops = 0
@@ -174,6 +192,9 @@ def _approx_fn_complexity(lines: list[str], line_start: int, line_end: int) -> d
     ls = max(0, line_start - 1)
     le = min(len(lines), max(line_start, line_end))
     for idx in range(ls, le):
+        line_no = idx + 1
+        if excluded_ranges and any(c_ls <= line_no <= c_le for c_ls, c_le in excluded_ranges):
+            continue
         raw = lines[idx]
         # Handle /* ... */ block comments
         if in_block_comment:
@@ -201,7 +222,7 @@ def _approx_fn_complexity(lines: list[str], line_start: int, line_end: int) -> d
 
         for m in _APPROX_DECISION_RE.finditer(cleaned):
             tok = m.group(0)
-            if tok in ("&&", "||"):
+            if tok in ("&&", "||", "??"):
                 bool_ops += 1
             elif tok in ("for", "while"):
                 loops += 1
@@ -238,7 +259,20 @@ def _analyze_complexity(
     approx_langs: set[str] = set()
     unmeasured_langs: set[str] = set()
 
-    for rel_path in sorted(sources.keys())[:MAX_FILES_ANALYZED]:
+    selected_paths = sorted(sources.keys())[:MAX_FILES_ANALYZED]
+    js_ast_batch_items: list[tuple[str, str, str]] = []
+    for rel_path in selected_paths:
+        p_rec = parsed_files.get(rel_path)
+        lang_id = (
+            getattr(p_rec, "language_id", "")
+            or detect_language_id(rel_path)
+            or ("python" if rel_path.endswith(".py") else "")
+        )
+        if lang_id in AST_SUPPORTED_JS_LANGS:
+            js_ast_batch_items.append((rel_path, lang_id, sources[rel_path]))
+    js_ast_results = analyze_js_ast_batch(js_ast_batch_items)
+
+    for rel_path in selected_paths:
         src = sources[rel_path]
         lines = src.splitlines()
         line_count = len(lines)
@@ -295,17 +329,50 @@ def _analyze_complexity(
                 visit_AsyncFunctionDef = _handle_fn
 
             _FnVisitor().visit(tree)
-        elif lang_id in ("javascript", "typescript", "java", "go", "rust", "csharp", "c", "cpp"):
+        elif rel_path in js_ast_results:
+            measured_langs.add(lang_id)
+            file_fns = []
+            for af in js_ast_results[rel_path]:
+                ls = int(af.get("line_start") or 1)
+                le = int(af.get("line_end") or ls)
+                file_fns.append({
+                    "fqn": af.get("fqn") or f"{rel_path}:{af.get('name')}",
+                    "name": af.get("name") or "anonymous",
+                    "file": rel_path,
+                    "line_start": ls,
+                    "line_end": le,
+                    "line_count": max(1, le - ls + 1),
+                    "language": lang_id,
+                    "confidence": "confirmed",
+                    "complexity": int(af.get("complexity") or 1),
+                    "max_nesting": int(af.get("max_nesting") or 0),
+                    "breakdown": af.get("breakdown") or {
+                        "branches": 0,
+                        "loops": 0,
+                        "exception_handlers": 0,
+                        "boolean_ops": 0,
+                        "comprehensions": 0,
+                    },
+                })
+        elif lang_id in _APPROX_COMPLEXITY_LANGS:
             approx_langs.add(lang_id)
             parse_info = getattr(p_rec, "parse_info", None) if p_rec else None
             raw_fns = (parse_info.get("functions") if parse_info else None) or _discover_functions_fallback(
                 rel_path, lines, lang_id
             )
+            spans = [
+                (int(rf.get("line_start") or rf.get("line") or 1), int(rf.get("line_end") or rf.get("end_line") or rf.get("line") or 1))
+                for rf in raw_fns
+            ]
             file_fns = []
-            for rf in raw_fns:
-                ls = int(rf.get("line_start") or 1)
-                le = int(rf.get("line_end") or ls)
-                metrics = _approx_fn_complexity(lines, ls, le)
+            for idx_fn, rf in enumerate(raw_fns):
+                ls, le = spans[idx_fn]
+                child_ranges = [
+                    (c_ls, c_le)
+                    for idx_c, (c_ls, c_le) in enumerate(spans)
+                    if idx_c != idx_fn and c_ls >= ls and c_le <= le and (c_ls > ls or c_le < le)
+                ]
+                metrics = _approx_fn_complexity(lines, ls, le, excluded_ranges=child_ranges or None)
                 file_fns.append({
                     "fqn": rf.get("fqn") or f"{rel_path}:{rf.get('name')}",
                     "name": rf.get("name") or "anonymous",
@@ -391,6 +458,84 @@ def _is_protected_symbol(name: str, decorators: list[str], file_path: str) -> bo
         if any(hint in d for hint in _FRAMEWORK_DECORATOR_HINTS):
             return True
     return False
+
+
+def _collect_nested_closure_reads(nodes: list[ast.AST]) -> set[str]:
+    """Collect variable names referenced by nested functions/classes/lambdas (closures & nonlocal)."""
+    captured: set[str] = set()
+
+    def _visit_nested_fn(fn: ast.FunctionDef | ast.AsyncFunctionDef) -> None:
+        local_bound: set[str] = set()
+        nonlocal_names: set[str] = set()
+        for arg in (
+            *getattr(fn.args, "posonlyargs", []),
+            *fn.args.args,
+            *fn.args.kwonlyargs,
+        ):
+            local_bound.add(arg.arg)
+        if fn.args.vararg:
+            local_bound.add(fn.args.vararg.arg)
+        if fn.args.kwarg:
+            local_bound.add(fn.args.kwarg.arg)
+
+        reads: set[str] = set()
+        stack: list[ast.AST] = list(fn.body)
+        while stack:
+            cur = stack.pop()
+            if isinstance(cur, ast.Nonlocal):
+                nonlocal_names.update(cur.names)
+                reads.update(cur.names)
+                continue
+            if isinstance(cur, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                local_bound.add(cur.name)
+                captured.update(_collect_nested_closure_reads([cur]) - local_bound)
+                continue
+            if isinstance(cur, ast.ClassDef):
+                local_bound.add(cur.name)
+                captured.update(_collect_nested_closure_reads([cur]) - local_bound)
+                continue
+            if isinstance(cur, ast.Name):
+                if isinstance(cur.ctx, ast.Store):
+                    local_bound.add(cur.id)
+                elif isinstance(cur.ctx, ast.Load):
+                    reads.add(cur.id)
+            stack.extend(ast.iter_child_nodes(cur))
+
+        captured.update(nonlocal_names)
+        captured.update(reads - (local_bound - nonlocal_names))
+
+    def _visit_nested_class(cls_node: ast.ClassDef) -> None:
+        class_bound: set[str] = set()
+        for st in cls_node.body:
+            if isinstance(st, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                class_bound.add(st.name)
+                _visit_nested_fn(st)
+            elif isinstance(st, ast.ClassDef):
+                class_bound.add(st.name)
+                _visit_nested_class(st)
+            else:
+                for sub in ast.walk(st):
+                    if isinstance(sub, ast.Name):
+                        if isinstance(sub.ctx, ast.Store):
+                            class_bound.add(sub.id)
+                        elif isinstance(sub.ctx, ast.Load) and sub.id not in class_bound:
+                            captured.add(sub.id)
+
+    for node in nodes:
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            _visit_nested_fn(node)
+        elif isinstance(node, ast.ClassDef):
+            _visit_nested_class(node)
+        elif isinstance(node, ast.Lambda):
+            lam_args = {a.arg for a in node.args.args}
+            for sub in ast.walk(node.body):
+                if isinstance(sub, ast.Name) and isinstance(sub.ctx, ast.Load) and sub.id not in lam_args:
+                    captured.add(sub.id)
+        else:
+            for child in ast.iter_child_nodes(node):
+                if isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef, ast.Lambda)):
+                    captured.update(_collect_nested_closure_reads([child]))
+    return captured
 
 
 def _analyze_dead_code(
@@ -498,13 +643,19 @@ def _analyze_dead_code(
         for node in ast.walk(tree):
             if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
                 _scan_block_unreachable(node.body, node.name)
-                # Unused local variables (only simple assignments inside function, excluding nested defs)
+                # Unused local variables (closure-aware: counts reads in nested defs/classes & nonlocal)
                 assigned_locals: dict[str, int] = {}
                 read_locals: set[str] = set()
+                outer_nonlocal_or_global: set[str] = set()
+                nested_nodes: list[ast.AST] = []
                 pending: list[ast.AST] = list(node.body)
                 while pending:
                     cur = pending.pop(0)
                     if isinstance(cur, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+                        nested_nodes.append(cur)
+                        continue
+                    if isinstance(cur, (ast.Nonlocal, ast.Global)):
+                        outer_nonlocal_or_global.update(cur.names)
                         continue
                     if isinstance(cur, ast.Name):
                         if isinstance(cur.ctx, ast.Store) and not cur.id.startswith("_"):
@@ -513,8 +664,15 @@ def _analyze_dead_code(
                             read_locals.add(cur.id)
                     pending.extend(ast.iter_child_nodes(cur))
 
+                if nested_nodes:
+                    read_locals.update(_collect_nested_closure_reads(nested_nodes))
+
                 for var_name, ln in assigned_locals.items():
-                    if var_name not in read_locals and len(findings) < MAX_DEAD_CODE_FINDINGS:
+                    if (
+                        var_name not in read_locals
+                        and var_name not in outer_nonlocal_or_global
+                        and len(findings) < MAX_DEAD_CODE_FINDINGS
+                    ):
                         findings.append({
                             "kind": "unused_variable",
                             "confidence": "likely",
@@ -587,6 +745,16 @@ def _normalize_code_line(line: str) -> str:
     return re.sub(r"\s+", " ", s)
 
 
+_DECL_KV_LINE_RE = re.compile(
+    r'^(?:["\'][A-Za-z0-9_.-]+["\']\s*:\s*(?:True|False|None|null|true|false|-?\d+(?:\.\d+)?|["\'][^"\']*["\']|\[[^\]]*\]|\{[^}]*\}),?|[A-Za-z_][A-Za-z0-9_]*\s*=\s*(?:True|False|None|null|true|false|-?\d+(?:\.\d+)?|["\'][^"\']*["\']|\{|\[),?)$'
+)
+
+
+def _is_declarative_config_window(lines: list[str]) -> bool:
+    """Return True when every line in a window is a static dict/config entry with no logic/calls."""
+    return all(bool(_DECL_KV_LINE_RE.match(line)) for line in lines)
+
+
 def _analyze_duplicates(
     sources: dict[str, str],
     python_asts: dict[str, ast.Module],
@@ -616,7 +784,10 @@ def _analyze_duplicates(
         sim_type = "structural" if is_py and rel_path in python_asts else "lexical"
         for i in range(0, len(norm_lines) - min_lines + 1):
             window = norm_lines[i: i + min_lines]
-            joined = "\n".join(txt for _ln, txt in window)
+            window_texts = [txt for _ln, txt in window]
+            if _is_declarative_config_window(window_texts):
+                continue
+            joined = "\n".join(window_texts)
             if len(joined) < 60:
                 continue
             digest = hashlib.sha1(joined.encode("utf-8", errors="ignore")).hexdigest()[:16]
@@ -936,27 +1107,65 @@ def compute_advanced_health_report(
     parsed_files = getattr(parsed_repo, "files", None) or {}
     python_asts = getattr(parsed_repo, "python_asts", None) or {}
 
-    complexity_report = _analyze_complexity(effective_sources, parsed_files, python_asts, cfg)
-    dead_code_report = _analyze_dead_code(result, effective_sources, parsed_files, python_asts)
-    duplicate_report = _analyze_duplicates(effective_sources, python_asts, cfg)
+    prod_sources = {k: v for k, v in effective_sources.items() if not _is_test_file(k)}
+    test_sources = {k: v for k, v in effective_sources.items() if _is_test_file(k)}
+    # If repository only contains test files, analyze them directly so fixtures still work
+    analysis_sources = prod_sources if prod_sources else effective_sources
+    has_separated_tests = bool(prod_sources and test_sources)
+
+    prod_class_list = (
+        [c for c in complex_classes_list if not _is_test_file(c.get("file", ""))]
+        if has_separated_tests
+        else complex_classes_list
+    )
+    prod_imported_list = (
+        [f for f in top_imported_list if not _is_test_file(f.get("id", ""))]
+        if has_separated_tests
+        else top_imported_list
+    )
+
+    complexity_report = _analyze_complexity(analysis_sources, parsed_files, python_asts, cfg)
+    dead_code_report = _analyze_dead_code(result, analysis_sources, parsed_files, python_asts)
+    duplicate_report = _analyze_duplicates(analysis_sources, python_asts, cfg)
     hotspots = _build_hotspots(
         complexity_report,
         dead_code_report,
         duplicate_report,
-        top_imported_list,
-        complex_classes_list,
+        prod_imported_list,
+        prod_class_list,
         cfg,
     )
 
+    test_metrics: dict[str, Any] = {
+        "file_count": len(test_sources),
+        "function_count": 0,
+        "average_complexity": 0.0,
+        "distribution": {"low": 0, "moderate": 0, "high": 0, "critical": 0},
+        "dead_code_count": 0,
+        "duplicate_groups": 0,
+    }
+    if has_separated_tests:
+        test_cc = _analyze_complexity(test_sources, parsed_files, python_asts, cfg)
+        test_dc = _analyze_dead_code(result, test_sources, parsed_files, python_asts)
+        test_dup = _analyze_duplicates(test_sources, python_asts, cfg)
+        test_metrics = {
+            "file_count": len(test_sources),
+            "function_count": test_cc.get("total_functions_measured", 0),
+            "average_complexity": test_cc.get("average_complexity", 0.0),
+            "distribution": test_cc.get("distribution", {"low": 0, "moderate": 0, "high": 0, "critical": 0}),
+            "dead_code_count": test_dc.get("total_findings", 0),
+            "duplicate_groups": test_dup.get("total_groups", 0),
+        }
+
     s = result.summary
-    file_count = max(s.get("file_count", 0), len(effective_sources))
+    prod_file_count = len(prod_sources) if has_separated_tests else max(s.get("file_count", 0), len(effective_sources))
     health_score, score_breakdown = _compute_unified_score(
         complexity_report,
         dead_code_report,
         duplicate_report,
-        top_imported_list,
-        complex_classes_list,
-        file_count,
+        prod_imported_list,
+        prod_class_list,
+        prod_file_count,
     )
 
     if health_score >= 80:
@@ -969,6 +1178,8 @@ def compute_advanced_health_report(
     return {
         "summary": {
             "file_count": s.get("file_count", 0),
+            "production_file_count": len(prod_sources) if prod_sources else s.get("file_count", 0),
+            "test_file_count": len(test_sources),
             "class_count": s.get("class_count", 0),
             "function_count": s.get("function_count", 0),
             "variable_count": s.get("variable_count", 0),
@@ -979,11 +1190,12 @@ def compute_advanced_health_report(
             "languages": s.get("languages", []),
             "truncated": s.get("truncated", False),
         },
-        "top_imported_files": top_imported_list,
+        "top_imported_files": prod_imported_list,
         "top_dependent_files": top_dependent_list,
         "top_called_functions": top_called_list,
-        "complex_classes": complex_classes_list,
+        "complex_classes": prod_class_list,
         "external_packages": [{"id": n.id, "label": n.label} for n in ext_packages[:20]],
+        "test_metrics": test_metrics,
         # Upgrade 04 intelligence fields
         "health_score": health_score,
         "health_label": grade_label,

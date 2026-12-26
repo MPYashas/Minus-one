@@ -14,7 +14,7 @@ DYNAMIC_IMPORT_RE = re.compile(r"""import\(\s*['"]([^'"]+)['"]\s*\)""")
 CLASS_RE = re.compile(r"""(?:export\s+(?:default\s+)?)?class\s+(\w+)(?:\s+extends\s+(\w+))?""")
 FUNC_RE = re.compile(r"""(?:export\s+(?:default\s+)?)?(?:async\s+)?function\s+(\w+)""")
 ARROW_RE = re.compile(
-    r"""(?:export\s+(?:default\s+)?)?(?:const|let|var)\s+(\w+)\s*=\s*(?:async\s+)?\("""
+    r"""(?:export\s+(?:default\s+)?)?(?:const|let|var)\s+(\w+)\s*=\s*(?:async\s+)?(?:\(|[A-Za-z_$][\w$]*\s*=>)"""
 )
 CONST_RE = re.compile(r"""(?:export\s+(?:default\s+)?)?(?:const|let|var)\s+(\w+)\s*=""")
 COMMENT_RE = re.compile(r"//.*?$|/\*.*?\*/", re.MULTILINE | re.DOTALL)
@@ -43,22 +43,92 @@ def _line_of(source: str, offset: int) -> int:
     return source.count("\n", 0, offset) + 1
 
 
+def _skip_quoted(source: str, idx: int, limit: int) -> int:
+    """Advance past a single/double-quoted string or template literal."""
+    quote = source[idx]
+    i = idx + 1
+    while i < limit:
+        ch = source[i]
+        if ch == "\\":
+            i += 2
+            continue
+        if ch == quote:
+            return i
+        i += 1
+    return limit - 1
+
+
 def _estimate_block_end_line(source: str, start_offset: int, max_scan: int = 20_000) -> int:
     """Estimate closing brace line for a JS/TS declaration with bounded scan."""
     start_line = _line_of(source, start_offset)
     limit = min(len(source), start_offset + max_scan)
-    brace_pos = source.find("{", start_offset, limit)
+    scan_from = start_offset
+    paren_pos = source.find("(", start_offset, limit)
+    first_brace = source.find("{", start_offset, limit)
+    if paren_pos != -1 and (first_brace == -1 or paren_pos < first_brace):
+        pdepth = 0
+        idx = paren_pos
+        while idx < limit:
+            ch = source[idx]
+            if ch in ("'", '"', "`"):
+                idx = _skip_quoted(source, idx, limit) + 1
+                continue
+            if ch == "(":
+                pdepth += 1
+            elif ch == ")":
+                pdepth -= 1
+                if pdepth == 0:
+                    scan_from = idx + 1
+                    break
+            idx += 1
+
+    # Detect expression-bodied arrow functions (e.g. `const add = (a, b) => a + b;`)
+    # so they do not scan forward and absorb the next function's `{ ... }`.
+    arrow_pos = source.find("=>", scan_from, limit)
+    next_brace = source.find("{", scan_from, limit)
+    if arrow_pos != -1 and (next_brace == -1 or arrow_pos < next_brace):
+        after = arrow_pos + 2
+        while after < limit and source[after] in (" ", "\t", "\r", "\n"):
+            after += 1
+        if after < limit and source[after] != "{":
+            pdepth = 0
+            bdepth = 0
+            idx = after
+            while idx < limit:
+                ch = source[idx]
+                if ch in ("'", '"', "`"):
+                    idx = _skip_quoted(source, idx, limit) + 1
+                    continue
+                if ch == "(":
+                    pdepth += 1
+                elif ch == ")":
+                    pdepth = max(0, pdepth - 1)
+                elif ch == "[":
+                    bdepth += 1
+                elif ch == "]":
+                    bdepth = max(0, bdepth - 1)
+                elif pdepth == 0 and bdepth == 0 and ch in (";", "\n"):
+                    return _line_of(source, idx)
+                idx += 1
+            return start_line
+
+    brace_pos = next_brace
     if brace_pos == -1:
         return start_line
     depth = 0
-    for idx in range(brace_pos, limit):
+    idx = brace_pos
+    while idx < limit:
         ch = source[idx]
+        if ch in ("'", '"', "`"):
+            idx = _skip_quoted(source, idx, limit) + 1
+            continue
         if ch == "{":
             depth += 1
         elif ch == "}":
             depth -= 1
             if depth == 0:
                 return _line_of(source, idx)
+        idx += 1
     return start_line
 
 

@@ -13,7 +13,7 @@ from typing import Any
 
 from app.models.schemas import AnalysisResult
 
-ANALYZER_VERSION = "2.1.0"
+ANALYZER_VERSION = "2.4.0"
 MAX_MEMORY_CACHE = 16
 MAX_DISK_CACHE_BYTES = 16 * 1024 * 1024
 CACHE_DIR = Path(tempfile.gettempdir()) / "minusone_intelligence_cache"

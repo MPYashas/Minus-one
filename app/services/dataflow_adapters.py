@@ -234,7 +234,7 @@ def _discover_functions_fallback(
 
         fn_name = ""
         params_raw = ""
-        if language_id in ("javascript", "typescript"):
+        if language_id in ("javascript", "jsx", "typescript", "tsx"):
             m = _JS_FN_RE.match(raw) or _JS_ARROW_RE.match(raw)
             if not m:
                 m = _JS_METHOD_RE.match(raw)
