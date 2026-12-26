@@ -13,26 +13,26 @@ import { buildNodeTooltipHtml, layoutWorkflowGraph } from "../utils/workflowLayo
 import ExportMenu from "./ExportMenu";
 
 const EDGE_PALETTE = {
-  sequential: { stroke: "#5C798B", dash: "none", width: 1.6, marker: "wf-arrow-seq" },
+  sequential: { stroke: "#678598", dash: "none", width: 1.65, marker: "wf-arrow-seq" },
   function_call: { stroke: "#6EA8C7", dash: "none", width: 1.9, marker: "wf-arrow-call" },
-  true_branch: { stroke: "#84B59A", dash: "none", width: 1.85, marker: "wf-arrow-true" },
+  true_branch: { stroke: "#4FB3B0", dash: "none", width: 1.85, marker: "wf-arrow-true" },
   false_branch: { stroke: "#C9B28A", dash: "5,4", width: 1.7, marker: "wf-arrow-false" },
-  loop: { stroke: "#A6A3C9", dash: "5,3", width: 1.75, marker: "wf-arrow-loop" },
+  loop: { stroke: "#D99B66", dash: "5,3", width: 1.75, marker: "wf-arrow-loop" },
   exception: { stroke: "#C98B83", dash: "4,3", width: 1.85, marker: "wf-arrow-err" },
   return: { stroke: "#C9B28A", dash: "none", width: 1.7, marker: "wf-arrow-ret" },
 };
 
 const NODE_STYLE = {
-  start: { fill: "rgba(132, 181, 154, 0.16)", stroke: "#84B59A", tag: "ENTRY", tagColor: "#84B59A" },
-  end: { fill: "rgba(169, 184, 194, 0.14)", stroke: "#8B949E", tag: "EXIT", tagColor: "#8B949E" },
-  function_call: { fill: "rgba(12, 30, 42, 0.92)", stroke: "#6EA8C7", tag: "CALL", tagColor: "#6EA8C7" },
-  condition: { fill: "rgba(21, 41, 56, 0.95)", stroke: "#C9B28A", tag: "BRANCH", tagColor: "#C9B28A" },
-  loop: { fill: "rgba(23, 35, 53, 0.94)", stroke: "#A6A3C9", tag: "LOOP", tagColor: "#A6A3C9" },
+  start: { fill: "rgba(46, 160, 158, 0.16)", stroke: "#4FB3B0", tag: "ENTRY", tagColor: "#4FB3B0" },
+  end: { fill: "rgba(139, 148, 158, 0.14)", stroke: "#8B949E", tag: "EXIT", tagColor: "#8B949E" },
+  function_call: { fill: "rgba(15, 38, 56, 0.92)", stroke: "#6EA8C7", tag: "CALL", tagColor: "#6EA8C7" },
+  condition: { fill: "rgba(38, 36, 28, 0.92)", stroke: "#C9B28A", tag: "BRANCH", tagColor: "#C9B28A" },
+  loop: { fill: "rgba(44, 34, 24, 0.90)", stroke: "#D99B66", tag: "LOOP", tagColor: "#D99B66" },
   exception: { fill: "rgba(56, 26, 30, 0.72)", stroke: "#C98B83", tag: "ERROR", tagColor: "#C98B83" },
-  return: { fill: "rgba(38, 42, 34, 0.85)", stroke: "#C9B28A", tag: "RETURN", tagColor: "#C9B28A" },
-  transform: { fill: "rgba(15, 36, 48, 0.92)", stroke: "#8BB6CC", tag: "DATA", tagColor: "#8BB6CC" },
-  try: { fill: "rgba(12, 30, 42, 0.86)", stroke: "#4F6878", tag: "TRY", tagColor: "#8B949E" },
-  step: { fill: "rgba(12, 30, 42, 0.9)", stroke: "#232D3A", tag: "STEP", tagColor: "#8B949E" },
+  return: { fill: "rgba(38, 36, 28, 0.88)", stroke: "#C9B28A", tag: "RETURN", tagColor: "#C9B28A" },
+  transform: { fill: "rgba(21, 38, 54, 0.92)", stroke: "#7B9EB8", tag: "DATA", tagColor: "#7B9EB8" },
+  try: { fill: "rgba(12, 30, 42, 0.86)", stroke: "#5D7A8C", tag: "TRY", tagColor: "#8B949E" },
+  step: { fill: "rgba(12, 30, 42, 0.9)", stroke: "#3A4E5E", tag: "STEP", tagColor: "#8B949E" },
 };
 
 function clipText(text, maxChars) {
@@ -110,11 +110,11 @@ export default function WorkflowCanvas({
 
       const defs = svg.append("defs");
       const markerSpecs = [
-        ["wf-arrow-seq", "#5C798B"],
+        ["wf-arrow-seq", "#678598"],
         ["wf-arrow-call", "#6EA8C7"],
-        ["wf-arrow-true", "#84B59A"],
+        ["wf-arrow-true", "#4FB3B0"],
         ["wf-arrow-false", "#C9B28A"],
-        ["wf-arrow-loop", "#A6A3C9"],
+        ["wf-arrow-loop", "#D99B66"],
         ["wf-arrow-err", "#C98B83"],
         ["wf-arrow-ret", "#C9B28A"],
       ];
@@ -242,7 +242,7 @@ export default function WorkflowCanvas({
       nodeItems.each(function (d) {
         const el = d3.select(this);
         const st = NODE_STYLE[d.type] || NODE_STYLE.step;
-        const borderColor = d.is_cross_module ? "#84B59A" : st.stroke;
+        const borderColor = d.is_cross_module ? "#4FB3B0" : st.stroke;
         const hw = d.width / 2;
         const hh = d.height / 2;
 
@@ -324,7 +324,7 @@ export default function WorkflowCanvas({
           .attr("font-size", "9px")
           .attr("font-weight", "800")
           .attr("letter-spacing", "0.06em")
-          .attr("fill", d.is_cross_module ? "#84B59A" : st.tagColor)
+          .attr("fill", d.is_cross_module ? "#4FB3B0" : st.tagColor)
           .text(tagLabel);
 
         if (d.line_start != null) {
@@ -567,7 +567,7 @@ export default function WorkflowCanvas({
       <div className="pointer-events-none absolute right-3.5 bottom-3.5 left-3.5 z-10 hidden flex-wrap items-end justify-between gap-2 sm:flex">
         <div className="mo-glass-l3 flex flex-wrap items-center gap-3 px-3 py-2 text-[11px] text-[#8B949E]">
           <span className="inline-flex items-center gap-1.5">
-            <span className="h-2.5 w-2.5 rounded-full border border-[#84B59A] bg-[#84B59A]/30" />
+            <span className="h-2.5 w-2.5 rounded-full border border-[#4FB3B0] bg-[#4FB3B0]/25" />
             Entry / Exit
           </span>
           <span className="inline-flex items-center gap-1.5">
@@ -579,7 +579,7 @@ export default function WorkflowCanvas({
             Condition
           </span>
           <span className="inline-flex items-center gap-1.5">
-            <span className="h-2.5 w-3 rounded-[2px] border border-[#A6A3C9] bg-[#11161D]" />
+            <span className="h-2.5 w-3 rounded-[2px] border border-[#D99B66] bg-[#11161D]" />
             Loop
           </span>
           <span className="inline-flex items-center gap-1.5">
@@ -587,7 +587,7 @@ export default function WorkflowCanvas({
             Exception
           </span>
           <span className="inline-flex items-center gap-1.5">
-            <span className="h-2.5 w-3.5 rounded-[3px] border border-[#84B59A] bg-[#11161D]" />
+            <span className="h-2.5 w-3.5 rounded-[3px] border border-[#4FB3B0] bg-[#11161D]" />
             Cross-module
           </span>
         </div>

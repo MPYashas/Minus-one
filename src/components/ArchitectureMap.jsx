@@ -95,7 +95,7 @@ export default function ArchitectureMap({
         .attr("data-export-source", (d) => (typeof d.source === "object" ? d.source.id : d.source))
         .attr("data-export-target", (d) => (typeof d.target === "object" ? d.target.id : d.target))
         .attr("stroke", COLORS.depends_on)
-        .attr("stroke-opacity", 0.54)
+        .attr("stroke-opacity", 0.58)
         .attr("stroke-width", 1.5)
         .attr("marker-end", "url(#arch-arrow)");
 
@@ -169,12 +169,47 @@ export default function ArchitectureMap({
           .style("pointer-events", "none");
       });
 
+      const neighborSet = new Map();
+      edges.forEach((e) => {
+        const s = typeof e.source === "object" ? e.source.id : e.source;
+        const t = typeof e.target === "object" ? e.target.id : e.target;
+        if (!neighborSet.has(s)) neighborSet.set(s, new Set([s]));
+        if (!neighborSet.has(t)) neighborSet.set(t, new Set([t]));
+        neighborSet.get(s).add(t);
+        neighborSet.get(t).add(s);
+      });
+
       const halos = node.selectAll(".mo-arch-halo");
-      selectionUpdaterRef.current = (nextSelId) => {
+      const applySelectionEmphasis = (selId) => {
+        const hasSel = Boolean(selId && neighborSet.has(selId));
+        const adj = hasSel ? neighborSet.get(selId) : null;
         halos
-          .attr("class", (d) => `mo-arch-halo ${animateNodes && isImportant(d, nextSelId) ? "mo-node-pulse" : ""}`)
-          .attr("stroke-opacity", (d) => (d.id === nextSelId ? 0.9 : isImportant(d, nextSelId) ? 0.42 : 0));
+          .attr("class", (d) => `mo-arch-halo ${animateNodes && isImportant(d, selId) ? "mo-node-pulse" : ""}`)
+          .attr("stroke-opacity", (d) => (d.id === selId ? 0.92 : isImportant(d, selId) ? 0.42 : 0));
+        node.style("opacity", (d) => (!hasSel || adj.has(d.id) ? 1 : 0.28));
+        link
+          .classed("mo-edge-flow", (l) => {
+            if (!hasSel) return false;
+            const s = typeof l.source === "object" ? l.source.id : l.source;
+            const t = typeof l.target === "object" ? l.target.id : l.target;
+            return s === selId || t === selId;
+          })
+          .attr("stroke-opacity", (l) => {
+            if (!hasSel) return 0.58;
+            const s = typeof l.source === "object" ? l.source.id : l.source;
+            const t = typeof l.target === "object" ? l.target.id : l.target;
+            return s === selId || t === selId ? 0.92 : 0.12;
+          })
+          .attr("stroke", (l) => {
+            if (!hasSel) return COLORS.depends_on;
+            const s = typeof l.source === "object" ? l.source.id : l.source;
+            const t = typeof l.target === "object" ? l.target.id : l.target;
+            return s === selId || t === selId ? "#E6EDF3" : COLORS.depends_on;
+          });
       };
+
+      selectionUpdaterRef.current = applySelectionEmphasis;
+      applySelectionEmphasis(selectedNodeIdRef.current);
 
       node
         .on("mouseover", function (event, d) {
@@ -185,6 +220,8 @@ export default function ArchitectureMap({
             event,
             `<b>${escapeHtml(d.label)}</b><br><span style="color:#8B949E">Layer:</span> ${layer}<br><span style="color:#8B949E">Files:</span> ${files}${d.metadata?.has_entry_point ? "<br><b>Entry Point</b>" : ""}`
           );
+          const adj = neighborSet.get(d.id) || new Set([d.id]);
+          node.style("opacity", (n) => (adj.has(n.id) ? 1 : 0.24));
           d3.select(this).select(".mo-arch-halo").attr("stroke-opacity", 0.95);
           link
             .classed("mo-edge-flow", (l) => l.source.id === d.id || l.target.id === d.id)
@@ -200,16 +237,9 @@ export default function ArchitectureMap({
         .on("mousemove", (event) => {
           moveTooltip(tooltip, event);
         })
-        .on("mouseout", function (_event, d) {
+        .on("mouseout", function () {
           hideTooltip(tooltip);
-          const important = isImportant(d);
-          d3.select(this)
-            .select(".mo-arch-halo")
-            .attr("stroke-opacity", d.id === selectedNodeIdRef.current ? 0.9 : important ? 0.42 : 0);
-          link
-            .classed("mo-edge-flow", false)
-            .attr("stroke-opacity", 0.54)
-            .attr("stroke", COLORS.depends_on);
+          applySelectionEmphasis(selectedNodeIdRef.current);
         });
 
       simulation.on("tick", () => {

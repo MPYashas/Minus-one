@@ -210,7 +210,7 @@ export function ContextualHelp({ entry, anchorEl, open, onClose }) {
         </button>
       )}
     </div>,
-    document.body
+    document.fullscreenElement || document.body
   );
 }
 

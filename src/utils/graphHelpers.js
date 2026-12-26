@@ -1,31 +1,80 @@
 import * as d3 from "d3";
 
 export const COLORS = {
-  // Restrained palette on Midnight Blue (#071721)
-  file: "#FFF3E5",
-  directory: "#A9B8C2",
-  class: "#8BB6CC",
-  function: "#6EA8C7",
-  variable: "#C9B28A",
-  package: "#C98B83",
-  entry: "#D6A96E",
+  // Unified restrained palette on #0B0F14 (matching Data Flow colour philosophy)
+  file: "#7B9EB8",       // slate blue
+  directory: "#94A7B8",  // cool slate
+  module_group: "#6EA8C7", // restrained blue
+  class: "#4FB3B0",      // muted teal
+  function: "#6EA8C7",   // restrained blue
+  method: "#7B9EB8",     // slate blue
+  variable: "#7B9EB8",   // slate blue
+  package: "#D99B66",    // warm muted orange
+  entry: "#C9B28A",      // muted amber
+  focus: "#4FB3B0",      // muted teal
 
-  // Architectural layer colors
-  API: "#6EA8C7",
-  "Business Logic": "#84B59A",
-  Data: "#C9B28A",
-  Utility: "#8295A2",
-  Config: "#A6A3C9",
-  Tests: "#C795A2",
-  UI: "#8BB6CC",
-  Core: "#FFF3E5",
+  // Architectural layer hierarchy (coherent muted palette)
+  API: "#4FB3B0",              // muted teal (external boundary)
+  "Business Logic": "#6EA8C7", // restrained blue (core logic)
+  Data: "#C9B28A",             // muted amber (persistence/data)
+  UI: "#7B9EB8",               // slate blue (presentation)
+  Core: "#A9B8C2",             // clean light slate (shared core)
+  Utility: "#8295A2",          // muted slate (helpers)
+  Config: "#8B949E",           // neutral slate (configuration)
+  Tests: "#D99B66",            // warm muted orange (test suites)
 
-  // Edge colors
-  imports: "#4F6878",
-  depends_on: "#4F6878",
-  defines: "#263744",
-  inherits: "#A9B8C2",
-  calls: "#FFF3E5",
+  // Edge colors (balanced for #0B0F14 canvas readability)
+  imports: "#5D7A8C",
+  depends_on: "#5D7A8C",
+  defines: "#3A4E5E",
+  inherits: "#4FB3B0",
+  calls: "#A9B8C2",
+};
+
+/**
+ * Centralized semantic color tokens for Data Flow nodes & edges.
+ * - Parameters: muted teal
+ * - Variables: slate blue
+ * - Transformations: blue
+ * - Functions: muted amber
+ * - Returns: warm muted orange
+ */
+export const DATAFLOW_PALETTE = {
+  parameter: {
+    fill: "rgba(46, 160, 158, 0.16)",
+    stroke: "#4FB3B0",
+    edge: "#4FB3B0",
+    tag: "PARAM",
+    label: "Parameter",
+  },
+  variable: {
+    fill: "rgba(21, 38, 54, 0.92)",
+    stroke: "#7B9EB8",
+    edge: "#7B9EB8",
+    tag: "VAR",
+    label: "Variable",
+  },
+  transform: {
+    fill: "rgba(15, 38, 56, 0.94)",
+    stroke: "#6EA8C7",
+    edge: "#6EA8C7",
+    tag: "TRANSFORM",
+    label: "Transformation",
+  },
+  function: {
+    fill: "rgba(38, 36, 28, 0.90)",
+    stroke: "#C9B28A",
+    edge: "#C9B28A",
+    tag: "FUNC",
+    label: "Function",
+  },
+  return: {
+    fill: "rgba(44, 34, 24, 0.92)",
+    stroke: "#D99B66",
+    edge: "#D99B66",
+    tag: "RETURN",
+    label: "Return",
+  },
 };
 
 export function createForceSimulation(nodes, edges, { width, height }) {
@@ -93,9 +142,10 @@ export function fitGraphToView(svg, g, zoom, width, height, padding = 58) {
 
 export function createTooltip() {
   d3.select(".minusone-tooltip").remove();
+  const host = (typeof document !== "undefined" && document.fullscreenElement) || document.body;
 
   return d3
-    .select("body")
+    .select(host)
     .append("div")
     .attr("class", "minusone-tooltip")
     .style("position", "fixed")
@@ -136,6 +186,11 @@ export function moveTooltip(tooltip, event) {
 }
 
 export function showTooltip(tooltip, event, html) {
+  const host = (typeof document !== "undefined" && document.fullscreenElement) || document.body;
+  const node = tooltip.node();
+  if (node && host && node.parentNode !== host) {
+    host.appendChild(node);
+  }
   tooltip
     .html(html)
     .style("opacity", 1)

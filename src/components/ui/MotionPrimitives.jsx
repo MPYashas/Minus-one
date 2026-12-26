@@ -176,7 +176,7 @@ export function SegmentedPillControl({
       <div
         ref={pillRef}
         aria-hidden="true"
-        className="pointer-events-none absolute top-1 bottom-1 left-0 rounded-[9px] border border-cyan-300/30 bg-[#232D3A] shadow-[0_4px_16px_rgba(2,8,14,0.45),0_0_14px_rgba(34,211,238,0.14)]"
+        className="pointer-events-none absolute top-1 bottom-1 left-0 rounded-[9px] border border-[#2EA09E]/65 bg-[#1F2A37] shadow-[0_2px_10px_rgba(2,8,14,0.45)]"
         style={{ opacity: 0, willChange: "transform, width" }}
       />
       {options.map((opt) => {
@@ -197,7 +197,7 @@ export function SegmentedPillControl({
                 onChange?.(opt.id);
               }
             }}
-            className={`relative z-10 inline-flex cursor-pointer items-center gap-2 rounded-[9px] font-semibold transition-colors duration-150 ${padClass} ${
+            className={`relative z-10 inline-flex cursor-pointer items-center gap-2 rounded-[9px] font-semibold transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-[#2EA09E]/75 focus-visible:outline-none ${padClass} ${
               active ? "text-[#E6EDF3]" : "text-[#8B949E] hover:text-[#E6EDF3]"
             }`}
           >

@@ -169,8 +169,8 @@ export default function DependencyGraph({
         .attr("orient", "auto")
         .append("path")
         .attr("d", "M0,-4L9,0L0,4")
-        .attr("fill", "#8B949E")
-        .attr("fill-opacity", 0.78);
+        .attr("fill", COLORS.file)
+        .attr("fill-opacity", 0.82);
 
       const animateEdges = edges.length <= 180;
       const animateNodes = nodes.length <= 150;
@@ -183,7 +183,7 @@ export default function DependencyGraph({
         .attr("data-export-source", (d) => (typeof d.source === "object" ? d.source.id : d.source))
         .attr("data-export-target", (d) => (typeof d.target === "object" ? d.target.id : d.target))
         .attr("stroke", COLORS.imports)
-        .attr("stroke-opacity", 0.52)
+        .attr("stroke-opacity", 0.58)
         .attr("stroke-width", (d) => Math.min(1 + (d.weight || 1) * 0.45, 3.6))
         .attr("marker-end", "url(#dep-arrow)");
 
@@ -227,11 +227,35 @@ export default function DependencyGraph({
         .attr("stroke-opacity", (d) => (d.id === selectedNodeIdRef.current ? 0.9 : isImportant(d) ? 0.42 : 0))
         .style("pointer-events", "none");
 
-      selectionUpdaterRef.current = (nextSelId) => {
+      const applySelectionEmphasis = (selId) => {
+        const hasSel = Boolean(selId && neighborSet.has(selId));
+        const adj = hasSel ? neighborSet.get(selId) : null;
         halos
-          .attr("class", (d) => `mo-dep-halo ${animateNodes && isImportant(d, nextSelId) ? "mo-node-pulse" : ""}`)
-          .attr("stroke-opacity", (d) => (d.id === nextSelId ? 0.9 : isImportant(d, nextSelId) ? 0.42 : 0));
+          .attr("class", (d) => `mo-dep-halo ${animateNodes && isImportant(d, selId) ? "mo-node-pulse" : ""}`)
+          .attr("stroke-opacity", (d) => (d.id === selId ? 0.92 : isImportant(d, selId) ? 0.42 : 0));
+        node.style("opacity", (d) => (!hasSel || adj.has(d.id) ? 1 : 0.28));
+        link
+          .classed("mo-edge-flow", (l) => {
+            if (!hasSel) return false;
+            const s = typeof l.source === "object" ? l.source.id : l.source;
+            const t = typeof l.target === "object" ? l.target.id : l.target;
+            return s === selId || t === selId;
+          })
+          .attr("stroke-opacity", (l) => {
+            if (!hasSel) return 0.58;
+            const s = typeof l.source === "object" ? l.source.id : l.source;
+            const t = typeof l.target === "object" ? l.target.id : l.target;
+            return s === selId || t === selId ? 0.92 : 0.12;
+          })
+          .attr("stroke", (l) => {
+            if (!hasSel) return COLORS.imports;
+            const s = typeof l.source === "object" ? l.source.id : l.source;
+            const t = typeof l.target === "object" ? l.target.id : l.target;
+            return s === selId || t === selId ? "#E6EDF3" : COLORS.imports;
+          });
       };
+
+      selectionUpdaterRef.current = applySelectionEmphasis;
 
       inner
         .append("circle")
@@ -271,6 +295,8 @@ export default function DependencyGraph({
         neighborSet.get(t).add(s);
       });
 
+      applySelectionEmphasis(selectedNodeIdRef.current);
+
       node
         .on("mouseover", function (event, d) {
           const c = connectionCount[d.id] || 0;
@@ -279,7 +305,7 @@ export default function DependencyGraph({
             d.type === "package"
               ? `<b>${escapeHtml(d.label)}</b><br><span style="color:#8B949E">External Package</span><br>Imported by ${c} module${c === 1 ? "" : "s"}`
               : `<b>${escapeHtml(d.label)}</b><br><span style="color:#8B949E">Module:</span> ${escapeHtml(d.metadata?.module || d.id)}` +
-                `<br><span style="color:#8B949E">Connections:</span> ${c}<br><span style="color:#84B59A">${escapeHtml(conn.tier)}</span>${d.metadata?.is_entry_point ? "<br><b>Entry Point</b>" : ""}`;
+                `<br><span style="color:#8B949E">Connections:</span> ${c}<br><span style="color:${COLORS.focus}">${escapeHtml(conn.tier)}</span>${d.metadata?.is_entry_point ? "<br><b>Entry Point</b>" : ""}`;
           showTooltip(tooltip, event, info);
 
           const adj = neighborSet.get(d.id) || new Set([d.id]);
@@ -299,16 +325,9 @@ export default function DependencyGraph({
         .on("mousemove", (event) => {
           moveTooltip(tooltip, event);
         })
-        .on("mouseout", function (_event, d) {
+        .on("mouseout", function () {
           hideTooltip(tooltip);
-          node.style("opacity", 1);
-          d3.select(this)
-            .select(".mo-dep-halo")
-            .attr("stroke-opacity", d.id === selectedNodeIdRef.current ? 0.9 : isImportant(d) ? 0.42 : 0);
-          link
-            .classed("mo-edge-flow", false)
-            .attr("stroke-opacity", 0.52)
-            .attr("stroke", COLORS.imports);
+          applySelectionEmphasis(selectedNodeIdRef.current);
         });
 
       simulation.on("tick", () => {

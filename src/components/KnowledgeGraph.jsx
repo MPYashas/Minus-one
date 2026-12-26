@@ -28,6 +28,13 @@ const FILTER_MODES = [
   { id: "class", label: "Classes" },
 ];
 
+const FUNCTION_MAP_COLORS = {
+  class: COLORS.class,       // #4FB3B0 — muted teal
+  function: COLORS.function, // #6EA8C7 — restrained blue
+  variable: COLORS.variable, // #7B9EB8 — slate blue
+  file: "#A9B8C2",           // light neutral slate
+};
+
 export default function KnowledgeGraph({
   graph,
   selectedNodeId,
@@ -166,8 +173,8 @@ export default function KnowledgeGraph({
         .attr("orient", "auto")
         .append("path")
         .attr("d", "M0,-4L9,0L0,4")
-        .attr("fill", "#E6EDF3")
-        .attr("fill-opacity", 0.82);
+        .attr("fill", COLORS.calls)
+        .attr("fill-opacity", 0.85);
 
       defs
         .append("marker")
@@ -198,10 +205,10 @@ export default function KnowledgeGraph({
         .force("collision", d3.forceCollide().radius((d) => (d.type === "class" ? 26 : 19)));
 
       const edgeStyles = {
-        defines: { dash: "none", color: "#171E27", opacity: 0.55, width: 1 },
-        inherits: { dash: "6,4", color: COLORS.inherits, opacity: 0.72, width: 1.5, marker: "url(#kg-arrow-inherit)" },
-        calls: { dash: "none", color: "#E6EDF3", opacity: 0.58, width: 1.45, marker: "url(#kg-arrow-call)" },
-        imports: { dash: "3,3", color: "#4F6878", opacity: 0.45, width: 1.1 },
+        defines: { dash: "none", color: COLORS.defines, opacity: 0.62, width: 1.15 },
+        inherits: { dash: "6,4", color: COLORS.inherits, opacity: 0.76, width: 1.55, marker: "url(#kg-arrow-inherit)" },
+        calls: { dash: "none", color: COLORS.calls, opacity: 0.62, width: 1.45, marker: "url(#kg-arrow-call)" },
+        imports: { dash: "3,3", color: COLORS.imports, opacity: 0.56, width: 1.2 },
       };
 
       const animateEdges = edges.length <= 180;
@@ -265,16 +272,41 @@ export default function KnowledgeGraph({
         .attr("stroke-opacity", (d) => (d.id === selectedNodeIdRef.current ? 0.9 : isImportant(d) ? 0.4 : 0))
         .style("pointer-events", "none");
 
-      selectionUpdaterRef.current = (nextSelId) => {
+      const applySelectionEmphasis = (selId) => {
+        const hasSel = Boolean(selId && neighborSet.has(selId));
+        const adj = hasSel ? neighborSet.get(selId) : null;
         halos
-          .attr("class", (d) => `mo-kg-halo ${animateNodes && isImportant(d, nextSelId) ? "mo-node-pulse" : ""}`)
-          .attr("stroke-opacity", (d) => (d.id === nextSelId ? 0.9 : isImportant(d, nextSelId) ? 0.4 : 0));
+          .attr("class", (d) => `mo-kg-halo ${animateNodes && isImportant(d, selId) ? "mo-node-pulse" : ""}`)
+          .attr("stroke-opacity", (d) => (d.id === selId ? 0.92 : isImportant(d, selId) ? 0.4 : 0));
+        node.style("opacity", (d) => (!hasSel || adj.has(d.id) ? 1 : 0.28));
+        link
+          .classed("mo-edge-flow", (l) => {
+            if (!hasSel) return false;
+            const s = typeof l.source === "object" ? l.source.id : l.source;
+            const t = typeof l.target === "object" ? l.target.id : l.target;
+            return s === selId || t === selId;
+          })
+          .attr("stroke-opacity", (l) => {
+            if (!hasSel) return edgeStyles[l.type]?.opacity ?? 0.52;
+            const s = typeof l.source === "object" ? l.source.id : l.source;
+            const t = typeof l.target === "object" ? l.target.id : l.target;
+            return s === selId || t === selId ? 0.92 : 0.12;
+          })
+          .attr("stroke-width", (l) => {
+            const baseW = edgeStyles[l.type]?.width ?? 1.2;
+            if (!hasSel) return baseW;
+            const s = typeof l.source === "object" ? l.source.id : l.source;
+            const t = typeof l.target === "object" ? l.target.id : l.target;
+            return s === selId || t === selId ? Math.max(baseW, 2.0) : baseW;
+          });
       };
+
+      selectionUpdaterRef.current = applySelectionEmphasis;
 
       inner
         .append("circle")
         .attr("r", radiusOf)
-        .attr("fill", (d) => COLORS[d.type] || COLORS.file)
+        .attr("fill", (d) => FUNCTION_MAP_COLORS[d.type] || FUNCTION_MAP_COLORS.file)
         .attr("fill-opacity", 0.92)
         .attr("stroke", "#0B0F14")
         .attr("stroke-width", 1.8);
@@ -305,9 +337,12 @@ export default function KnowledgeGraph({
         neighborSet.get(t).add(s);
       });
 
+      applySelectionEmphasis(selectedNodeIdRef.current);
+
       node
         .on("mouseover", function (event, d) {
-          let html = `<b>${escapeHtml(d.label)}</b><br><span style="color:#8B949E">Type:</span> ${escapeHtml(d.type)}`;
+          const typeColor = FUNCTION_MAP_COLORS[d.type] || FUNCTION_MAP_COLORS.file;
+          let html = `<b>${escapeHtml(d.label)}</b><br><span style="color:#8B949E">Type:</span> <span style="color:${typeColor}">${escapeHtml(d.type)}</span>`;
           if (d.type === "class") {
             const bases = d.metadata?.bases || [];
             const rawMethods = d.metadata?.methods || [];
@@ -322,7 +357,7 @@ export default function KnowledgeGraph({
             if (d.metadata?.is_async) html += `<br><b>async</b>`;
           }
           const conn = computeFallbackConnectivity(d, edges);
-          html += `<br><span style="color:#84B59A">${escapeHtml(conn.tier)}</span>`;
+          html += `<br><span style="color:${COLORS.focus}">${escapeHtml(conn.tier)}</span>`;
           showTooltip(tooltip, event, html);
 
           const adj = neighborSet.get(d.id) || new Set([d.id]);
@@ -354,16 +389,9 @@ export default function KnowledgeGraph({
         .on("mousemove", (event) => {
           moveTooltip(tooltip, event);
         })
-        .on("mouseout", function (_event, d) {
+        .on("mouseout", function () {
           hideTooltip(tooltip);
-          node.style("opacity", 1);
-          d3.select(this)
-            .select(".mo-kg-halo")
-            .attr("stroke-opacity", d.id === selectedNodeIdRef.current ? 0.9 : isImportant(d) ? 0.4 : 0);
-          link
-            .classed("mo-edge-flow", false)
-            .attr("stroke-opacity", (l) => edgeStyles[l.type]?.opacity ?? 0.45)
-            .attr("stroke-width", (l) => edgeStyles[l.type]?.width ?? 1.2);
+          applySelectionEmphasis(selectedNodeIdRef.current);
         });
 
       simulation.on("tick", () => {
@@ -385,10 +413,10 @@ export default function KnowledgeGraph({
       const legend = createLegend(
         svg,
         [
-          { label: "Class", color: COLORS.class },
-          { label: "Function", color: COLORS.function },
-          { label: "Variable", color: COLORS.variable },
-          { label: "File", color: COLORS.file },
+          { label: "Class", color: FUNCTION_MAP_COLORS.class },
+          { label: "Function", color: FUNCTION_MAP_COLORS.function },
+          { label: "Variable", color: FUNCTION_MAP_COLORS.variable },
+          { label: "File", color: FUNCTION_MAP_COLORS.file },
         ],
         { x: 24, y: Math.max(88, height - 118) }
       );

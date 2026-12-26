@@ -1,6 +1,6 @@
-import React, { Suspense, lazy, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import React, { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import gsap from "gsap";
-import { Workflow, GitFork, Layers, SlidersHorizontal, Route, ArrowRightLeft } from "lucide-react";
+import { Workflow, GitFork, Layers, SlidersHorizontal, Route, ArrowRightLeft, Maximize, Minimize } from "lucide-react";
 import ArchitectureMap from "../ArchitectureMap";
 import DependencyGraph from "../DependencyGraph";
 import KnowledgeGraph from "../KnowledgeGraph";
@@ -65,9 +65,38 @@ export default function ArchView({
   };
   const [selectedNode, setSelectedNode] = useState(null);
   const [localFocus, setLocalFocus] = useState(null);
+  const [isFullscreen, setIsFullscreen] = useState(false);
+  const fullscreenContainerRef = useRef(null);
   const modeContainerRef = useRef(null);
   const firstRenderRef = useRef(true);
   const { prefersReducedMotion, intensity, getDuration } = useMotion("visual_mode_switch");
+
+  useEffect(() => {
+    const handleFullscreenChange = () => {
+      const container = fullscreenContainerRef.current;
+      setIsFullscreen(Boolean(container && document.fullscreenElement === container));
+    };
+    document.addEventListener("fullscreenchange", handleFullscreenChange);
+    return () => {
+      document.removeEventListener("fullscreenchange", handleFullscreenChange);
+    };
+  }, []);
+
+  const toggleFullscreen = useCallback(async () => {
+    const container = fullscreenContainerRef.current;
+    if (!container) return;
+    try {
+      if (document.fullscreenElement === container) {
+        if (typeof document.exitFullscreen === "function") {
+          await document.exitFullscreen();
+        }
+      } else if (typeof container.requestFullscreen === "function") {
+        await container.requestFullscreen();
+      }
+    } catch {
+      // Gracefully ignore browser fullscreen denial or unsupported environments
+    }
+  }, []);
 
   useEffect(() => {
     setInternalTab(defaultTab);
@@ -142,7 +171,12 @@ export default function ArchView({
   };
 
   return (
-    <div className="mo-view-enter flex h-full w-full flex-col overflow-hidden bg-transparent">
+    <div
+      ref={fullscreenContainerRef}
+      className={`mo-view-enter flex h-full w-full flex-col overflow-hidden ${
+        isFullscreen ? "bg-[#0B0F14] text-[#E6EDF3]" : "bg-transparent"
+      }`}
+    >
       {/* Sub-header toolbar */}
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#8B949E]/18 bg-[#11161D]/55 px-4 py-2.5 sm:px-6">
         <div className="flex items-center gap-2">
@@ -168,40 +202,57 @@ export default function ArchView({
           )}
         </div>
 
-        <div className="hidden items-center gap-3 text-[11px] text-[#6E7681] md:flex">
-          {activeTab === "simplified" && (
-            <span>
-              5-level progressive drill-down · Application → Code
-            </span>
-          )}
-          {activeTab === "knowledge" && (
-            <span>
-              {(data.knowledge_graph?.nodes?.length || 0).toLocaleString()} symbols ·{" "}
-              {(data.knowledge_graph?.edges?.length || 0).toLocaleString()} relationships
-            </span>
-          )}
-          {activeTab === "dependencies" && (
-            <span>
-              {(data.dependency_graph?.nodes?.length || 0).toLocaleString()} modules/pkgs ·{" "}
-              {(data.dependency_graph?.edges?.length || 0).toLocaleString()} imports
-            </span>
-          )}
-          {activeTab === "architecture" && (
-            <span>
-              {(data.architecture_map?.nodes?.length || 0).toLocaleString()} directories ·{" "}
-              {(data.architecture_map?.edges?.length || 0).toLocaleString()} layer links
-            </span>
-          )}
-          {activeTab === "workflows" && (
-            <span>
-              Execution paths · Static AST &amp; call-graph inference
-            </span>
-          )}
-          {activeTab === "dataflow" && (
-            <span>
-              Variable lineage &amp; cross-function data flow
-            </span>
-          )}
+        <div className="flex items-center gap-3">
+          <div className="hidden items-center gap-3 text-[11px] text-[#6E7681] md:flex">
+            {activeTab === "simplified" && (
+              <span>
+                5-level progressive drill-down · Application → Code
+              </span>
+            )}
+            {activeTab === "knowledge" && (
+              <span>
+                {(data.knowledge_graph?.nodes?.length || 0).toLocaleString()} symbols ·{" "}
+                {(data.knowledge_graph?.edges?.length || 0).toLocaleString()} relationships
+              </span>
+            )}
+            {activeTab === "dependencies" && (
+              <span>
+                {(data.dependency_graph?.nodes?.length || 0).toLocaleString()} modules/pkgs ·{" "}
+                {(data.dependency_graph?.edges?.length || 0).toLocaleString()} imports
+              </span>
+            )}
+            {activeTab === "architecture" && (
+              <span>
+                {(data.architecture_map?.nodes?.length || 0).toLocaleString()} directories ·{" "}
+                {(data.architecture_map?.edges?.length || 0).toLocaleString()} layer links
+              </span>
+            )}
+            {activeTab === "workflows" && (
+              <span>
+                Execution paths · Static AST &amp; call-graph inference
+              </span>
+            )}
+            {activeTab === "dataflow" && (
+              <span>
+                Variable lineage &amp; cross-function data flow
+              </span>
+            )}
+          </div>
+
+          <button
+            type="button"
+            onClick={toggleFullscreen}
+            aria-label={isFullscreen ? "Exit fullscreen" : "Enter fullscreen"}
+            aria-pressed={isFullscreen}
+            title={isFullscreen ? "Exit fullscreen (Esc)" : "Fullscreen visualization"}
+            className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-[9px] border border-[#232D3A] bg-[#0B0F14]/80 text-[#8B949E] transition-colors hover:border-[#2EA09E] hover:bg-[#171E27] hover:text-[#E6EDF3] focus-visible:ring-2 focus-visible:ring-[#2EA09E]/75 focus-visible:outline-none"
+          >
+            {isFullscreen ? (
+              <Minimize className="h-4 w-4 text-[#2EA09E]" />
+            ) : (
+              <Maximize className="h-4 w-4" />
+            )}
+          </button>
         </div>
       </div>
 

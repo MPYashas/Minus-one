@@ -153,9 +153,9 @@ export default function SmartDropdown({
         aria-expanded={open}
         aria-controls={open ? listId : undefined}
         onClick={() => !disabled && setOpen((v) => !v)}
-        className={`inline-flex cursor-pointer items-center gap-2 rounded-[9px] border px-2.5 py-1.5 text-xs transition-colors ${
+        className={`inline-flex cursor-pointer items-center gap-2 rounded-[9px] border px-2.5 py-1.5 text-xs transition-colors focus-visible:ring-2 focus-visible:ring-[#2EA09E]/75 focus-visible:outline-none ${
           open
-            ? "border-cyan-400/50 bg-[#132939] text-[#E6EDF3]"
+            ? "border-[#2EA09E]/75 bg-[#162834] text-[#E6EDF3]"
             : "border-[#232D3A] bg-[#0B0F14]/80 text-[#8B949E] hover:border-[#2EA09E] hover:bg-[#132939]/75 hover:text-[#E6EDF3]"
         } disabled:cursor-not-allowed disabled:opacity-50`}
       >
@@ -223,9 +223,9 @@ export default function SmartDropdown({
                         setOpen(false);
                         triggerRef.current?.focus();
                       }}
-                      className={`flex w-full cursor-pointer items-center justify-between gap-2 rounded-[8px] px-2.5 py-2 text-left text-xs transition-colors ${
+                      className={`flex w-full cursor-pointer items-center justify-between gap-2 rounded-[8px] px-2.5 py-2 text-left text-xs transition-colors focus-visible:ring-2 focus-visible:ring-[#2EA09E]/75 focus-visible:outline-none ${
                         selected
-                          ? "bg-teal-950/65 font-semibold text-teal-200 ring-1 ring-teal-400/35"
+                          ? "bg-[#162C33] font-semibold text-[#E6EDF3] ring-1 ring-[#2EA09E]/60"
                           : "text-[#8B949E] hover:bg-[#171E27]/85 hover:text-[#E6EDF3]"
                       }`}
                     >
@@ -249,7 +249,7 @@ export default function SmartDropdown({
               )}
             </div>
           </div>,
-          document.body
+          document.fullscreenElement || document.body
         )}
     </div>
   );

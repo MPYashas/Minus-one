@@ -393,6 +393,13 @@ export default function MainLayout({
 
   const openFileAndExplore = useCallback(
     (path, line, lineEnd, symbolId) => {
+      if (
+        typeof document !== "undefined" &&
+        document.fullscreenElement &&
+        typeof document.exitFullscreen === "function"
+      ) {
+        document.exitFullscreen().catch(() => {});
+      }
       recordHistory({
         view: activeView,
         viewParams,
@@ -712,7 +719,7 @@ export default function MainLayout({
             ref={activeIndicatorRef}
             aria-hidden="true"
             style={{ opacity: 0 }}
-            className="pointer-events-none absolute top-0 right-2.5 left-2.5 z-0 rounded-[10px] bg-[#171E27]"
+            className="pointer-events-none absolute top-0 right-2.5 left-2.5 z-0 rounded-[10px] bg-[#1B2430] ring-1 ring-[#2EA09E]/30"
           >
             <span className="absolute top-2 bottom-2 left-0 w-[3px] rounded-r-full bg-[#2EA09E]" />
           </div>
@@ -732,7 +739,7 @@ export default function MainLayout({
                   type="button"
                   onClick={() => navigate(item.id)}
                   title={collapsed ? item.label : undefined}
-                  className={`relative flex w-full cursor-pointer items-center gap-3 rounded-[10px] px-3 py-2.5 text-left text-[13px] transition-colors duration-200 ${
+                  className={`relative flex w-full cursor-pointer items-center gap-3 rounded-[10px] px-3 py-2.5 text-left text-[13px] transition-colors duration-200 focus-visible:ring-2 focus-visible:ring-[#2EA09E]/75 focus-visible:outline-none ${
                     collapsed ? "justify-center px-0" : ""
                   } ${
                     active

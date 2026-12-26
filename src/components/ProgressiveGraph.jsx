@@ -117,8 +117,8 @@ export default function ProgressiveGraph({
         .join("line")
         .attr("data-export-source", (d) => (typeof d.source === "object" ? d.source.id : d.source))
         .attr("data-export-target", (d) => (typeof d.target === "object" ? d.target.id : d.target))
-        .attr("stroke", (d) => COLORS[d.type] || "#4F6878")
-        .attr("stroke-opacity", 0.56)
+        .attr("stroke", (d) => COLORS[d.type] || COLORS.imports)
+        .attr("stroke-opacity", 0.6)
         .attr("stroke-width", (d) => Math.min(3.5, 1.3 + (d.weight || 1) * 0.35))
         .attr("stroke-dasharray", (d) => (d.type === "inherits" ? "6,4" : "none"))
         .attr("marker-end", "url(#prog-arrow)");
@@ -136,9 +136,9 @@ export default function ProgressiveGraph({
 
       const colorOf = (d) => {
         if (d.type === "module_group") {
-          return d.metadata?.external_bridge ? "#6E7681" : "#6EA8C7";
+          return d.metadata?.external_bridge ? "#6E7681" : COLORS.module_group;
         }
-        if (d.metadata?.is_focus) return "#84B59A";
+        if (d.metadata?.is_focus) return COLORS.focus;
         if (d.metadata?.is_entry_point) return COLORS.entry;
         return COLORS[d.type] || COLORS.file;
       };
@@ -170,11 +170,29 @@ export default function ProgressiveGraph({
         )
         .style("pointer-events", "none");
 
-      selectionUpdaterRef.current = (nextSelId) => {
+      const applySelectionEmphasis = (selId) => {
+        const hasSel = Boolean(selId && neighborSet.has(selId));
+        const adj = hasSel ? neighborSet.get(selId) : null;
         halos.attr("stroke-opacity", (d) =>
-          d.id === nextSelId ? 0.92 : isImportant(d, nextSelId) ? 0.38 : 0
+          d.id === selId ? 0.92 : isImportant(d, selId) ? 0.38 : 0
         );
+        node.style("opacity", (d) => (!hasSel || adj.has(d.id) ? 1 : 0.28));
+        link
+          .classed("mo-edge-flow", (l) => {
+            if (!hasSel) return false;
+            const s = typeof l.source === "object" ? l.source.id : l.source;
+            const t = typeof l.target === "object" ? l.target.id : l.target;
+            return s === selId || t === selId;
+          })
+          .attr("stroke-opacity", (l) => {
+            if (!hasSel) return 0.6;
+            const s = typeof l.source === "object" ? l.source.id : l.source;
+            const t = typeof l.target === "object" ? l.target.id : l.target;
+            return s === selId || t === selId ? 0.92 : 0.12;
+          });
       };
+
+      selectionUpdaterRef.current = applySelectionEmphasis;
 
       // Module groups get a subtle rounded square/cluster look; others get circles
       node.each(function (d) {
@@ -236,6 +254,8 @@ export default function ProgressiveGraph({
         neighborSet.get(t).add(s);
       });
 
+      applySelectionEmphasis(selectedNodeIdRef.current);
+
       node
         .on("mouseover", function (event, d) {
           showTooltip(tooltip, event, buildSimplifiedTooltipHtml(d));
@@ -247,13 +267,9 @@ export default function ProgressiveGraph({
             .attr("stroke-opacity", (l) => (l.source.id === d.id || l.target.id === d.id ? 0.95 : 0.1));
         })
         .on("mousemove", (event) => moveTooltip(tooltip, event))
-        .on("mouseout", function (_event, d) {
+        .on("mouseout", function () {
           hideTooltip(tooltip);
-          node.style("opacity", 1);
-          d3.select(this)
-            .select(".mo-prog-halo")
-            .attr("stroke-opacity", d.id === selectedNodeIdRef.current ? 0.92 : isImportant(d) ? 0.38 : 0);
-          link.classed("mo-edge-flow", false).attr("stroke-opacity", 0.56);
+          applySelectionEmphasis(selectedNodeIdRef.current);
         })
         .on("click", (_event, d) => {
           onNodeSelectRef.current?.(d);
@@ -281,10 +297,10 @@ export default function ProgressiveGraph({
       const legend = createLegend(
         svg,
         [
-          { label: "Module Group", color: "#6EA8C7" },
+          { label: "Module Group", color: COLORS.module_group },
           { label: "File", color: COLORS.file },
-          { label: "Function / Class", color: COLORS.class },
-          { label: "Entry / Focus", color: COLORS.entry },
+          { label: "Class / Focus", color: COLORS.class },
+          { label: "Entry Point", color: COLORS.entry },
           { label: "Ext. Package", color: COLORS.package },
         ],
         { x: 24, y: Math.max(88, height - 140) }

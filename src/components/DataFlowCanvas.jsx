@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef } from "react";
 import * as d3 from "d3";
 import { ZoomIn, ZoomOut, Maximize2, RotateCcw } from "lucide-react";
 import {
+  DATAFLOW_PALETTE,
   addZoom,
   createTooltip,
   fitGraphToView,
@@ -16,21 +17,15 @@ import {
 } from "../utils/dataflowLayout";
 import ExportMenu from "./ExportMenu";
 
-const NODE_STYLE = {
-  parameter: { fill: "rgba(132, 181, 154, 0.16)", stroke: "#84B59A", tag: "PARAM" },
-  variable: { fill: "rgba(13, 33, 46, 0.92)", stroke: "#8BB6CC", tag: "VAR" },
-  transform: { fill: "rgba(15, 38, 54, 0.94)", stroke: "#6EA8C7", tag: "TRANSFORM" },
-  function: { fill: "rgba(35, 39, 34, 0.88)", stroke: "#C9B28A", tag: "FUNC" },
-  return: { fill: "rgba(42, 36, 28, 0.9)", stroke: "#E8B482", tag: "RETURN" },
-};
+const NODE_STYLE = DATAFLOW_PALETTE;
 
 const EDGE_COLOR = {
-  data_flow: "#8BB6CC",
-  transformation: "#6EA8C7",
-  reassignment: "#C9B28A",
-  passes_argument: "#84B59A",
-  returns_data: "#E8B482",
-  return_flow: "#E8B482",
+  data_flow: DATAFLOW_PALETTE.variable.edge,
+  transformation: DATAFLOW_PALETTE.transform.edge,
+  reassignment: DATAFLOW_PALETTE.function.edge,
+  passes_argument: DATAFLOW_PALETTE.parameter.edge,
+  returns_data: DATAFLOW_PALETTE.return.edge,
+  return_flow: DATAFLOW_PALETTE.return.edge,
 };
 
 function clip(text, max = 24) {
@@ -299,10 +294,10 @@ export default function DataFlowCanvas({
             d.id === selId
               ? "#E6EDF3"
               : hasSelection && curJourney.upstreamIds.has(d.id)
-              ? "#84B59A"
+              ? DATAFLOW_PALETTE.parameter.stroke
               : hasSelection && curJourney.downstreamIds.has(d.id)
-              ? "#E8B482"
-              : "#6EA8C7"
+              ? DATAFLOW_PALETTE.return.stroke
+              : DATAFLOW_PALETTE.transform.stroke
           )
           .attr("stroke-opacity", (d) =>
             d.id === selId
@@ -364,9 +359,22 @@ export default function DataFlowCanvas({
       nodeItems
         .on("mouseover", function (event, d) {
           showTooltip(tooltip, event, buildDataflowTooltipHtml(d));
+          if (d.id !== selectedNodeIdRef.current) {
+            d3.select(this).select("rect").attr("stroke-opacity", 0.9);
+            d3.select(this).select("rect:first-child").attr("stroke-opacity", 0.65);
+          }
         })
         .on("mousemove", (event) => moveTooltip(tooltip, event))
-        .on("mouseout", () => hideTooltip(tooltip))
+        .on("mouseout", function (_event, d) {
+          hideTooltip(tooltip);
+          if (d.id !== selectedNodeIdRef.current) {
+            applyState(
+              selectedNodeIdRef.current,
+              computeDataJourney(nodes, edges, selectedNodeIdRef.current),
+              searchQueryRef.current
+            );
+          }
+        })
         .on("click", (_event, d) => {
           if (wasDragged) return;
           onNodeSelectRef.current?.(d);
@@ -500,23 +508,38 @@ export default function DataFlowCanvas({
       {/* Legend */}
       <div className="mo-glass-l3 pointer-events-none absolute bottom-3.5 left-3.5 z-10 hidden flex-wrap items-center gap-3 px-3 py-2 text-[11px] text-[#8B949E] sm:flex">
         <span className="inline-flex items-center gap-1.5">
-          <span className="h-2.5 w-3.5 rounded-full border border-[#84B59A] bg-[#84B59A]/25" />
+          <span
+            className="h-2.5 w-3.5 rounded-full border"
+            style={{ borderColor: DATAFLOW_PALETTE.parameter.stroke, backgroundColor: DATAFLOW_PALETTE.parameter.fill }}
+          />
           Parameter
         </span>
         <span className="inline-flex items-center gap-1.5">
-          <span className="h-2.5 w-3.5 rounded-[3px] border border-[#8BB6CC] bg-[#11161D]" />
+          <span
+            className="h-2.5 w-3.5 rounded-[3px] border bg-[#11161D]"
+            style={{ borderColor: DATAFLOW_PALETTE.variable.stroke }}
+          />
           Variable
         </span>
         <span className="inline-flex items-center gap-1.5">
-          <span className="h-2.5 w-3.5 rounded-[3px] border border-[#6EA8C7] bg-[#11161D]" />
+          <span
+            className="h-2.5 w-3.5 rounded-[3px] border bg-[#11161D]"
+            style={{ borderColor: DATAFLOW_PALETTE.transform.stroke }}
+          />
           Transformation
         </span>
         <span className="inline-flex items-center gap-1.5">
-          <span className="h-2.5 w-3.5 rounded-[3px] border border-[#C9B28A] bg-[#11161D]" />
+          <span
+            className="h-2.5 w-3.5 rounded-[3px] border bg-[#11161D]"
+            style={{ borderColor: DATAFLOW_PALETTE.function.stroke }}
+          />
           Function
         </span>
         <span className="inline-flex items-center gap-1.5">
-          <span className="h-2.5 w-3.5 rounded-full border border-[#E8B482] bg-[#E8B482]/20" />
+          <span
+            className="h-2.5 w-3.5 rounded-full border"
+            style={{ borderColor: DATAFLOW_PALETTE.return.stroke, backgroundColor: DATAFLOW_PALETTE.return.fill }}
+          />
           Return
         </span>
       </div>
