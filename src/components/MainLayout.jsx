@@ -25,7 +25,7 @@ import {
 } from "lucide-react";
 import Overview from "./views/Overview";
 import RepoExplorer from "./views/RepoExplorer";
-import MinusOneWordmark from "./MinusOneWordmark";
+import minusOneLogo from "../animation-lab/minusone-logo.png";
 import { Badge, Button, Skeleton } from "./ui/Primitives";
 import { CrossfadeIcon, OriginMenu, SegmentedPillControl } from "./ui/MotionPrimitives";
 import { InfoButton } from "./ui/ContextualHelp";
@@ -529,10 +529,20 @@ export default function MainLayout({
         <div className="flex h-14 items-center justify-between border-b border-[#344956]/60 px-4">
           <div className="flex min-w-0 items-center gap-2.5">
             {collapsed ? (
-              <MinusOneWordmark size="sm" compact className="mx-auto" />
+              <img
+                src={minusOneLogo}
+                alt="MinusOne"
+                draggable={false}
+                className="mx-auto block h-3.5 w-auto bg-transparent object-contain"
+              />
             ) : (
               <div className="min-w-0">
-                <MinusOneWordmark size="sm" />
+                <img
+                  src={minusOneLogo}
+                  alt="MinusOne"
+                  draggable={false}
+                  className="block h-5 w-auto bg-transparent object-contain"
+                />
                 <div className="mt-0.5 truncate text-[10.5px] text-[#8295A2]">
                   Code Intelligence
                 </div>

@@ -95,7 +95,7 @@ class ErrorBoundary extends Component {
   }
 }
 
-function AppShell({ onMeshModeChange }) {
+function AppShell({ onMeshModeChange, onPhaseChange }) {
   const [phase, setPhase] = useState("upload"); // "upload" | "loading" | "dashboard"
   const [loaderStage, setLoaderStage] = useState("uploading"); // "packaging" | "uploading" | "analyzing" | "preparing" | "complete" | "error"
   const [uploadPercent, setUploadPercent] = useState(0);
@@ -115,6 +115,10 @@ function AppShell({ onMeshModeChange }) {
   const runIdRef = useRef(0);
   const unsubEventsRef = useRef(null);
   const toast = useToast();
+
+  useEffect(() => {
+    onPhaseChange?.(phase);
+  }, [phase, onPhaseChange]);
 
   useEffect(() => {
     return () => {
@@ -498,6 +502,7 @@ const AnimationLab = lazy(() => import("./animation-lab/AnimationLab"));
 
 export default function App() {
   const [meshMode, setMeshMode] = useState("normal");
+  const [phase, setPhase] = useState("upload");
 
   if (
     typeof window !== "undefined" &&
@@ -514,10 +519,10 @@ export default function App() {
     <MotionProvider>
       <ToastProvider>
         <div className="relative min-h-full bg-[#071721]">
-          <FlowingWaveBackground />
+          {phase === "upload" && <FlowingWaveBackground />}
           <InteractiveMesh performanceMode={meshMode} />
           <div className="relative z-10 min-h-full">
-            <AppShell onMeshModeChange={setMeshMode} />
+            <AppShell onMeshModeChange={setMeshMode} onPhaseChange={setPhase} />
           </div>
         </div>
       </ToastProvider>

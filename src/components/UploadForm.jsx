@@ -13,7 +13,6 @@ import {
   Trash2,
   RotateCcw,
 } from "lucide-react";
-import MinusOneWordmark from "./MinusOneWordmark";
 import MinusOneLogoReveal from "../animation-lab/MinusOneLogoReveal";
 import ExtractionLoader from "./ExtractionLoader";
 import { Button } from "./ui/Primitives";
@@ -242,12 +241,6 @@ export default function UploadForm({
         className="relative z-20 flex items-center justify-between border-b border-[#4A4B53]/35 bg-[#0D1A2F]/55 px-5 py-3.5 backdrop-blur-2xl sm:px-10"
       >
         <div className="flex items-center gap-3">
-          <div
-            className="flex items-center"
-            aria-label="Minus One"
-          >
-            <MinusOneWordmark size="sm" />
-          </div>
           <span className="hidden rounded-full border border-[#4A4B53]/70 bg-[#071721]/80 px-2.5 py-0.5 text-[10.5px] font-medium text-[#AAB5C5] sm:inline-block">
             Code Intelligence
           </span>

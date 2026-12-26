@@ -13,7 +13,7 @@ import {
   Network,
   Layers,
 } from "lucide-react";
-import MinusOneWordmark from "./MinusOneWordmark";
+import minusOneLogo from "../animation-lab/minusone-logo.png";
 import LiveCodebaseUniverse from "./LiveCodebaseUniverse";
 import { Badge, Button } from "./ui/Primitives";
 import { CrossfadeIcon, MaskReveal } from "./ui/MotionPrimitives";
@@ -260,54 +260,27 @@ export default function ExtractionLoader({
       }`}
     >
       <div className="mo-upload-surface relative overflow-hidden p-7 sm:p-8">
-        {/* Top Brand + Emblem (Preserved) */}
+        {/* Top Brand + Emblem */}
         <div className="flex flex-col items-center text-center">
-          <div className="relative mb-4 flex h-22 w-22 items-center justify-center">
-            <svg
-              className={`absolute inset-0 h-full w-full ${isError ? "" : "mo-orbit-slow"}`}
-              viewBox="0 0 96 96"
-              fill="none"
-              aria-hidden="true"
-            >
-              <circle
-                cx="48"
-                cy="48"
-                r="44"
-                stroke="rgba(34, 211, 238, 0.24)"
-                strokeWidth="1"
-                strokeDasharray="4 6"
-              />
-              <circle cx="48" cy="4" r="2.2" fill="#67E8F9" fillOpacity="0.85" />
-              <circle cx="92" cy="48" r="1.8" fill="#AAB5C5" fillOpacity="0.65" />
-            </svg>
-            <svg
-              className={`absolute inset-2 h-18 w-18 ${isError ? "" : "mo-orbit-reverse"}`}
-              viewBox="0 0 80 80"
-              fill="none"
-              aria-hidden="true"
-            >
-              <circle
-                cx="40"
-                cy="40"
-                r="34"
-                stroke="rgba(74, 75, 83, 0.8)"
-                strokeWidth="1.2"
-                strokeDasharray="14 10"
-              />
-              <circle cx="40" cy="74" r="2" fill="#2DD4BF" fillOpacity="0.85" />
-            </svg>
-
-            <div className="relative z-10 flex h-14 w-14 items-center justify-center rounded-[14px] border border-cyan-300/25 bg-[#071721]/85 shadow-[0_0_24px_rgba(34,211,238,0.16)] backdrop-blur-md">
-              <CrossfadeIcon stateKey={isError ? "err" : isComplete ? "done" : "running"}>
-                {isError ? (
-                  <AlertCircle className="h-7 w-7 text-rose-300" strokeWidth={1.8} />
-                ) : isComplete ? (
-                  <CheckCircle2 className="h-7 w-7 text-teal-300" strokeWidth={1.8} />
-                ) : (
-                  <MinusOneWordmark size="xs" />
-                )}
-              </CrossfadeIcon>
-            </div>
+          <div className="relative mb-4 flex items-center justify-center bg-transparent">
+            <CrossfadeIcon stateKey={isError ? "err" : isComplete ? "done" : "running"}>
+              {isError ? (
+                <div className="flex h-12 w-12 items-center justify-center rounded-[12px] border border-rose-400/30 bg-[#071721]/85">
+                  <AlertCircle className="h-6 w-6 text-rose-300" strokeWidth={1.8} />
+                </div>
+              ) : isComplete ? (
+                <div className="flex h-12 w-12 items-center justify-center rounded-[12px] border border-teal-400/30 bg-[#071721]/85">
+                  <CheckCircle2 className="h-6 w-6 text-teal-300" strokeWidth={1.8} />
+                </div>
+              ) : (
+                <img
+                  src={minusOneLogo}
+                  alt="MinusOne"
+                  draggable={false}
+                  className="block h-7 w-auto bg-transparent object-contain"
+                />
+              )}
+            </CrossfadeIcon>
           </div>
 
           <div className="flex items-center gap-2 text-[11px] font-semibold tracking-[0.18em] text-[#AAB5C5] uppercase">
