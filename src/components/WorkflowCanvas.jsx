@@ -24,15 +24,15 @@ const EDGE_PALETTE = {
 
 const NODE_STYLE = {
   start: { fill: "rgba(132, 181, 154, 0.16)", stroke: "#84B59A", tag: "ENTRY", tagColor: "#84B59A" },
-  end: { fill: "rgba(169, 184, 194, 0.14)", stroke: "#8B949E", tag: "EXIT", tagColor: "#8B949E" },
+  end: { fill: "rgba(169, 184, 194, 0.14)", stroke: "#A9B8C2", tag: "EXIT", tagColor: "#A9B8C2" },
   function_call: { fill: "rgba(12, 30, 42, 0.92)", stroke: "#6EA8C7", tag: "CALL", tagColor: "#6EA8C7" },
   condition: { fill: "rgba(21, 41, 56, 0.95)", stroke: "#C9B28A", tag: "BRANCH", tagColor: "#C9B28A" },
   loop: { fill: "rgba(23, 35, 53, 0.94)", stroke: "#A6A3C9", tag: "LOOP", tagColor: "#A6A3C9" },
   exception: { fill: "rgba(56, 26, 30, 0.72)", stroke: "#C98B83", tag: "ERROR", tagColor: "#C98B83" },
   return: { fill: "rgba(38, 42, 34, 0.85)", stroke: "#C9B28A", tag: "RETURN", tagColor: "#C9B28A" },
   transform: { fill: "rgba(15, 36, 48, 0.92)", stroke: "#8BB6CC", tag: "DATA", tagColor: "#8BB6CC" },
-  try: { fill: "rgba(12, 30, 42, 0.86)", stroke: "#4F6878", tag: "TRY", tagColor: "#8B949E" },
-  step: { fill: "rgba(12, 30, 42, 0.9)", stroke: "#232D3A", tag: "STEP", tagColor: "#8B949E" },
+  try: { fill: "rgba(12, 30, 42, 0.86)", stroke: "#4F6878", tag: "TRY", tagColor: "#A9B8C2" },
+  step: { fill: "rgba(12, 30, 42, 0.9)", stroke: "#344956", tag: "STEP", tagColor: "#A9B8C2" },
 };
 
 function clipText(text, maxChars) {
@@ -197,7 +197,7 @@ export default function WorkflowCanvas({
         .attr("width", (d) => Math.max(28, d.label.length * 6.6 + 12))
         .attr("x", (d) => d.labelX - Math.max(28, d.label.length * 6.6 + 12) / 2)
         .attr("y", (d) => d.labelY - 8.5)
-        .attr("fill", "#0B0F14")
+        .attr("fill", "#071721")
         .attr("fill-opacity", 0.92)
         .attr("stroke", (d) => (EDGE_PALETTE[d.type] || EDGE_PALETTE.sequential).stroke)
         .attr("stroke-opacity", 0.55)
@@ -233,7 +233,7 @@ export default function WorkflowCanvas({
         .attr("height", (d) => d.height + 10)
         .attr("rx", (d) => (d.type === "start" || d.type === "end" ? 999 : 14))
         .attr("fill", "none")
-        .attr("stroke", "#E6EDF3")
+        .attr("stroke", "#FFF3E5")
         .attr("stroke-width", 2)
         .attr("stroke-opacity", 0)
         .style("pointer-events", "none");
@@ -267,7 +267,7 @@ export default function WorkflowCanvas({
             .attr("font-size", "11px")
             .attr("font-weight", "800")
             .attr("letter-spacing", "0.06em")
-            .attr("fill", "#E6EDF3")
+            .attr("fill", "#FFF3E5")
             .text(d.label);
           return;
         }
@@ -286,7 +286,7 @@ export default function WorkflowCanvas({
               .attr("font-family", "JetBrains Mono, Consolas, monospace")
               .attr("font-size", "10.5px")
               .attr("font-weight", "600")
-              .attr("fill", "#E6EDF3")
+              .attr("fill", "#FFF3E5")
               .text(ln);
           });
           return;
@@ -334,7 +334,7 @@ export default function WorkflowCanvas({
             .attr("text-anchor", "end")
             .attr("font-family", "JetBrains Mono, Consolas, monospace")
             .attr("font-size", "9.5px")
-            .attr("fill", "#6E7681")
+            .attr("fill", "#8295A2")
             .text(`L${d.line_start}`);
         }
 
@@ -345,7 +345,7 @@ export default function WorkflowCanvas({
           .attr("font-family", "JetBrains Mono, Consolas, monospace")
           .attr("font-size", "11.5px")
           .attr("font-weight", "600")
-          .attr("fill", "#E6EDF3")
+          .attr("fill", "#FFF3E5")
           .text(clipText(d.label, 28));
 
         // Bottom subtle metadata (module / data flow)
@@ -365,7 +365,7 @@ export default function WorkflowCanvas({
             .attr("y", hh - 9)
             .attr("font-family", "Inter, sans-serif")
             .attr("font-size", "9.5px")
-            .attr("fill", "#8B949E")
+            .attr("fill", "#A9B8C2")
             .text(sub);
         }
       });
@@ -382,7 +382,7 @@ export default function WorkflowCanvas({
           .attr("stroke-opacity", (d) =>
             d.id === selId ? 0.95 : q && matches(d) ? 0.65 : 0
           )
-          .attr("stroke", (d) => (d.id === selId ? "#E6EDF3" : "#6EA8C7"));
+          .attr("stroke", (d) => (d.id === selId ? "#FFF3E5" : "#6EA8C7"));
 
         nodeItems.style("opacity", (d) => (q && !matches(d) && d.id !== selId ? 0.3 : 1));
       };
@@ -515,7 +515,7 @@ export default function WorkflowCanvas({
           <button
             type="button"
             onClick={() => controlsRef.current?.zoomIn()}
-            className="cursor-pointer rounded-[8px] p-1.5 text-[#8B949E] transition-colors hover:bg-[#171E27] hover:text-[#E6EDF3]"
+            className="cursor-pointer rounded-[8px] p-1.5 text-[#A9B8C2] transition-colors hover:bg-[#263744] hover:text-[#FFF3E5]"
             title="Zoom in"
             aria-label="Zoom in"
           >
@@ -524,7 +524,7 @@ export default function WorkflowCanvas({
           <button
             type="button"
             onClick={() => controlsRef.current?.zoomOut()}
-            className="cursor-pointer rounded-[8px] p-1.5 text-[#8B949E] transition-colors hover:bg-[#171E27] hover:text-[#E6EDF3]"
+            className="cursor-pointer rounded-[8px] p-1.5 text-[#A9B8C2] transition-colors hover:bg-[#263744] hover:text-[#FFF3E5]"
             title="Zoom out"
             aria-label="Zoom out"
           >
@@ -533,7 +533,7 @@ export default function WorkflowCanvas({
           <button
             type="button"
             onClick={() => controlsRef.current?.fit()}
-            className="cursor-pointer rounded-[8px] p-1.5 text-[#8B949E] transition-colors hover:bg-[#171E27] hover:text-[#E6EDF3]"
+            className="cursor-pointer rounded-[8px] p-1.5 text-[#A9B8C2] transition-colors hover:bg-[#263744] hover:text-[#FFF3E5]"
             title="Fit to screen"
             aria-label="Fit to screen"
           >
@@ -542,7 +542,7 @@ export default function WorkflowCanvas({
           <button
             type="button"
             onClick={() => controlsRef.current?.reset()}
-            className="cursor-pointer rounded-[8px] p-1.5 text-[#8B949E] transition-colors hover:bg-[#171E27] hover:text-[#E6EDF3]"
+            className="cursor-pointer rounded-[8px] p-1.5 text-[#A9B8C2] transition-colors hover:bg-[#263744] hover:text-[#FFF3E5]"
             title="Reset view"
             aria-label="Reset view"
           >
@@ -565,21 +565,21 @@ export default function WorkflowCanvas({
 
       {/* Bottom Legend + Hint Bar (single non-overlapping flex container) */}
       <div className="pointer-events-none absolute right-3.5 bottom-3.5 left-3.5 z-10 hidden flex-wrap items-end justify-between gap-2 sm:flex">
-        <div className="mo-glass-l3 flex flex-wrap items-center gap-3 px-3 py-2 text-[11px] text-[#8B949E]">
+        <div className="mo-glass-l3 flex flex-wrap items-center gap-3 px-3 py-2 text-[11px] text-[#A9B8C2]">
           <span className="inline-flex items-center gap-1.5">
             <span className="h-2.5 w-2.5 rounded-full border border-[#84B59A] bg-[#84B59A]/30" />
             Entry / Exit
           </span>
           <span className="inline-flex items-center gap-1.5">
-            <span className="h-2.5 w-3.5 rounded-[3px] border border-[#6EA8C7] bg-[#11161D]" />
+            <span className="h-2.5 w-3.5 rounded-[3px] border border-[#6EA8C7] bg-[#0C1E2A]" />
             Function Call
           </span>
           <span className="inline-flex items-center gap-1.5">
-            <span className="h-2.5 w-2.5 rotate-45 border border-[#C9B28A] bg-[#11161D]" />
+            <span className="h-2.5 w-2.5 rotate-45 border border-[#C9B28A] bg-[#0C1E2A]" />
             Condition
           </span>
           <span className="inline-flex items-center gap-1.5">
-            <span className="h-2.5 w-3 rounded-[2px] border border-[#A6A3C9] bg-[#11161D]" />
+            <span className="h-2.5 w-3 rounded-[2px] border border-[#A6A3C9] bg-[#0C1E2A]" />
             Loop
           </span>
           <span className="inline-flex items-center gap-1.5">
@@ -587,12 +587,12 @@ export default function WorkflowCanvas({
             Exception
           </span>
           <span className="inline-flex items-center gap-1.5">
-            <span className="h-2.5 w-3.5 rounded-[3px] border border-[#84B59A] bg-[#11161D]" />
+            <span className="h-2.5 w-3.5 rounded-[3px] border border-[#84B59A] bg-[#0C1E2A]" />
             Cross-module
           </span>
         </div>
 
-        <div className="hidden rounded-[10px] border border-[#232D3A] bg-[#11161D] px-3 py-1.5 text-[11px] text-[#6E7681] xl:block">
+        <div className="hidden rounded-[10px] border border-[#344956] bg-[#0C1E2A]/85 px-3 py-1.5 text-[11px] text-[#8295A2] backdrop-blur-sm xl:block">
           Scroll to zoom · Drag canvas or nodes · Click to inspect · Double-click for source
         </div>
       </div>

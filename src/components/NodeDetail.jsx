@@ -21,7 +21,7 @@ import { Badge, Button, Skeleton } from "./ui/Primitives";
 function MetaSection({ label, children }) {
   return (
     <div className="space-y-1.5">
-      <div className="text-[11px] font-semibold tracking-wider text-[#6E7681] uppercase">
+      <div className="text-[11px] font-semibold tracking-wider text-[#8295A2] uppercase">
         {label}
       </div>
       <div>{children}</div>
@@ -69,14 +69,14 @@ export default function NodeDetail({
   const showWorkflow = reps.workflow_explorer?.available;
 
   return (
-    <div className="mo-view-enter flex h-full flex-col bg-[#11161D] text-[#E6EDF3]">
-      <div className="flex items-start justify-between gap-3 border-b border-[#232D3A] px-5 py-4">
+    <div className="mo-view-enter flex h-full flex-col bg-[#0C1E2A]/62 text-[#FFF3E5] backdrop-blur-2xl">
+      <div className="flex items-start justify-between gap-3 border-b border-[#344956]/75 px-5 py-4">
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2.5">
-            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[10px] border border-[#232D3A] bg-[#0B0F14] text-[#E6EDF3]">
+            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[10px] border border-[#344956] bg-[#071721]/75 text-[#FFF3E5]">
               <Icon className="h-4 w-4" />
             </div>
-            <h3 className="truncate text-sm font-bold text-[#E6EDF3]" title={node.label}>
+            <h3 className="truncate text-sm font-bold text-[#FFF3E5]" title={node.label}>
               {node.label}
             </h3>
           </div>
@@ -89,7 +89,7 @@ export default function NodeDetail({
         <button
           type="button"
           onClick={onClose}
-          className="cursor-pointer rounded-[8px] p-1.5 text-[#6E7681] transition-colors hover:bg-[#171E27] hover:text-[#E6EDF3]"
+          className="cursor-pointer rounded-[8px] p-1.5 text-[#8295A2] transition-colors hover:bg-[#263744] hover:text-[#FFF3E5]"
           aria-label="Close inspector"
         >
           <X className="h-4 w-4" />
@@ -98,17 +98,17 @@ export default function NodeDetail({
 
       <div className="flex-1 space-y-4 overflow-y-auto px-5 py-4">
         <MetaSection label={node.type === "file" || node.type === "directory" ? "Path" : "Identifier"}>
-          <div className="mo-code rounded-[10px] border border-[#232D3A] bg-[#0B0F14] px-3 py-2 text-[11.5px] break-all text-[#8B949E]">
+          <div className="mo-code rounded-[10px] border border-[#344956] bg-[#071721]/75 px-3 py-2 text-[11.5px] break-all text-[#A9B8C2]">
             {sym.id || node.id}
           </div>
         </MetaSection>
 
         {sourceFile && (
           <MetaSection label="Source Location">
-            <div className="rounded-[10px] border border-[#232D3A] bg-[#0B0F14] px-3 py-2 text-xs">
-              <div className="mo-code break-all font-semibold text-[#E6EDF3]">{sourceFile}</div>
+            <div className="rounded-[10px] border border-[#344956] bg-[#071721]/75 px-3 py-2 text-xs">
+              <div className="mo-code break-all font-semibold text-[#FFF3E5]">{sourceFile}</div>
               {lineStart != null && (
-                <div className="mt-1 text-[11px] text-[#6E7681]">
+                <div className="mt-1 text-[11px] text-[#8295A2]">
                   {lineEnd && lineEnd !== lineStart
                     ? `Lines ${lineStart}–${lineEnd}`
                     : `Line ${lineStart}`}
@@ -132,7 +132,7 @@ export default function NodeDetail({
 
         {(sym.module || m.module) && (
           <MetaSection label="Module">
-            <span className="mo-code text-xs break-all text-[#8B949E]">{sym.module || m.module}</span>
+            <span className="mo-code text-xs break-all text-[#A9B8C2]">{sym.module || m.module}</span>
           </MetaSection>
         )}
 
@@ -144,7 +144,7 @@ export default function NodeDetail({
                   {m.bases.map((b, i) => (
                     <span
                       key={`${b}-${i}`}
-                      className="mo-code rounded-[8px] border border-[#232D3A] bg-[#0B0F14] px-2 py-0.5 text-[11px] text-[#E6EDF3]"
+                      className="mo-code rounded-[8px] border border-[#344956] bg-[#071721]/75 px-2 py-0.5 text-[11px] text-[#FFF3E5]"
                     >
                       {String(b)}
                     </span>
@@ -170,7 +170,7 @@ export default function NodeDetail({
                             onOpenFile(sourceFile, mLine, mEnd);
                           }
                         }}
-                        className="mo-code cursor-pointer rounded-[8px] border border-[#232D3A] bg-[#0B0F14] px-2 py-0.5 text-[11px] text-[#8B949E] transition-colors hover:border-[#232D3A] hover:bg-[#171E27] hover:text-[#E6EDF3]"
+                        className="mo-code cursor-pointer rounded-[8px] border border-[#344956] bg-[#071721]/75 px-2 py-0.5 text-[11px] text-[#A9B8C2] transition-colors hover:border-[#A9B8C2]/45 hover:bg-[#263744] hover:text-[#FFF3E5]"
                         title={mLine ? `View ${name} at line ${mLine}` : name}
                       >
                         {isAsync ? "async " : ""}
@@ -179,7 +179,7 @@ export default function NodeDetail({
                     );
                   })}
                   {m.methods.length > 20 && (
-                    <span className="rounded-[8px] border border-[#232D3A] bg-[#0B0F14] px-2 py-0.5 text-[11px] text-[#6E7681]">
+                    <span className="rounded-[8px] border border-[#344956] bg-[#071721]/75 px-2 py-0.5 text-[11px] text-[#8295A2]">
                       +{m.methods.length - 20} more
                     </span>
                   )}
@@ -197,7 +197,7 @@ export default function NodeDetail({
                   {m.params.map((p, i) => (
                     <span
                       key={`${p}-${i}`}
-                      className="mo-code rounded-[8px] border border-[#232D3A] bg-[#0B0F14] px-2 py-0.5 text-[11px] text-[#E6EDF3]"
+                      className="mo-code rounded-[8px] border border-[#344956] bg-[#071721]/75 px-2 py-0.5 text-[11px] text-[#FFF3E5]"
                     >
                       {String(p)}
                     </span>
@@ -207,7 +207,7 @@ export default function NodeDetail({
             )}
             {m.returns && (
               <MetaSection label="Return Type">
-                <span className="mo-code text-xs text-[#8B949E]">{m.returns}</span>
+                <span className="mo-code text-xs text-[#A9B8C2]">{m.returns}</span>
               </MetaSection>
             )}
           </>
@@ -228,12 +228,12 @@ export default function NodeDetail({
                   key={c.id}
                   type="button"
                   onClick={() => onSelectRelatedSymbol?.(c)}
-                  className="flex w-full cursor-pointer items-center gap-2 rounded-[8px] border border-[#232D3A] bg-[#0B0F14] px-2.5 py-1.5 text-left text-xs transition-colors hover:bg-[#171E27]"
+                  className="flex w-full cursor-pointer items-center gap-2 rounded-[8px] border border-[#344956] bg-[#071721]/65 px-2.5 py-1.5 text-left text-xs transition-colors hover:bg-[#263744]"
                 >
                   <ArrowDownLeft className="h-3 w-3 shrink-0 text-[#84B59A]" />
-                  <span className="mo-code truncate font-medium text-[#E6EDF3]">{c.name}</span>
+                  <span className="mo-code truncate font-medium text-[#FFF3E5]">{c.name}</span>
                   {c.file && (
-                    <span className="mo-code ml-auto truncate text-[10px] text-[#6E7681]">
+                    <span className="mo-code ml-auto truncate text-[10px] text-[#8295A2]">
                       {c.file.split("/").pop()}
                     </span>
                   )}
@@ -251,12 +251,12 @@ export default function NodeDetail({
                   key={c.id}
                   type="button"
                   onClick={() => onSelectRelatedSymbol?.(c)}
-                  className="flex w-full cursor-pointer items-center gap-2 rounded-[8px] border border-[#232D3A] bg-[#0B0F14] px-2.5 py-1.5 text-left text-xs transition-colors hover:bg-[#171E27]"
+                  className="flex w-full cursor-pointer items-center gap-2 rounded-[8px] border border-[#344956] bg-[#071721]/65 px-2.5 py-1.5 text-left text-xs transition-colors hover:bg-[#263744]"
                 >
                   <ArrowUpRight className="h-3 w-3 shrink-0 text-[#6EA8C7]" />
-                  <span className="mo-code truncate font-medium text-[#E6EDF3]">{c.name}</span>
+                  <span className="mo-code truncate font-medium text-[#FFF3E5]">{c.name}</span>
                   {c.file && (
-                    <span className="mo-code ml-auto truncate text-[10px] text-[#6E7681]">
+                    <span className="mo-code ml-auto truncate text-[10px] text-[#8295A2]">
                       {c.file.split("/").pop()}
                     </span>
                   )}
@@ -274,7 +274,7 @@ export default function NodeDetail({
                   key={d.id}
                   type="button"
                   onClick={() => onSelectRelatedSymbol?.(d)}
-                  className="mo-code cursor-pointer rounded-[8px] border border-[#232D3A] bg-[#0B0F14] px-2 py-0.5 text-[11px] text-[#8B949E] transition-colors hover:bg-[#171E27] hover:text-[#E6EDF3]"
+                  className="mo-code cursor-pointer rounded-[8px] border border-[#344956] bg-[#071721]/75 px-2 py-0.5 text-[11px] text-[#A9B8C2] transition-colors hover:bg-[#263744] hover:text-[#FFF3E5]"
                 >
                   {d.name}
                 </button>
@@ -285,7 +285,7 @@ export default function NodeDetail({
 
         {node.type === "directory" && m.file_count !== undefined && (
           <MetaSection label="Files in Subtree">
-            <span className="text-sm font-semibold text-[#E6EDF3]">{m.file_count}</span>
+            <span className="text-sm font-semibold text-[#FFF3E5]">{m.file_count}</span>
           </MetaSection>
         )}
 
@@ -297,7 +297,7 @@ export default function NodeDetail({
       </div>
 
       {(sourceFile || showFnMap || showDepGraph || showWorkflow || (node.type !== "directory" && node.type !== "package")) && (
-        <div className="flex flex-col gap-2 border-t border-[#232D3A] bg-[#0B0F14] px-5 py-3.5">
+        <div className="flex flex-col gap-2 border-t border-[#344956]/75 bg-[#071721]/50 px-5 py-3.5">
           {sourceFile && onOpenFile && (
             <Button
               size="sm"

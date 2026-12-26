@@ -182,9 +182,9 @@ export default function DataFlowCanvas({
         .attr("width", (d) => Math.max(22, d.label.length * 6.2 + 10))
         .attr("x", (d) => d.labelX - Math.max(22, d.label.length * 6.2 + 10) / 2)
         .attr("y", (d) => d.labelY - 7.5)
-        .attr("fill", "#0B0F14")
+        .attr("fill", "#071721")
         .attr("fill-opacity", 0.9)
-        .attr("stroke", (d) => EDGE_COLOR[d.type] || "#232D3A")
+        .attr("stroke", (d) => EDGE_COLOR[d.type] || "#344956")
         .attr("stroke-opacity", 0.45)
         .attr("stroke-width", 0.8);
 
@@ -196,7 +196,7 @@ export default function DataFlowCanvas({
         .attr("font-family", "JetBrains Mono, Consolas, monospace")
         .attr("font-size", "9px")
         .attr("font-weight", "700")
-        .attr("fill", (d) => EDGE_COLOR[d.type] || "#8B949E")
+        .attr("fill", (d) => EDGE_COLOR[d.type] || "#A9B8C2")
         .text((d) => d.label);
 
       const nodeGroup = g.append("g").attr("class", "df-nodes");
@@ -217,7 +217,7 @@ export default function DataFlowCanvas({
         .attr("height", (d) => d.height + 10)
         .attr("rx", (d) => (d.type === "parameter" || d.type === "return" ? 28 : 14))
         .attr("fill", "none")
-        .attr("stroke", "#E6EDF3")
+        .attr("stroke", "#FFF3E5")
         .attr("stroke-width", 2)
         .attr("stroke-opacity", 0)
         .style("pointer-events", "none");
@@ -256,7 +256,7 @@ export default function DataFlowCanvas({
             .attr("text-anchor", "end")
             .attr("font-family", "JetBrains Mono, Consolas, monospace")
             .attr("font-size", "9px")
-            .attr("fill", "#6E7681")
+            .attr("fill", "#8295A2")
             .text(`L${d.line_start}`);
         }
 
@@ -266,7 +266,7 @@ export default function DataFlowCanvas({
           .attr("font-family", "JetBrains Mono, Consolas, monospace")
           .attr("font-size", "11.5px")
           .attr("font-weight", "700")
-          .attr("fill", "#E6EDF3")
+          .attr("fill", "#FFF3E5")
           .text(clip(d.label, 23));
 
         if (d.operation) {
@@ -275,7 +275,7 @@ export default function DataFlowCanvas({
             .attr("y", hh - 9)
             .attr("font-family", "JetBrains Mono, Consolas, monospace")
             .attr("font-size", "9.5px")
-            .attr("fill", "#8B949E")
+            .attr("fill", "#A9B8C2")
             .text(clip(d.operation, 26));
         }
       });
@@ -297,7 +297,7 @@ export default function DataFlowCanvas({
         halos
           .attr("stroke", (d) =>
             d.id === selId
-              ? "#E6EDF3"
+              ? "#FFF3E5"
               : hasSelection && curJourney.upstreamIds.has(d.id)
               ? "#84B59A"
               : hasSelection && curJourney.downstreamIds.has(d.id)
@@ -449,7 +449,7 @@ export default function DataFlowCanvas({
           <button
             type="button"
             onClick={() => controlsRef.current?.zoomIn()}
-            className="cursor-pointer rounded-[8px] p-1.5 text-[#8B949E] transition-colors hover:bg-[#171E27] hover:text-[#E6EDF3]"
+            className="cursor-pointer rounded-[8px] p-1.5 text-[#A9B8C2] transition-colors hover:bg-[#263744] hover:text-[#FFF3E5]"
             title="Zoom in"
             aria-label="Zoom in"
           >
@@ -458,7 +458,7 @@ export default function DataFlowCanvas({
           <button
             type="button"
             onClick={() => controlsRef.current?.zoomOut()}
-            className="cursor-pointer rounded-[8px] p-1.5 text-[#8B949E] transition-colors hover:bg-[#171E27] hover:text-[#E6EDF3]"
+            className="cursor-pointer rounded-[8px] p-1.5 text-[#A9B8C2] transition-colors hover:bg-[#263744] hover:text-[#FFF3E5]"
             title="Zoom out"
             aria-label="Zoom out"
           >
@@ -467,7 +467,7 @@ export default function DataFlowCanvas({
           <button
             type="button"
             onClick={() => controlsRef.current?.fit()}
-            className="cursor-pointer rounded-[8px] p-1.5 text-[#8B949E] transition-colors hover:bg-[#171E27] hover:text-[#E6EDF3]"
+            className="cursor-pointer rounded-[8px] p-1.5 text-[#A9B8C2] transition-colors hover:bg-[#263744] hover:text-[#FFF3E5]"
             title="Fit to screen"
             aria-label="Fit to screen"
           >
@@ -476,7 +476,7 @@ export default function DataFlowCanvas({
           <button
             type="button"
             onClick={() => controlsRef.current?.reset()}
-            className="cursor-pointer rounded-[8px] p-1.5 text-[#8B949E] transition-colors hover:bg-[#171E27] hover:text-[#E6EDF3]"
+            className="cursor-pointer rounded-[8px] p-1.5 text-[#A9B8C2] transition-colors hover:bg-[#263744] hover:text-[#FFF3E5]"
             title="Reset view"
             aria-label="Reset view"
           >
@@ -498,21 +498,21 @@ export default function DataFlowCanvas({
       </div>
 
       {/* Legend */}
-      <div className="mo-glass-l3 pointer-events-none absolute bottom-3.5 left-3.5 z-10 hidden flex-wrap items-center gap-3 px-3 py-2 text-[11px] text-[#8B949E] sm:flex">
+      <div className="mo-glass-l3 pointer-events-none absolute bottom-3.5 left-3.5 z-10 hidden flex-wrap items-center gap-3 px-3 py-2 text-[11px] text-[#A9B8C2] sm:flex">
         <span className="inline-flex items-center gap-1.5">
           <span className="h-2.5 w-3.5 rounded-full border border-[#84B59A] bg-[#84B59A]/25" />
           Parameter
         </span>
         <span className="inline-flex items-center gap-1.5">
-          <span className="h-2.5 w-3.5 rounded-[3px] border border-[#8BB6CC] bg-[#11161D]" />
+          <span className="h-2.5 w-3.5 rounded-[3px] border border-[#8BB6CC] bg-[#0C1E2A]" />
           Variable
         </span>
         <span className="inline-flex items-center gap-1.5">
-          <span className="h-2.5 w-3.5 rounded-[3px] border border-[#6EA8C7] bg-[#11161D]" />
+          <span className="h-2.5 w-3.5 rounded-[3px] border border-[#6EA8C7] bg-[#0C1E2A]" />
           Transformation
         </span>
         <span className="inline-flex items-center gap-1.5">
-          <span className="h-2.5 w-3.5 rounded-[3px] border border-[#C9B28A] bg-[#11161D]" />
+          <span className="h-2.5 w-3.5 rounded-[3px] border border-[#C9B28A] bg-[#0C1E2A]" />
           Function
         </span>
         <span className="inline-flex items-center gap-1.5">
@@ -521,7 +521,7 @@ export default function DataFlowCanvas({
         </span>
       </div>
 
-      <div className="pointer-events-none absolute right-3.5 bottom-3.5 z-10 hidden rounded-[10px] border border-[#232D3A] bg-[#11161D] px-3 py-1.5 text-[11px] text-[#6E7681] lg:block">
+      <div className="pointer-events-none absolute right-3.5 bottom-3.5 z-10 hidden rounded-[10px] border border-[#344956] bg-[#0C1E2A]/85 px-3 py-1.5 text-[11px] text-[#8295A2] backdrop-blur-sm lg:block">
         Click node to highlight data journey · Double-click for source
       </div>
 

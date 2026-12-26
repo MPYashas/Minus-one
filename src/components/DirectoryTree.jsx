@@ -55,7 +55,7 @@ function DirectoryNodeRow({ node, depth, selectedPath, expanded, selectDir }) {
     <>
       <div
         className={`mo-tree-row flex cursor-pointer items-center gap-2 px-2 py-1.5 text-[13px] select-none whitespace-nowrap ${
-          selected ? "mo-tree-selected" : "text-[#E6EDF3]"
+          selected ? "mo-tree-selected" : "text-[#FFF3E5]"
         }`}
         style={{ paddingLeft: 8 + depth * 16 }}
         onClick={() => selectDir(node.path || "__root__")}
@@ -71,18 +71,18 @@ function DirectoryNodeRow({ node, depth, selectedPath, expanded, selectDir }) {
       >
         <span className={`mo-arrow ${open ? "mo-arrow-open" : ""}`}>
           <ChevronRight
-            className={`h-3.5 w-3.5 ${selected ? "text-[#E6EDF3]" : "text-[#6E7681]"}`}
+            className={`h-3.5 w-3.5 ${selected ? "text-[#FFF3E5]" : "text-[#8295A2]"}`}
           />
         </span>
         <CrossfadeIcon stateKey={open ? "open" : "closed"}>
           {open ? (
             <FolderOpen
-              className={`h-4 w-4 shrink-0 ${selected ? "text-[#E6EDF3]" : "text-[#8B949E]"}`}
+              className={`h-4 w-4 shrink-0 ${selected ? "text-[#FFF3E5]" : "text-[#A9B8C2]"}`}
               strokeWidth={1.8}
             />
           ) : (
             <Folder
-              className={`h-4 w-4 shrink-0 ${selected ? "text-[#E6EDF3]" : "text-[#6E7681]"}`}
+              className={`h-4 w-4 shrink-0 ${selected ? "text-[#FFF3E5]" : "text-[#8295A2]"}`}
               strokeWidth={1.8}
             />
           )}
@@ -93,8 +93,8 @@ function DirectoryNodeRow({ node, depth, selectedPath, expanded, selectDir }) {
         <span
           className={`shrink-0 rounded-full border px-2 py-0.5 text-[10.5px] font-semibold ${
             selected
-              ? "border-[#232D3A] bg-[#171E27] text-[#E6EDF3]"
-              : "border-[#232D3A] bg-[#0B0F14] text-[#8B949E]"
+              ? "border-[#496373] bg-[#263744] text-[#FFF3E5]"
+              : "border-[#344956] bg-[#071721] text-[#A9B8C2]"
           }`}
         >
           {node.count}
@@ -102,7 +102,7 @@ function DirectoryNodeRow({ node, depth, selectedPath, expanded, selectDir }) {
       </div>
       {open && (
         <div
-          className="border-l border-[#232D3A]"
+          className="border-l border-[#344956]/70"
           style={{ marginLeft: 15 + depth * 16 }}
         >
           {[...node.dirs.values()]
@@ -122,7 +122,7 @@ function DirectoryNodeRow({ node, depth, selectedPath, expanded, selectDir }) {
             return (
               <div
                 key={f.path}
-                className="mo-tree-row flex cursor-pointer items-center gap-2 py-1.5 pr-2 pl-5 text-[12.5px] text-[#8B949E] select-none whitespace-nowrap hover:text-[#E6EDF3]"
+                className="mo-tree-row flex cursor-pointer items-center gap-2 py-1.5 pr-2 pl-5 text-[12.5px] text-[#A9B8C2] select-none whitespace-nowrap hover:text-[#FFF3E5]"
                 onClick={() => selectDir("__file__", f)}
                 title={f.path}
                 role="button"
@@ -134,7 +134,7 @@ function DirectoryNodeRow({ node, depth, selectedPath, expanded, selectDir }) {
                   }
                 }}
               >
-                <FileIcon className="h-3.5 w-3.5 shrink-0 text-[#6E7681]" strokeWidth={1.75} />
+                <FileIcon className="h-3.5 w-3.5 shrink-0 text-[#8295A2]" strokeWidth={1.75} />
                 <span className="mo-code min-w-0 flex-1 truncate" title={f.path}>
                   {f.name}
                 </span>
@@ -207,18 +207,18 @@ export default function DirectoryTree({
 
   return (
     <div className="flex h-full flex-col overflow-hidden">
-      <div className="shrink-0 border-b border-[#232D3A] px-3 py-2.5">
+      <div className="shrink-0 border-b border-[#344956]/70 px-3 py-2.5">
         <div className="relative flex items-center">
-          <Search className="pointer-events-none absolute left-3 h-3.5 w-3.5 text-[#6E7681]" />
+          <Search className="pointer-events-none absolute left-3 h-3.5 w-3.5 text-[#8295A2]" />
           <input
-            className="mo-code w-full rounded-[10px] border border-[#232D3A] bg-[#0B0F14] py-1.5 pr-3 pl-8 text-xs text-[#E6EDF3] placeholder:text-[#6E7681] focus:border-[#232D3A] focus:outline-none"
+            className="mo-code w-full rounded-[10px] border border-[#344956] bg-[#071721] py-1.5 pr-3 pl-8 text-xs text-[#FFF3E5] placeholder:text-[#8295A2] focus:border-[#A9B8C2]/60 focus:outline-none"
             placeholder="Search files & directories…"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
           />
         </div>
         {effectiveSearch && (
-          <div className="mt-1.5 text-[11px] font-medium text-[#8B949E]">
+          <div className="mt-1.5 text-[11px] font-medium text-[#A9B8C2]">
             {filteredFiles.length} matching file{filteredFiles.length !== 1 ? "s" : ""}
           </div>
         )}
@@ -233,7 +233,7 @@ export default function DirectoryTree({
           selectDir={selectDir}
         />
         {searchTree.count === 0 && (
-          <div className="px-3 py-5 text-xs text-[#6E7681]">
+          <div className="px-3 py-5 text-xs text-[#8295A2]">
             No files or directories match “{search}”.
           </div>
         )}

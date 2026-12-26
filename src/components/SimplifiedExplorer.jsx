@@ -208,9 +208,9 @@ export default function SimplifiedExplorer({
   return (
     <div className="flex h-full min-h-0 flex-col overflow-hidden bg-transparent">
       {/* Compact Abstraction Level Selector + Breadcrumbs */}
-      <div className="flex flex-wrap items-center justify-between gap-2.5 border-b border-[#232D3A] bg-[#0B0F14] px-4 py-2 sm:px-6">
+      <div className="flex flex-wrap items-center justify-between gap-2.5 border-b border-[#A9B8C2]/15 bg-[#071721]/65 px-4 py-2 sm:px-6">
         {/* 5-Level Selector */}
-        <div className="flex flex-wrap items-center gap-1 rounded-[10px] border border-[#232D3A] bg-[#11161D] p-0.5">
+        <div className="flex flex-wrap items-center gap-1 rounded-[10px] border border-[#344956] bg-[#0C1E2A]/75 p-0.5">
           {ABSTRACTION_STEPS.map((step, idx) => {
             const active = scope.level === step.id;
             return (
@@ -220,8 +220,8 @@ export default function SimplifiedExplorer({
                   onClick={() => transitionTo({ level: step.id })}
                   className={`cursor-pointer rounded-[8px] px-2.5 py-1 text-xs font-semibold transition-colors ${
                     active
-                      ? "bg-[#232D3A] text-[#E6EDF3] shadow-xs"
-                      : "text-[#8B949E] hover:bg-[#171E27] hover:text-[#E6EDF3]"
+                      ? "bg-[#344956] text-[#FFF3E5] shadow-xs"
+                      : "text-[#A9B8C2] hover:bg-[#263744] hover:text-[#FFF3E5]"
                   }`}
                 >
                   {step.label}
@@ -245,8 +245,8 @@ export default function SimplifiedExplorer({
                   onClick={() => handleBreadcrumbClick(crumb)}
                   className={`cursor-pointer rounded-[6px] px-2 py-0.5 transition-colors ${
                     isLast
-                      ? "bg-[#232D3A]/75 font-semibold text-[#E6EDF3]"
-                      : "text-[#8B949E] hover:bg-[#171E27] hover:text-[#E6EDF3]"
+                      ? "bg-[#344956]/75 font-semibold text-[#FFF3E5]"
+                      : "text-[#A9B8C2] hover:bg-[#263744] hover:text-[#FFF3E5]"
                   }`}
                 >
                   {crumb.label}
@@ -260,15 +260,15 @@ export default function SimplifiedExplorer({
 
       {/* Complexity & Simplification Controls */}
       {scope.level !== "code" && (
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#232D3A] bg-[#11161D] px-4 py-2 sm:px-6">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#344956]/60 bg-[#0C1E2A]/45 px-4 py-2 sm:px-6">
           <div className="flex flex-wrap items-center gap-1.5">
             <button
               type="button"
               onClick={() => setHideExternal((v) => !v)}
               className={`inline-flex cursor-pointer items-center gap-1 rounded-[8px] border px-2.5 py-1 text-[11.5px] font-semibold transition-colors ${
                 hideExternal
-                  ? "border-[#232D3A] bg-[#232D3A] text-[#E6EDF3]"
-                  : "border-[#232D3A] bg-[#0B0F14] text-[#8B949E] hover:bg-[#171E27] hover:text-[#E6EDF3]"
+                  ? "border-[#496373] bg-[#344956] text-[#FFF3E5]"
+                  : "border-[#344956] bg-[#071721]/70 text-[#A9B8C2] hover:bg-[#263744] hover:text-[#FFF3E5]"
               }`}
               title="Hide external library dependencies"
             >
@@ -280,7 +280,7 @@ export default function SimplifiedExplorer({
               value={importanceFilter}
               onChange={(e) => setImportanceFilter(e.target.value)}
               aria-label="Filter by connectivity tier"
-              className="cursor-pointer rounded-[8px] border border-[#232D3A] bg-[#0B0F14] px-2.5 py-1 text-[11.5px] font-medium text-[#E6EDF3] focus:outline-none"
+              className="cursor-pointer rounded-[8px] border border-[#344956] bg-[#071721]/80 px-2.5 py-1 text-[11.5px] font-medium text-[#FFF3E5] focus:outline-none"
             >
               <option value="all">All Connectivity</option>
               <option value="moderate_plus">Moderate &amp; High</option>
@@ -291,7 +291,7 @@ export default function SimplifiedExplorer({
               value={relationshipFilter}
               onChange={(e) => setRelationshipFilter(e.target.value)}
               aria-label="Filter by relationship kind"
-              className="cursor-pointer rounded-[8px] border border-[#232D3A] bg-[#0B0F14] px-2.5 py-1 text-[11.5px] font-medium text-[#E6EDF3] focus:outline-none"
+              className="cursor-pointer rounded-[8px] border border-[#344956] bg-[#071721]/80 px-2.5 py-1 text-[11.5px] font-medium text-[#FFF3E5] focus:outline-none"
             >
               <option value="all">All Relationships</option>
               <option value="imports">Imports</option>
@@ -309,8 +309,8 @@ export default function SimplifiedExplorer({
                 onClick={() => setFocusSelected((v) => !v)}
                 className={`inline-flex cursor-pointer items-center gap-1 rounded-[8px] border px-2.5 py-1 text-[11.5px] font-semibold transition-colors ${
                   focusSelected
-                    ? "border-[#84B59A]/60 bg-[#84B59A]/15 text-[#E6EDF3]"
-                    : "border-[#232D3A] bg-[#0B0F14] text-[#8B949E] hover:bg-[#171E27] hover:text-[#E6EDF3]"
+                    ? "border-[#84B59A]/60 bg-[#84B59A]/15 text-[#FFF3E5]"
+                    : "border-[#344956] bg-[#071721]/70 text-[#A9B8C2] hover:bg-[#263744] hover:text-[#FFF3E5]"
                 }`}
               >
                 <Crosshair className="h-3 w-3" />
@@ -322,7 +322,7 @@ export default function SimplifiedExplorer({
               <button
                 type="button"
                 onClick={() => setExpandedModules([])}
-                className="inline-flex cursor-pointer items-center gap-1 rounded-[8px] border border-[#232D3A] bg-[#0B0F14] px-2.5 py-1 text-[11.5px] font-medium text-[#8B949E] hover:bg-[#171E27] hover:text-[#E6EDF3]"
+                className="inline-flex cursor-pointer items-center gap-1 rounded-[8px] border border-[#344956] bg-[#071721]/70 px-2.5 py-1 text-[11.5px] font-medium text-[#A9B8C2] hover:bg-[#263744] hover:text-[#FFF3E5]"
               >
                 <Minimize2 className="h-3 w-3" />
                 Collapse Groups ({expandedModules.length})
@@ -336,9 +336,9 @@ export default function SimplifiedExplorer({
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Filter visible nodes…"
-              className="w-44 rounded-[8px] border border-[#232D3A] bg-[#0B0F14] px-2.5 py-1 text-xs text-[#E6EDF3] placeholder:text-[#6E7681] focus:border-[#232D3A] focus:outline-none"
+              className="w-44 rounded-[8px] border border-[#344956] bg-[#071721]/75 px-2.5 py-1 text-xs text-[#FFF3E5] placeholder:text-[#8295A2] focus:border-[#A9B8C2]/55 focus:outline-none"
             />
-            <span className="hidden text-[11px] text-[#6E7681] md:inline">
+            <span className="hidden text-[11px] text-[#8295A2] md:inline">
               {simplifiedGraph.nodes.length} nodes · {simplifiedGraph.edges.length} links
             </span>
           </div>
@@ -371,13 +371,13 @@ export default function SimplifiedExplorer({
             <div className="flex h-full flex-col">
               {data.workflow ? (
                 <>
-                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#232D3A] bg-[#0B0F14] px-4 py-2 text-xs">
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#344956]/70 bg-[#071721]/65 px-4 py-2 text-xs">
                     <div className="flex items-center gap-2">
                       <Badge tone="sky">Level 5 · Code Statements</Badge>
-                      <span className="mo-code font-semibold text-[#E6EDF3]">
+                      <span className="mo-code font-semibold text-[#FFF3E5]">
                         {data.workflow.name}
                       </span>
-                      <span className="mo-code text-[#6E7681]">
+                      <span className="mo-code text-[#8295A2]">
                         {data.workflow.file}:L{data.workflow.line_start}
                       </span>
                     </div>
@@ -460,19 +460,19 @@ export default function SimplifiedExplorer({
 
         {/* Right Contextual Inspector */}
         {selectedNode && scope.level !== "code" && (
-          <aside className="absolute inset-y-0 right-0 z-20 flex w-84 max-w-[90vw] flex-col border-l border-[#232D3A] bg-[#11161D] shadow-2xl md:static md:w-84 md:shrink-0 md:bg-[#11161D]">
-            <div className="border-b border-[#232D3A] px-4 py-3.5">
+          <aside className="absolute inset-y-0 right-0 z-20 flex w-84 max-w-[90vw] flex-col border-l border-[#344956] bg-[#0C1E2A]/90 backdrop-blur-2xl shadow-2xl md:static md:w-84 md:shrink-0 md:bg-[#0C1E2A]/68">
+            <div className="border-b border-[#344956]/75 px-4 py-3.5">
               <div className="flex items-center justify-between gap-2">
                 <Badge tone="ui">{selectedNode.type.replace(/_/g, " ")}</Badge>
                 {selConn?.tier && (
                   <Badge tone={TIER_TONE[selConn.tier] || "neutral"}>{selConn.tier}</Badge>
                 )}
               </div>
-              <div className="mo-code mt-2 truncate text-sm font-bold text-[#E6EDF3]">
+              <div className="mo-code mt-2 truncate text-sm font-bold text-[#FFF3E5]">
                 {selectedNode.label}
               </div>
               {selectedNode.type === "module_group" && selectedNode.metadata?.responsibility && (
-                <p className="mt-1 text-xs text-[#8B949E]">
+                <p className="mt-1 text-xs text-[#A9B8C2]">
                   {selectedNode.metadata.responsibility} ({selectedNode.metadata.grouping_confidence} confidence)
                 </p>
               )}
@@ -481,20 +481,20 @@ export default function SimplifiedExplorer({
             <div className="flex-1 space-y-4 overflow-y-auto p-4 text-xs">
               {selConn && (
                 <Card className="space-y-1.5 p-3">
-                  <div className="text-[10.5px] font-bold tracking-wider text-[#6E7681] uppercase">
+                  <div className="text-[10.5px] font-bold tracking-wider text-[#8295A2] uppercase">
                     Connectivity Metrics
                   </div>
-                  <div className="grid grid-cols-2 gap-2 text-[#8B949E]">
-                    <div>Incoming: <span className="font-semibold text-[#E6EDF3]">{selConn.in_degree ?? 0}</span></div>
-                    <div>Outgoing: <span className="font-semibold text-[#E6EDF3]">{selConn.out_degree ?? 0}</span></div>
+                  <div className="grid grid-cols-2 gap-2 text-[#A9B8C2]">
+                    <div>Incoming: <span className="font-semibold text-[#FFF3E5]">{selConn.in_degree ?? 0}</span></div>
+                    <div>Outgoing: <span className="font-semibold text-[#FFF3E5]">{selConn.out_degree ?? 0}</span></div>
                     {selConn.callers_count != null && (
-                      <div>Callers: <span className="font-semibold text-[#E6EDF3]">{selConn.callers_count}</span></div>
+                      <div>Callers: <span className="font-semibold text-[#FFF3E5]">{selConn.callers_count}</span></div>
                     )}
                     {selConn.connected_files != null && (
-                      <div>Linked Files: <span className="font-semibold text-[#E6EDF3]">{selConn.connected_files}</span></div>
+                      <div>Linked Files: <span className="font-semibold text-[#FFF3E5]">{selConn.connected_files}</span></div>
                     )}
                   </div>
-                  <div className="flex items-start gap-1.5 pt-1 text-[10.5px] leading-snug text-[#6E7681]">
+                  <div className="flex items-start gap-1.5 pt-1 text-[10.5px] leading-snug text-[#8295A2]">
                     <Info className="mt-0.5 h-3 w-3 shrink-0" />
                     <span>Static reference density; does not imply business criticality.</span>
                   </div>
@@ -503,7 +503,7 @@ export default function SimplifiedExplorer({
 
               {selectedNode.type === "module_group" && selectedNode.metadata?.files?.length > 0 && (
                 <div className="space-y-1.5">
-                  <div className="text-[10.5px] font-bold tracking-wider text-[#6E7681] uppercase">
+                  <div className="text-[10.5px] font-bold tracking-wider text-[#8295A2] uppercase">
                     Files in Module ({selectedNode.metadata.files.length})
                   </div>
                   <div className="max-h-56 space-y-1 overflow-y-auto">
@@ -512,10 +512,10 @@ export default function SimplifiedExplorer({
                         key={fp}
                         type="button"
                         onClick={() => transitionTo({ level: "file", moduleId: selectedNode.id, fileId: fp })}
-                        className="mo-code flex w-full cursor-pointer items-center justify-between rounded-[8px] border border-[#232D3A] bg-[#0B0F14] px-2.5 py-1.5 text-left text-[11px] text-[#E6EDF3] hover:bg-[#171E27]"
+                        className="mo-code flex w-full cursor-pointer items-center justify-between rounded-[8px] border border-[#344956] bg-[#071721]/65 px-2.5 py-1.5 text-left text-[11px] text-[#FFF3E5] hover:bg-[#263744]"
                       >
                         <span className="truncate">{fp}</span>
-                        <ChevronRight className="h-3.5 w-3.5 shrink-0 text-[#6E7681]" />
+                        <ChevronRight className="h-3.5 w-3.5 shrink-0 text-[#8295A2]" />
                       </button>
                     ))}
                   </div>
@@ -523,15 +523,15 @@ export default function SimplifiedExplorer({
               )}
 
               {selectedNode.metadata?.file && (
-                <div className="rounded-[10px] border border-[#232D3A] bg-[#0B0F14] p-3">
-                  <div className="text-[10.5px] font-bold tracking-wider text-[#6E7681] uppercase">
+                <div className="rounded-[10px] border border-[#344956] bg-[#071721]/65 p-3">
+                  <div className="text-[10.5px] font-bold tracking-wider text-[#8295A2] uppercase">
                     Source File
                   </div>
-                  <div className="mo-code mt-1 break-all font-semibold text-[#E6EDF3]">
+                  <div className="mo-code mt-1 break-all font-semibold text-[#FFF3E5]">
                     {selectedNode.metadata.file}
                   </div>
                   {selectedNode.metadata.line && (
-                    <div className="mt-0.5 text-[11px] text-[#6E7681]">
+                    <div className="mt-0.5 text-[11px] text-[#8295A2]">
                       Line {selectedNode.metadata.line}
                       {selectedNode.metadata.end_line && selectedNode.metadata.end_line !== selectedNode.metadata.line
                         ? `–${selectedNode.metadata.end_line}`
@@ -542,7 +542,7 @@ export default function SimplifiedExplorer({
               )}
             </div>
 
-            <div className="flex flex-col gap-2 border-t border-[#232D3A] bg-[#0B0F14] p-3.5">
+            <div className="flex flex-col gap-2 border-t border-[#344956]/75 bg-[#071721]/55 p-3.5">
               {selectedNode.type === "module_group" && (
                 <>
                   <Button

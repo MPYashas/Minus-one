@@ -23,9 +23,9 @@ import { useSuccessPulse } from "../../utils/motionSystem";
 function ImpactSection({ title, icon: Icon, items, emptyText, onSelectItem, helpId }) {
   return (
     <div className="space-y-3">
-      <div className="flex items-center justify-between border-b border-[#232D3A] pb-2.5">
-        <div className="flex items-center gap-2 text-sm font-bold text-[#E6EDF3]">
-          <Icon className="h-4 w-4 text-[#8B949E]" />
+      <div className="flex items-center justify-between border-b border-[#344956]/70 pb-2.5">
+        <div className="flex items-center gap-2 text-sm font-bold text-[#FFF3E5]">
+          <Icon className="h-4 w-4 text-[#A9B8C2]" />
           <span>{title}</span>
           {helpId && <InfoButton helpId={helpId} />}
         </div>
@@ -33,7 +33,7 @@ function ImpactSection({ title, icon: Icon, items, emptyText, onSelectItem, help
       </div>
 
       {items.length === 0 ? (
-        <Card className="p-5 text-xs text-[#6E7681]">{emptyText}</Card>
+        <Card className="p-5 text-xs text-[#8295A2]">{emptyText}</Card>
       ) : (
         <div className="mo-stagger space-y-2.5">
           {items.map((item, i) => (
@@ -54,7 +54,7 @@ function ImpactSection({ title, icon: Icon, items, emptyText, onSelectItem, help
               }}
             >
               <div className="flex flex-wrap items-start justify-between gap-2">
-                <span className="mo-code text-xs font-bold break-all text-[#E6EDF3]">
+                <span className="mo-code text-xs font-bold break-all text-[#FFF3E5]">
                   {item.label || item.id}
                 </span>
                 <div className="flex shrink-0 items-center gap-1.5">
@@ -66,7 +66,7 @@ function ImpactSection({ title, icon: Icon, items, emptyText, onSelectItem, help
               </div>
               <div className="mt-2 flex flex-wrap items-center gap-2">
                 <Badge tone="sky">{item.relationship}</Badge>
-                <span className="text-xs leading-relaxed text-[#8B949E]">
+                <span className="text-xs leading-relaxed text-[#A9B8C2]">
                   {item.explanation}
                 </span>
               </div>
@@ -156,9 +156,9 @@ export default function ChangeImpact({
         <Card className={`p-4 sm:p-5 transition-opacity duration-250 ${result && !loading ? "opacity-80 hover:opacity-100 focus-within:opacity-100" : ""}`}>
           <div className="flex flex-wrap items-center gap-2.5">
             <div className="relative min-w-[220px] flex-1">
-              <Search className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-[#6E7681]" />
+              <Search className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-[#8295A2]" />
               <input
-                className="mo-code w-full rounded-[10px] border border-[#232D3A] bg-[#0B0F14] py-2.5 pr-4 pl-10 text-xs text-[#E6EDF3] placeholder:text-[#6E7681] focus:border-[#232D3A] focus:outline-none"
+                className="mo-code w-full rounded-[10px] border border-[#344956] bg-[#071721] py-2.5 pr-4 pl-10 text-xs text-[#FFF3E5] placeholder:text-[#8295A2] focus:border-[#A9B8C2]/65 focus:outline-none"
                 placeholder="Search for a function, class, or file path…"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
@@ -181,8 +181,8 @@ export default function ChangeImpact({
           </div>
 
           {suggestions.length > 0 && (
-            <div className="mt-3.5 flex flex-wrap items-center gap-1.5 border-t border-[#232D3A] pt-3">
-              <span className="mr-1 text-[11px] font-semibold text-[#6E7681]">
+            <div className="mt-3.5 flex flex-wrap items-center gap-1.5 border-t border-[#344956]/70 pt-3">
+              <span className="mr-1 text-[11px] font-semibold text-[#8295A2]">
                 {query.trim() ? "Matches:" : "Quick picks:"}
               </span>
               {suggestions.map((s) => {
@@ -193,7 +193,7 @@ export default function ChangeImpact({
                     key={s.id}
                     type="button"
                     onClick={() => analyze(s.id)}
-                    className="inline-flex cursor-pointer items-center gap-1.5 rounded-[8px] border border-[#232D3A] bg-[#0B0F14] px-2.5 py-1 text-[11.5px] font-medium text-[#8B949E] transition-colors hover:border-[#232D3A] hover:bg-[#171E27] hover:text-[#E6EDF3]"
+                    className="inline-flex cursor-pointer items-center gap-1.5 rounded-[8px] border border-[#344956] bg-[#071721] px-2.5 py-1 text-[11.5px] font-medium text-[#A9B8C2] transition-colors hover:border-[#A9B8C2]/50 hover:bg-[#263744] hover:text-[#FFF3E5]"
                   >
                     <Icon className="h-3 w-3" />
                     <span className="mo-code">{s.label}</span>
@@ -233,13 +233,13 @@ export default function ChangeImpact({
           <MaskReveal className="space-y-6">
             <Card glassLevel={3} pulseSuccess={impactSuccess} className="flex flex-wrap items-center justify-between gap-4 p-5">
               <div>
-                <div className="text-[11px] font-bold tracking-wider text-[#6E7681] uppercase">
+                <div className="text-[11px] font-bold tracking-wider text-[#8295A2] uppercase">
                   Target Under Analysis
                 </div>
-                <div className="mo-code mt-1 text-base font-bold break-all text-[#E6EDF3]">
+                <div className="mo-code mt-1 text-base font-bold break-all text-[#FFF3E5]">
                   {result.source.label}
                 </div>
-                <div className="mo-code mt-1 text-xs text-[#8B949E]">
+                <div className="mo-code mt-1 text-xs text-[#A9B8C2]">
                   {result.source.id}
                 </div>
               </div>
@@ -323,8 +323,8 @@ export default function ChangeImpact({
               />
             </div>
 
-            <div className="mo-glass-l2 flex items-start gap-2.5 px-4 py-3 text-xs text-[#8B949E]">
-              <Info className="mt-0.5 h-4 w-4 shrink-0 text-[#E6EDF3]" />
+            <div className="mo-glass-l2 flex items-start gap-2.5 px-4 py-3 text-xs text-[#A9B8C2]">
+              <Info className="mt-0.5 h-4 w-4 shrink-0 text-[#FFF3E5]" />
               <span>{result.note}</span>
             </div>
           </MaskReveal>

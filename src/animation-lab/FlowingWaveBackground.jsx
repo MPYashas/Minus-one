@@ -211,24 +211,24 @@ export default function FlowingWaveBackground({
     <div
       ref={containerRef}
       aria-hidden="true"
-      className="pointer-events-none fixed inset-0 z-0 overflow-hidden bg-[#0B0F14]"
+      className="pointer-events-none fixed inset-0 z-0 overflow-hidden bg-[#071721]"
     >
-      {/* Subtle deep-charcoal radial vignette */}
+      {/* Subtle deep-midnight radial vignette */}
       <div
         className="absolute inset-0"
         style={{
           background:
-            "radial-gradient(ellipse 85% 70% at 50% 42%, rgba(17, 22, 29, 0.55) 0%, rgba(11, 15, 20, 0.94) 72%, #080b0f 100%)",
+            "radial-gradient(ellipse 85% 70% at 50% 42%, rgba(12, 30, 42, 0.55) 0%, rgba(7, 23, 33, 0.94) 72%, #050f17 100%)",
         }}
       />
 
-      {/* Atmospheric drifting muted-teal glow */}
+      {/* Atmospheric drifting cyan-slate glow */}
       <div
         ref={glowRef}
         className="absolute -inset-[10%] will-change-transform"
         style={{
           background:
-            "radial-gradient(circle at 50% 56%, rgba(46, 160, 158, 0.035) 0%, rgba(88, 166, 255, 0.018) 34%, rgba(17, 22, 29, 0.16) 60%, transparent 78%)",
+            "radial-gradient(circle at 50% 56%, rgba(34, 211, 238, 0.085) 0%, rgba(56, 189, 248, 0.045) 32%, rgba(13, 26, 47, 0.25) 60%, transparent 78%)",
           filter: "blur(42px)",
         }}
       />
@@ -241,28 +241,28 @@ export default function FlowingWaveBackground({
       >
         <defs>
           <linearGradient id="mo-grad-deep" x1="0%" y1="0%" x2="100%" y2="100%">
-            <stop offset="0%" stopColor="#0d1218" stopOpacity="0.72" />
-            <stop offset="50%" stopColor="#10161e" stopOpacity="0.68" />
-            <stop offset="100%" stopColor="#0B0F14" stopOpacity="0.85" />
+            <stop offset="0%" stopColor="#091d2b" stopOpacity="0.9" />
+            <stop offset="50%" stopColor="#0d2637" stopOpacity="0.85" />
+            <stop offset="100%" stopColor="#071721" stopOpacity="0.95" />
           </linearGradient>
 
           <linearGradient id="mo-grad-slate" x1="0%" y1="0%" x2="100%" y2="80%">
-            <stop offset="0%" stopColor="#111820" stopOpacity="0.46" />
-            <stop offset="50%" stopColor="#141d26" stopOpacity="0.4" />
-            <stop offset="100%" stopColor="#0c1015" stopOpacity="0.58" />
+            <stop offset="0%" stopColor="#0e2c3e" stopOpacity="0.7" />
+            <stop offset="50%" stopColor="#143a4f" stopOpacity="0.6" />
+            <stop offset="100%" stopColor="#0a202e" stopOpacity="0.8" />
           </linearGradient>
 
           <linearGradient id="mo-grad-luminous" x1="0%" y1="0%" x2="100%" y2="0%">
-            <stop offset="0%" stopColor="#2EA09E" stopOpacity="0.012" />
-            <stop offset="35%" stopColor="#58A6FF" stopOpacity="0.038" />
-            <stop offset="65%" stopColor="#2EA09E" stopOpacity="0.048" />
-            <stop offset="100%" stopColor="#2EA09E" stopOpacity="0.012" />
+            <stop offset="0%" stopColor="#22d3ee" stopOpacity="0.03" />
+            <stop offset="35%" stopColor="#38bdf8" stopOpacity="0.11" />
+            <stop offset="65%" stopColor="#67e8f9" stopOpacity="0.13" />
+            <stop offset="100%" stopColor="#2dd4bf" stopOpacity="0.04" />
           </linearGradient>
 
           <linearGradient id="mo-grad-shimmer" x1="15%" y1="0%" x2="85%" y2="100%">
-            <stop offset="0%" stopColor="#2EA09E" stopOpacity="0.01" />
-            <stop offset="50%" stopColor="#2EA09E" stopOpacity="0.036" />
-            <stop offset="100%" stopColor="#0B0F14" stopOpacity="0.22" />
+            <stop offset="0%" stopColor="#67e8f9" stopOpacity="0.02" />
+            <stop offset="50%" stopColor="#22d3ee" stopOpacity="0.09" />
+            <stop offset="100%" stopColor="#0c1e2a" stopOpacity="0.35" />
           </linearGradient>
 
           <filter id="mo-wave-soft" x="-5%" y="-10%" width="110%" height="120%">

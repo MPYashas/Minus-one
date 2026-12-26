@@ -169,7 +169,7 @@ export default function DependencyGraph({
         .attr("orient", "auto")
         .append("path")
         .attr("d", "M0,-4L9,0L0,4")
-        .attr("fill", "#8B949E")
+        .attr("fill", "#A9B8C2")
         .attr("fill-opacity", 0.78);
 
       const animateEdges = edges.length <= 180;
@@ -222,7 +222,7 @@ export default function DependencyGraph({
         .attr("class", (d) => `mo-dep-halo ${animateNodes && isImportant(d) ? "mo-node-pulse" : ""}`)
         .attr("r", (d) => radiusOf(d) + 5.5)
         .attr("fill", "none")
-        .attr("stroke", "#E6EDF3")
+        .attr("stroke", "#FFF3E5")
         .attr("stroke-width", 1.4)
         .attr("stroke-opacity", (d) => (d.id === selectedNodeIdRef.current ? 0.9 : isImportant(d) ? 0.42 : 0))
         .style("pointer-events", "none");
@@ -242,7 +242,7 @@ export default function DependencyGraph({
           return COLORS[d.metadata?.layer] || COLORS.file;
         })
         .attr("fill-opacity", 0.92)
-        .attr("stroke", "#0B0F14")
+        .attr("stroke", "#071721")
         .attr("stroke-width", 1.8);
 
       inner
@@ -250,13 +250,13 @@ export default function DependencyGraph({
         .text((d) => (d.label.length > 22 ? d.label.slice(0, 20) + "…" : d.label))
         .attr("dy", (d) => radiusOf(d) + 14)
         .attr("text-anchor", "middle")
-        .attr("fill", "#E6EDF3")
+        .attr("fill", "#FFF3E5")
         .attr("fill-opacity", 0.92)
         .attr("font-family", "Inter, sans-serif")
         .attr("font-size", "10.5px")
         .attr("font-weight", (d) => (d.metadata?.is_entry_point ? "600" : "500"))
         .style("paint-order", "stroke")
-        .style("stroke", "#0B0F14")
+        .style("stroke", "#071721")
         .style("stroke-width", "3.4px")
         .style("stroke-linejoin", "round")
         .style("pointer-events", "none");
@@ -277,9 +277,9 @@ export default function DependencyGraph({
           const conn = computeFallbackConnectivity(d, edges);
           const info =
             d.type === "package"
-              ? `<b>${escapeHtml(d.label)}</b><br><span style="color:#8B949E">External Package</span><br>Imported by ${c} module${c === 1 ? "" : "s"}`
-              : `<b>${escapeHtml(d.label)}</b><br><span style="color:#8B949E">Module:</span> ${escapeHtml(d.metadata?.module || d.id)}` +
-                `<br><span style="color:#8B949E">Connections:</span> ${c}<br><span style="color:#84B59A">${escapeHtml(conn.tier)}</span>${d.metadata?.is_entry_point ? "<br><b>Entry Point</b>" : ""}`;
+              ? `<b>${escapeHtml(d.label)}</b><br><span style="color:#A9B8C2">External Package</span><br>Imported by ${c} module${c === 1 ? "" : "s"}`
+              : `<b>${escapeHtml(d.label)}</b><br><span style="color:#A9B8C2">Module:</span> ${escapeHtml(d.metadata?.module || d.id)}` +
+                `<br><span style="color:#A9B8C2">Connections:</span> ${c}<br><span style="color:#84B59A">${escapeHtml(conn.tier)}</span>${d.metadata?.is_entry_point ? "<br><b>Entry Point</b>" : ""}`;
           showTooltip(tooltip, event, info);
 
           const adj = neighborSet.get(d.id) || new Set([d.id]);
@@ -288,7 +288,7 @@ export default function DependencyGraph({
           link
             .classed("mo-edge-flow", (l) => l.source.id === d.id || l.target.id === d.id)
             .attr("stroke-opacity", (l) => (l.source.id === d.id || l.target.id === d.id ? 0.95 : 0.08))
-            .attr("stroke", (l) => (l.source.id === d.id || l.target.id === d.id ? "#E6EDF3" : COLORS.imports));
+            .attr("stroke", (l) => (l.source.id === d.id || l.target.id === d.id ? "#FFF3E5" : COLORS.imports));
         })
         .on("click", (_event, d) => {
           onNodeSelectRef.current?.(d);
@@ -410,8 +410,8 @@ export default function DependencyGraph({
     return (
       <div className="mo-graph-canvas flex h-full items-center justify-center p-6">
         <div className="mo-glass-l2 max-w-sm px-6 py-8 text-center">
-          <div className="text-sm font-semibold text-[#E6EDF3]">No dependencies detected</div>
-          <p className="mt-1 text-xs text-[#8B949E]">
+          <div className="text-sm font-semibold text-[#FFF3E5]">No dependencies detected</div>
+          <p className="mt-1 text-xs text-[#A9B8C2]">
             This repository has no mapped import edges between files or packages.
           </p>
         </div>
@@ -430,8 +430,8 @@ export default function DependencyGraph({
             onChange={setKindFilter}
             interactionKey="dep_kind_filter"
           />
-          <span className="hidden h-4 w-px bg-[#232D3A] 2xl:inline-block" />
-          <span className="hidden px-1.5 text-[11px] font-medium text-[#6E7681] 2xl:inline-block">
+          <span className="hidden h-4 w-px bg-[#344956] 2xl:inline-block" />
+          <span className="hidden px-1.5 text-[11px] font-medium text-[#8295A2] 2xl:inline-block">
             {stats.files} files · {stats.packages} pkgs · {stats.edges} edges
           </span>
         </div>
@@ -449,7 +449,7 @@ export default function DependencyGraph({
               value={importanceFilter}
               onChange={(e) => setImportanceFilter(e.target.value)}
               aria-label="Filter by connectivity"
-              className="cursor-pointer rounded-[6px] bg-[#0B0F14] px-2 py-1 text-[11px] font-medium text-[#E6EDF3] focus:outline-none"
+              className="cursor-pointer rounded-[6px] bg-[#071721]/80 px-2 py-1 text-[11px] font-medium text-[#FFF3E5] focus:outline-none"
             >
               <option value="all">All Importance</option>
               <option value="moderate_plus">Moderate+ Conn.</option>
@@ -460,7 +460,7 @@ export default function DependencyGraph({
               value={relationshipFilter}
               onChange={(e) => setRelationshipFilter(e.target.value)}
               aria-label="Filter by dependency direction"
-              className="cursor-pointer rounded-[6px] bg-[#0B0F14] px-2 py-1 text-[11px] font-medium text-[#E6EDF3] focus:outline-none"
+              className="cursor-pointer rounded-[6px] bg-[#071721]/80 px-2 py-1 text-[11px] font-medium text-[#FFF3E5] focus:outline-none"
             >
               <option value="all">All Links</option>
               <option value="imports">Imports</option>
@@ -481,19 +481,19 @@ export default function DependencyGraph({
           </div>
 
           <div className="mo-glass-l3 relative flex items-center">
-            <Search className="pointer-events-none absolute left-3 h-3.5 w-3.5 text-[#6E7681]" />
+            <Search className="pointer-events-none absolute left-3 h-3.5 w-3.5 text-[#8295A2]" />
             <input
               type="text"
               value={filter}
               onChange={(e) => setFilter(e.target.value)}
               placeholder="Filter files or pkgs…"
-              className="w-36 rounded-[10px] bg-transparent py-1.5 pr-7 pl-8 text-xs text-[#E6EDF3] placeholder:text-[#6E7681] focus:outline-none sm:w-44"
+              className="w-36 rounded-[10px] bg-transparent py-1.5 pr-7 pl-8 text-xs text-[#FFF3E5] placeholder:text-[#8295A2] focus:outline-none sm:w-44"
             />
             {filter && (
               <button
                 type="button"
                 onClick={() => setFilter("")}
-                className="absolute right-2 cursor-pointer rounded p-0.5 text-[#6E7681] hover:text-[#E6EDF3]"
+                className="absolute right-2 cursor-pointer rounded p-0.5 text-[#8295A2] hover:text-[#FFF3E5]"
                 aria-label="Clear dependency filter"
               >
                 <X className="h-3.5 w-3.5" />
@@ -505,7 +505,7 @@ export default function DependencyGraph({
             <button
               type="button"
               onClick={() => controlsRef.current?.zoomIn()}
-              className="cursor-pointer rounded-[8px] p-1.5 text-[#8B949E] transition-colors hover:bg-[#171E27] hover:text-[#E6EDF3]"
+              className="cursor-pointer rounded-[8px] p-1.5 text-[#A9B8C2] transition-colors hover:bg-[#263744] hover:text-[#FFF3E5]"
               title="Zoom in"
               aria-label="Zoom in"
             >
@@ -514,7 +514,7 @@ export default function DependencyGraph({
             <button
               type="button"
               onClick={() => controlsRef.current?.zoomOut()}
-              className="cursor-pointer rounded-[8px] p-1.5 text-[#8B949E] transition-colors hover:bg-[#171E27] hover:text-[#E6EDF3]"
+              className="cursor-pointer rounded-[8px] p-1.5 text-[#A9B8C2] transition-colors hover:bg-[#263744] hover:text-[#FFF3E5]"
               title="Zoom out"
               aria-label="Zoom out"
             >
@@ -523,7 +523,7 @@ export default function DependencyGraph({
             <button
               type="button"
               onClick={() => controlsRef.current?.fit()}
-              className="cursor-pointer rounded-[8px] p-1.5 text-[#8B949E] transition-colors hover:bg-[#171E27] hover:text-[#E6EDF3]"
+              className="cursor-pointer rounded-[8px] p-1.5 text-[#A9B8C2] transition-colors hover:bg-[#263744] hover:text-[#FFF3E5]"
               title="Fit to view"
               aria-label="Fit to view"
             >
@@ -532,7 +532,7 @@ export default function DependencyGraph({
             <button
               type="button"
               onClick={() => controlsRef.current?.reheat()}
-              className="cursor-pointer rounded-[8px] p-1.5 text-[#8B949E] transition-colors hover:bg-[#171E27] hover:text-[#E6EDF3]"
+              className="cursor-pointer rounded-[8px] p-1.5 text-[#A9B8C2] transition-colors hover:bg-[#263744] hover:text-[#FFF3E5]"
               title="Re-layout graph"
               aria-label="Re-layout graph"
             >
@@ -555,7 +555,7 @@ export default function DependencyGraph({
       {filteredNodes.length === 0 && (
         <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center">
           <div className="mo-glass-l2 pointer-events-auto px-5 py-4 text-center">
-            <div className="text-xs font-semibold text-[#E6EDF3]">
+            <div className="text-xs font-semibold text-[#FFF3E5]">
               No dependency nodes match this filter
             </div>
             <button
@@ -564,7 +564,7 @@ export default function DependencyGraph({
                 setFilter("");
                 setKindFilter("all");
               }}
-              className="mt-2 cursor-pointer text-xs font-semibold text-[#8B949E] underline hover:text-[#E6EDF3]"
+              className="mt-2 cursor-pointer text-xs font-semibold text-[#A9B8C2] underline hover:text-[#FFF3E5]"
             >
               Reset filters
             </button>
@@ -572,7 +572,7 @@ export default function DependencyGraph({
         </div>
       )}
 
-      <div className="pointer-events-none absolute right-4 bottom-4 z-10 hidden rounded-[10px] border border-[#232D3A] bg-[#11161D] px-3 py-1.5 text-[11px] text-[#6E7681] sm:block">
+      <div className="pointer-events-none absolute right-4 bottom-4 z-10 hidden rounded-[10px] border border-[#344956] bg-[#0C1E2A]/85 px-3 py-1.5 text-[11px] text-[#8295A2] backdrop-blur-sm sm:block">
         Scroll to zoom · Drag nodes · Hover to trace imports
       </div>
 

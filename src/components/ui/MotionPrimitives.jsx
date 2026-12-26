@@ -171,12 +171,12 @@ export function SegmentedPillControl({
     <div
       ref={containerRef}
       role="tablist"
-      className={`relative inline-flex flex-wrap items-center gap-1 rounded-[12px] border border-[#232D3A] bg-[#0B0F14] p-1 ${className}`}
+      className={`relative inline-flex flex-wrap items-center gap-1 rounded-[12px] border border-[#344956]/70 bg-[#071721]/75 p-1 ${className}`}
     >
       <div
         ref={pillRef}
         aria-hidden="true"
-        className="pointer-events-none absolute top-1 bottom-1 left-0 rounded-[9px] border border-cyan-300/30 bg-[#232D3A] shadow-[0_4px_16px_rgba(2,8,14,0.45),0_0_14px_rgba(34,211,238,0.14)]"
+        className="pointer-events-none absolute top-1 bottom-1 left-0 rounded-[9px] border border-cyan-300/30 bg-[#344956] shadow-[0_4px_16px_rgba(2,8,14,0.45),0_0_14px_rgba(34,211,238,0.14)]"
         style={{ opacity: 0, willChange: "transform, width" }}
       />
       {options.map((opt) => {
@@ -198,13 +198,13 @@ export function SegmentedPillControl({
               }
             }}
             className={`relative z-10 inline-flex cursor-pointer items-center gap-2 rounded-[9px] font-semibold transition-colors duration-150 ${padClass} ${
-              active ? "text-[#E6EDF3]" : "text-[#8B949E] hover:text-[#E6EDF3]"
+              active ? "text-[#FFF3E5]" : "text-[#A9B8C2] hover:text-[#FFF3E5]"
             }`}
           >
             {Icon && <Icon className="h-3.5 w-3.5 shrink-0" strokeWidth={active ? 2.1 : 1.8} />}
             <span>{opt.label}</span>
             {opt.badge != null && (
-              <span className="rounded-md bg-[#0B0F14] px-1.5 py-0.5 text-[10px] text-[#8B949E]">
+              <span className="rounded-md bg-[#071721]/65 px-1.5 py-0.5 text-[10px] text-[#A9B8C2]">
                 {opt.badge}
               </span>
             )}
@@ -253,18 +253,18 @@ export function ToggleSwitch({
         } ${
           checked
             ? "border-cyan-300/55 bg-cyan-500/30 shadow-[0_0_12px_rgba(34,211,238,0.2)]"
-            : "border-[#232D3A] bg-[#0B0F14]"
+            : "border-[#4A4B53]/80 bg-[#071721]/90"
         }`}
       >
         <span
           className={`h-3.5 w-3.5 rounded-full transition-transform duration-200 ease-[cubic-bezier(0.34,1.38,0.64,1)] ${
             checked
               ? "translate-x-4 bg-cyan-200 shadow-[0_0_8px_rgba(103,232,249,0.7)]"
-              : "translate-x-0 bg-[#8B949E]"
+              : "translate-x-0 bg-[#A9B8C2]"
           }`}
         />
       </span>
-      {label && <span className="text-xs font-medium text-[#8B949E]">{label}</span>}
+      {label && <span className="text-xs font-medium text-[#A9B8C2]">{label}</span>}
     </button>
   );
 }

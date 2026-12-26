@@ -1,31 +1,31 @@
 import * as d3 from "d3";
 
 export const COLORS = {
-  // Desaturated palette on Carbon (#0B0F14)
-  file: "#60A5FA",
-  directory: "#60A5FA",
-  class: "#A78BFA",
-  function: "rgba(45, 212, 191, 0.7)",
-  variable: "#71717A",
-  package: "#8B949E",
-  entry: "#F59E0B",
+  // Restrained palette on Midnight Blue (#071721)
+  file: "#FFF3E5",
+  directory: "#A9B8C2",
+  class: "#8BB6CC",
+  function: "#6EA8C7",
+  variable: "#C9B28A",
+  package: "#C98B83",
+  entry: "#D6A96E",
 
   // Architectural layer colors
-  API: "#60A5FA",
-  "Business Logic": "#2EA09E",
-  Data: "#F59E0B",
-  Utility: "#71717A",
-  Config: "#A78BFA",
-  Tests: "#8B949E",
-  UI: "#58A6FF",
-  Core: "#E6EDF3",
+  API: "#6EA8C7",
+  "Business Logic": "#84B59A",
+  Data: "#C9B28A",
+  Utility: "#8295A2",
+  Config: "#A6A3C9",
+  Tests: "#C795A2",
+  UI: "#8BB6CC",
+  Core: "#FFF3E5",
 
   // Edge colors
-  imports: "#71717A",
-  depends_on: "#71717A",
-  defines: "#232D3A",
-  inherits: "#A78BFA",
-  calls: "#58A6FF",
+  imports: "#4F6878",
+  depends_on: "#4F6878",
+  defines: "#263744",
+  inherits: "#A9B8C2",
+  calls: "#FFF3E5",
 };
 
 export function createForceSimulation(nodes, edges, { width, height }) {

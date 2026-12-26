@@ -1,5 +1,6 @@
-import React, { useEffect, useMemo, useState } from "react";
-import { Workflow, GitFork, Layers, SlidersHorizontal } from "lucide-react";
+import React, { Suspense, lazy, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import gsap from "gsap";
+import { Workflow, GitFork, Layers, SlidersHorizontal, Route, ArrowRightLeft } from "lucide-react";
 import ArchitectureMap from "../ArchitectureMap";
 import DependencyGraph from "../DependencyGraph";
 import KnowledgeGraph from "../KnowledgeGraph";
@@ -7,22 +8,47 @@ import NodeDetail from "../NodeDetail";
 import SimplifiedExplorer from "../SimplifiedExplorer";
 import { SegmentedPillControl } from "../ui/MotionPrimitives";
 import { InfoButton } from "../ui/ContextualHelp";
+import { Skeleton } from "../ui/Primitives";
+import { useMotion } from "../../utils/motionSystem";
+
+const WorkflowExplorer = lazy(() => import("./WorkflowExplorer"));
+const DataFlowExplorer = lazy(() => import("./DataFlowExplorer"));
+
+function ModeFallback() {
+  return (
+    <div className="flex h-full w-full flex-col gap-4 bg-[#071721] p-6">
+      <Skeleton className="h-9 w-56" />
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+        <Skeleton className="h-28 w-full" />
+        <Skeleton className="h-28 w-full" />
+        <Skeleton className="h-28 w-full" />
+      </div>
+      <Skeleton className="min-h-[260px] flex-1 w-full" />
+    </div>
+  );
+}
 
 const TABS = [
   { id: "simplified", label: "Simplified Map", icon: SlidersHorizontal },
   { id: "knowledge", label: "Function Map", icon: Workflow },
   { id: "dependencies", label: "Dependency Graph", icon: GitFork },
   { id: "architecture", label: "Layer Architecture", icon: Layers },
+  { id: "workflows", label: "Workflow Explorer", icon: Route },
+  { id: "dataflow", label: "Data Flow", icon: ArrowRightLeft },
 ];
 
 export default function ArchView({
   data,
   sessionId,
+  preloadedData = null,
   defaultTab = "knowledge",
+  activeTab: controlledTab,
+  onTabChange,
   activeSymbolContext,
   symbolLoading = false,
   focusRequest,
   simplificationScope,
+  workflowTarget,
   onSelectDiagramNode,
   onSelectSymbolId,
   onClearSelection,
@@ -31,13 +57,47 @@ export default function ArchView({
   onNavigateToView,
   onSelectRelatedSymbol,
 }) {
-  const [activeTab, setActiveTab] = useState(defaultTab);
+  const [internalTab, setInternalTab] = useState(defaultTab);
+  const activeTab = controlledTab ?? internalTab;
+  const setActiveTab = (nextTab) => {
+    setInternalTab(nextTab);
+    onTabChange?.(nextTab);
+  };
   const [selectedNode, setSelectedNode] = useState(null);
   const [localFocus, setLocalFocus] = useState(null);
+  const modeContainerRef = useRef(null);
+  const firstRenderRef = useRef(true);
+  const { prefersReducedMotion, intensity, getDuration } = useMotion("visual_mode_switch");
 
   useEffect(() => {
-    setActiveTab(defaultTab);
+    setInternalTab(defaultTab);
   }, [defaultTab]);
+
+  useLayoutEffect(() => {
+    const el = modeContainerRef.current;
+    if (!el) return;
+    if (firstRenderRef.current) {
+      firstRenderRef.current = false;
+      return;
+    }
+    if (prefersReducedMotion || intensity === "minimal") {
+      gsap.set(el, { autoAlpha: 1, x: 0 });
+      return;
+    }
+    const dur = Math.max(0.16, Math.min(0.24, getDuration(210) / 1000));
+    const tween = gsap.fromTo(
+      el,
+      { autoAlpha: 0, x: 8 },
+      {
+        autoAlpha: 1,
+        x: 0,
+        duration: dur,
+        ease: "power2.out",
+        clearProps: "transform,opacity,visibility",
+      }
+    );
+    return () => tween.kill();
+  }, [activeTab, prefersReducedMotion, intensity, getDuration]);
 
   // Synchronize selectedNode with the global activeSymbolContext for the current graph tab
   const syncedNode = useMemo(() => {
@@ -84,7 +144,7 @@ export default function ArchView({
   return (
     <div className="mo-view-enter flex h-full w-full flex-col overflow-hidden bg-transparent">
       {/* Sub-header toolbar */}
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#232D3A] bg-[#11161D] px-4 py-2.5 sm:px-6">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#A9B8C2]/18 bg-[#0C1E2A]/55 px-4 py-2.5 backdrop-blur-2xl sm:px-6">
         <div className="flex items-center gap-2">
           <SegmentedPillControl
             options={TABS}
@@ -92,22 +152,23 @@ export default function ArchView({
             onChange={setActiveTab}
             interactionKey="arch_view_tabs"
           />
-          <InfoButton
-            helpId={
-              activeTab === "simplified"
-                ? "simplification-feature"
-                : activeTab === "dependencies"
-                ? "dependency-feature"
-                : activeTab === "architecture"
-                ? "architecture-feature"
-                : "metric-callers-callees"
-            }
-            size="sm"
-          />
-          <InfoButton helpId="action-graph-controls" />
+          {activeTab !== "workflows" && activeTab !== "dataflow" && (
+            <InfoButton
+              helpId={
+                activeTab === "simplified"
+                  ? "simplification-feature"
+                  : activeTab === "dependencies"
+                  ? "dependency-feature"
+                  : activeTab === "architecture"
+                  ? "architecture-feature"
+                  : "metric-callers-callees"
+              }
+              size="sm"
+            />
+          )}
         </div>
 
-        <div className="hidden items-center gap-3 text-[11px] text-[#6E7681] md:flex">
+        <div className="hidden items-center gap-3 text-[11px] text-[#8295A2] md:flex">
           {activeTab === "simplified" && (
             <span>
               5-level progressive drill-down · Application → Code
@@ -131,13 +192,23 @@ export default function ArchView({
               {(data.architecture_map?.edges?.length || 0).toLocaleString()} layer links
             </span>
           )}
+          {activeTab === "workflows" && (
+            <span>
+              Execution paths · Static AST &amp; call-graph inference
+            </span>
+          )}
+          {activeTab === "dataflow" && (
+            <span>
+              Variable lineage &amp; cross-function data flow
+            </span>
+          )}
         </div>
       </div>
 
       {/* Main Graph Viewport + Inspector Drawer */}
       <div className="relative flex min-h-0 flex-1 overflow-hidden">
         <div className="relative min-h-0 min-w-0 flex-1 overflow-hidden">
-          <div key={activeTab} className="mo-view-enter h-full w-full">
+          <div ref={modeContainerRef} className="h-full w-full">
             {activeTab === "simplified" && (
               <SimplifiedExplorer
                 sessionId={sessionId}
@@ -174,11 +245,42 @@ export default function ArchView({
                 onNodeOpenSource={handleOpenSourceForNode}
               />
             )}
+            {activeTab === "workflows" && (
+              <Suspense fallback={<ModeFallback />}>
+                <WorkflowExplorer
+                  data={data}
+                  sessionId={sessionId}
+                  preloadedWorkflows={preloadedData?.workflowsPayload}
+                  initialTarget={workflowTarget}
+                  activeSymbolContext={activeSymbolContext}
+                  onOpenFile={onOpenFile}
+                  onNavigate={onNavigate}
+                  onNavigateToView={onNavigateToView}
+                  onSelectSymbolId={onSelectSymbolId}
+                />
+              </Suspense>
+            )}
+            {activeTab === "dataflow" && (
+              <Suspense fallback={<ModeFallback />}>
+                <DataFlowExplorer
+                  data={data}
+                  sessionId={sessionId}
+                  preloadedDataflow={preloadedData?.dataflowSummary}
+                  activeSymbolContext={activeSymbolContext}
+                  onOpenFile={onOpenFile}
+                  onNavigate={onNavigate}
+                  onNavigateToView={onNavigateToView}
+                />
+              </Suspense>
+            )}
           </div>
         </div>
 
-        {selectedNode && activeTab !== "simplified" && (
-          <aside className="mo-spring-panel absolute inset-y-0 right-0 z-20 w-80 max-w-full border-l border-[#232D3A] shadow-2xl md:static md:w-80 md:shrink-0">
+        {selectedNode &&
+          activeTab !== "simplified" &&
+          activeTab !== "workflows" &&
+          activeTab !== "dataflow" && (
+          <aside className="mo-spring-panel absolute inset-y-0 right-0 z-20 w-80 max-w-full border-l border-[#344956] shadow-2xl md:static md:w-80 md:shrink-0">
             <NodeDetail
               node={selectedNode}
               symbolContext={activeSymbolContext}

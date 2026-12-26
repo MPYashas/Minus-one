@@ -1,7 +1,6 @@
 import React, { useState, useEffect, useCallback, useRef, Component, lazy, Suspense } from "react";
 import { AlertTriangle } from "lucide-react";
 import UploadForm from "./components/UploadForm";
-import MainLayout from "./components/MainLayout";
 import InteractiveMesh from "./components/InteractiveMesh";
 import FlowingWaveBackground from "./animation-lab/FlowingWaveBackground";
 import { ToastProvider, useToast } from "./components/ui/ToastProvider";
@@ -77,7 +76,7 @@ class ErrorBoundary extends Component {
               <AlertTriangle className="h-5 w-5" />
               Minus One · Render Error
             </div>
-            <pre className="mo-code mt-3 max-h-64 overflow-auto rounded-[10px] border border-[#232D3A] bg-[#0B0F14]/80 p-3 text-xs whitespace-pre-wrap break-all text-[#8B949E]">
+            <pre className="mo-code mt-3 max-h-64 overflow-auto rounded-[10px] border border-[#344956] bg-[#071721]/80 p-3 text-xs whitespace-pre-wrap break-all text-[#A9B8C2]">
               {this.state.error.message}
               {"\n\n"}
               {this.state.error.stack}
@@ -449,17 +448,25 @@ function AppShell({ onMeshModeChange, onPhaseChange }) {
     return (
       <div className="mo-view-enter min-h-full">
         <ErrorBoundary>
-          <MainLayout
-            key={sessionId}
-            data={analysisData}
-            sessionId={sessionId}
-            preloadedData={preloadedData}
-            repoName={repoIdentity.name}
-            repoFullLabel={repoIdentity.fullLabel}
-            repoSourceType={repoIdentity.sourceType}
-            onReset={handleReset}
-            onMeshModeChange={onMeshModeChange}
-          />
+          <Suspense
+            fallback={
+              <div className="flex min-h-screen items-center justify-center bg-[#071721] text-sm text-[#A9B8C2]">
+                Loading workspace…
+              </div>
+            }
+          >
+            <MainLayout
+              key={sessionId}
+              data={analysisData}
+              sessionId={sessionId}
+              preloadedData={preloadedData}
+              repoName={repoIdentity.name}
+              repoFullLabel={repoIdentity.fullLabel}
+              repoSourceType={repoIdentity.sourceType}
+              onReset={handleReset}
+              onMeshModeChange={onMeshModeChange}
+            />
+          </Suspense>
         </ErrorBoundary>
       </div>
     );
@@ -498,6 +505,7 @@ function AppShell({ onMeshModeChange, onPhaseChange }) {
   );
 }
 
+const MainLayout = lazy(() => import("./components/MainLayout"));
 const AnimationLab = lazy(() => import("./animation-lab/AnimationLab"));
 
 export default function App() {
@@ -509,7 +517,7 @@ export default function App() {
     window.location.pathname.replace(/\/+$/, "") === "/animation-lab"
   ) {
     return (
-      <Suspense fallback={<div className="min-h-screen bg-[#0B0F14]" />}>
+      <Suspense fallback={<div className="min-h-screen bg-[#071721]" />}>
         <AnimationLab />
       </Suspense>
     );
@@ -518,9 +526,9 @@ export default function App() {
   return (
     <MotionProvider>
       <ToastProvider>
-        <div className="relative min-h-full bg-[#0B0F14]">
+        <div className="relative min-h-full bg-[#071721]">
           {phase === "upload" && <FlowingWaveBackground />}
-          {phase === "upload" && <InteractiveMesh performanceMode={meshMode} />}
+          <InteractiveMesh performanceMode={meshMode} />
           <div className="relative z-10 min-h-full">
             <AppShell onMeshModeChange={setMeshMode} onPhaseChange={setPhase} />
           </div>
