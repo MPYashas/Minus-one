@@ -11,6 +11,7 @@ from app.services.parsers.cobol_adapter import CobolLanguageParser
 from app.services.parsers.cpp_adapter import CppLanguageParser
 from app.services.parsers.csharp_adapter import CSharpLanguageParser
 from app.services.parsers.extensions import PLANNED_EXTENSIONS, PlannedLanguageExtension
+from app.services.parsers.fortran_adapter import FortranLanguageParser
 from app.services.parsers.go_adapter import GoLanguageParser
 from app.services.parsers.java_adapter import JavaLanguageParser
 from app.services.parsers.js_adapter import (
@@ -158,6 +159,7 @@ def build_default_registry() -> ParserRegistry:
     reg.register(RustLanguageParser())
     reg.register(CSharpLanguageParser())
     reg.register(CobolLanguageParser())
+    reg.register(FortranLanguageParser())
     for spec in PLANNED_EXTENSIONS:
         reg.register_planned(spec)
     return reg

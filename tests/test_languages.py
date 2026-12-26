@@ -43,8 +43,8 @@ class LanguageExtensibilityTests(unittest.TestCase):
 
         for ext in (".f", ".f90", ".f95"):
             det = reg.detect_language(Path(f"solver{ext}"))
-            self.assertFalse(det["supported"])
-            self.assertEqual(det["category"], "planned_unsupported")
+            self.assertTrue(det["supported"])
+            self.assertEqual(det["category"], "supported")
             self.assertEqual(det["language_id"], FORTRAN_EXTENSION_SPEC.language_id)
 
         cfg = reg.detect_language(Path("pom.xml"))

@@ -41,19 +41,18 @@ COBOL_EXTENSION_SPEC = PlannedLanguageExtension(
 FORTRAN_EXTENSION_SPEC = PlannedLanguageExtension(
     language_id="fortran",
     display_name="FORTRAN",
-    extensions=(".f", ".for", ".f90", ".f95", ".f03", ".f08"),
+    extensions=(".f", ".for", ".f77", ".f90", ".f95", ".f03", ".f08", ".pf"),
     adapter_class_name="FortranLanguageParser",
     mapping_guide={
-        "module": "MODULE or PROGRAM unit name",
-        "imports": "USE <module_name> and INCLUDE statements",
-        "classes": "Derived TYPE definitions",
-        "functions": "SUBROUTINE and FUNCTION program units with DUMMY arguments",
-        "variables": "Module-scope declarations and PARAMETER constants",
+        "module": "MODULE, SUBMODULE, PROGRAM, or BLOCK DATA unit name",
+        "imports": "USE <module_name>, INCLUDE, and #include statements",
+        "classes": "PROGRAM / MODULE / Derived TYPE / INTERFACE definitions",
+        "functions": "SUBROUTINE, FUNCTION, and MODULE PROCEDURE units",
+        "variables": "Typed declarations, PARAMETER constants, and COMMON blocks",
         "calls": "CALL <subroutine> and function invocation expressions",
         "entry_point": "PROGRAM <name> main program unit",
     },
+    status="supported",
 )
 
-PLANNED_EXTENSIONS: tuple[PlannedLanguageExtension, ...] = (
-    FORTRAN_EXTENSION_SPEC,
-)
+PLANNED_EXTENSIONS: tuple[PlannedLanguageExtension, ...] = ()

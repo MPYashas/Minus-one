@@ -39,6 +39,14 @@ EXT_TO_LANGUAGE_ID: dict[str, str] = {
     ".cpy": "cobol",
     ".pco": "cobol",
     ".cobol": "cobol",
+    ".f": "fortran",
+    ".for": "fortran",
+    ".f77": "fortran",
+    ".f90": "fortran",
+    ".f95": "fortran",
+    ".f03": "fortran",
+    ".f08": "fortran",
+    ".pf": "fortran",
 }
 
 LANGUAGE_CONFIDENCE: dict[str, str] = {
@@ -52,6 +60,7 @@ LANGUAGE_CONFIDENCE: dict[str, str] = {
     "c": "approximate",
     "cpp": "approximate",
     "cobol": "approximate",
+    "fortran": "approximate",
 }
 
 _KEYWORDS: frozenset[str] = frozenset({

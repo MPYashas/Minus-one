@@ -74,6 +74,8 @@ EXT_LANGUAGE = {
     ".rs": "rust",
     ".cs": "csharp", ".csproj": "xml", ".sln": "text",
     ".cob": "cobol", ".cbl": "cobol", ".cpy": "cobol", ".pco": "cobol", ".cobol": "cobol",
+    ".f": "fortran", ".for": "fortran", ".f77": "fortran", ".f90": "fortran",
+    ".f95": "fortran", ".f03": "fortran", ".f08": "fortran", ".pf": "fortran",
     ".props": "xml", ".targets": "xml",
     ".json": "json", ".css": "css", ".scss": "scss", ".less": "less",
     ".html": "html", ".htm": "html", ".md": "markdown", ".yml": "yaml",

@@ -115,9 +115,63 @@ function highlightCobol(code) {
   });
 }
 
+const FORTRAN_KEYWORDS =
+  "PROGRAM|MODULE|SUBMODULE|BLOCK|DATA|END|CONTAINS|USE|ONLY|INTRINSIC|IMPLICIT|NONE|SUBROUTINE|FUNCTION|PURE|ELEMENTAL|RECURSIVE|RESULT|TYPE|EXTENDS|INTERFACE|PROCEDURE|INTEGER|REAL|DOUBLE|PRECISION|COMPLEX|LOGICAL|CHARACTER|PARAMETER|COMMON|SAVE|DIMENSION|ALLOCATABLE|POINTER|TARGET|INTENT|IN|OUT|INOUT|CALL|RETURN|STOP|IF|THEN|ELSE|ELSEIF|ENDIF|DO|WHILE|CYCLE|EXIT|SELECT|CASE|DEFAULT|READ|WRITE|PRINT|OPEN|CLOSE|ALLOCATE|DEALLOCATE|INCLUDE";
+
+const FORTRAN_EXT_OR_IDS = new Set(["fortran", "f", "for", "f77", "f90", "f95", "f03", "f08", "pf"]);
+
+const FORTRAN_TOKEN_RE = new RegExp(
+  [
+    `"(?:""|\\\\.|[^"\\n])*"|'(?:''|\\\\.|[^'\\n])*'`,
+    `![^\\n]*`,
+    `\\b\\d+(?:\\.\\d*)?(?:[dDeE][+-]?\\d+)?\\b|\\b\\.\\d+(?:[dDeE][+-]?\\d+)?\\b`,
+    `\\b(?:${FORTRAN_KEYWORDS})\\b`,
+  ]
+    .map((src) => `(${src})`)
+    .join("|"),
+  "gi"
+);
+
+function highlightFortranLine(line) {
+  const tokens = [];
+  let last = 0;
+  FORTRAN_TOKEN_RE.lastIndex = 0;
+  let m;
+  while ((m = FORTRAN_TOKEN_RE.exec(line)) !== null) {
+    if (m[0].length === 0) {
+      FORTRAN_TOKEN_RE.lastIndex++;
+      continue;
+    }
+    if (m.index > last) {
+      tokens.push({ text: line.slice(last, m.index), cls: null });
+    }
+    let cls = null;
+    if (m[1] !== undefined) cls = "str";
+    else if (m[2] !== undefined) cls = "cmt";
+    else if (m[3] !== undefined) cls = "num";
+    else if (m[4] !== undefined) cls = "kw";
+    tokens.push({ text: m[0], cls });
+    last = FORTRAN_TOKEN_RE.lastIndex;
+  }
+  if (last < line.length) {
+    tokens.push({ text: line.slice(last), cls: null });
+  }
+  return tokens.length ? tokens : [{ text: line, cls: null }];
+}
+
+function highlightFortran(code) {
+  return code.split("\n").map((line) => {
+    if (line.length > 0 && (line[0] === "C" || line[0] === "c" || line[0] === "*" || line[0] === "!")) {
+      return [{ text: line, cls: "cmt" }];
+    }
+    return highlightFortranLine(line);
+  });
+}
+
 function familyFor(language) {
   const norm = String(language || "").toLowerCase().replace(/^\./, "");
   if (COBOL_EXT_OR_IDS.has(norm)) return "cobol";
+  if (FORTRAN_EXT_OR_IDS.has(norm)) return "fortran";
   switch (language) {
     case "python":
     case "toml":
@@ -338,6 +392,9 @@ export function highlightCode(code, language) {
   if (familyFor(language) === "cobol") {
     return highlightCobol(code);
   }
+  if (familyFor(language) === "fortran") {
+    return highlightFortran(code);
+  }
   const re = getRegex(language);
   const rules = re ? rulesFor(familyFor(language)) : [];
 
@@ -383,5 +440,5 @@ export const HIGHLIGHT_LANGS = new Set([
   "python", "javascript", "jsx", "typescript", "tsx", "java", "c", "cpp",
   "go", "rust", "csharp", "json",
   "css", "scss", "less", "html", "xml", "markdown", "yaml",
-  "ini", "toml", "env", "bash", "batch", "powershell", "sql", "cobol",
+  "ini", "toml", "env", "bash", "batch", "powershell", "sql", "cobol", "fortran",
 ]);

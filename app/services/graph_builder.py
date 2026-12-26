@@ -252,11 +252,64 @@ def _resolve_cobol_import_to_file(
     return None
 
 
+def _build_fortran_lookup(file_infos: list[dict]) -> dict[str, Any]:
+    by_name: dict[str, str] = {}
+    by_stem: dict[str, list[str]] = {}
+    by_mod: dict[str, str] = {}
+    by_path_ci: dict[str, str] = {}
+    for info in file_infos:
+        if info.get("language_id") != "fortran":
+            continue
+        rel = info["file"]
+        p = PurePosixPath(rel)
+        by_path_ci[rel.upper()] = rel
+        by_name.setdefault(p.name.upper(), rel)
+        by_stem.setdefault(p.stem.upper(), []).append(rel)
+        if info.get("module"):
+            by_mod.setdefault(str(info["module"]).upper(), rel)
+        for cls in info.get("classes", []):
+            if cls.get("name") and cls.get("kind") in ("module", "submodule", "program", "block_data"):
+                by_mod.setdefault(str(cls["name"]).upper(), rel)
+    return {"by_name": by_name, "by_stem": by_stem, "by_mod": by_mod, "by_path_ci": by_path_ci}
+
+
+def _resolve_fortran_import_to_file(
+    imported: dict[str, Any],
+    source_file: str,
+    fortran_lookup: dict[str, Any],
+) -> str | None:
+    target = str(imported.get("module") or "").strip().replace("\\", "/")
+    if not target:
+        return None
+    norm = target.upper()
+    kind = imported.get("kind")
+    if kind == "use":
+        if norm in fortran_lookup["by_mod"]:
+            return fortran_lookup["by_mod"][norm]
+        candidates = fortran_lookup["by_stem"].get(norm, [])
+        return candidates[0] if candidates else None
+    if kind == "include":
+        src_parent = PurePosixPath(source_file).parent
+        rel_candidate = (src_parent / target).as_posix().upper() if str(src_parent) != "." else norm
+        if rel_candidate in fortran_lookup["by_path_ci"]:
+            return fortran_lookup["by_path_ci"][rel_candidate]
+        if norm in fortran_lookup["by_path_ci"]:
+            return fortran_lookup["by_path_ci"][norm]
+        base = PurePosixPath(target).name.upper()
+        if base in fortran_lookup["by_name"]:
+            return fortran_lookup["by_name"][base]
+        stem = PurePosixPath(target).stem.upper()
+        candidates = fortran_lookup["by_stem"].get(stem, [])
+        return candidates[0] if candidates else None
+    return None
+
+
 def _build_architecture_map(
     file_infos: list[dict],
     project_metadata: dict | None = None,
 ) -> Graph:
     cobol_lookup = _build_cobol_lookup(file_infos)
+    fortran_lookup = _build_fortran_lookup(file_infos)
     nodes_map: dict[str, Node] = {}
     edges_set: set[tuple[str, str]] = set()
 
@@ -296,6 +349,7 @@ def _build_architecture_map(
     dir_to_go_files: dict[str, list[str]] = {}
     go_prefixes = _go_module_prefixes(project_metadata)
     cobol_lookup = _build_cobol_lookup(file_infos)
+    fortran_lookup = _build_fortran_lookup(file_infos)
     for info in file_infos:
         rel = info["file"]
         path = PurePosixPath(rel)
@@ -327,6 +381,10 @@ def _build_architecture_map(
                 cf = _resolve_cobol_import_to_file(imported, cobol_lookup)
                 if cf and cf in file_to_dir:
                     target_dirs.append(file_to_dir[cf])
+            elif info.get("language_id") == "fortran" and imported.get("kind") in ("use", "include"):
+                ff = _resolve_fortran_import_to_file(imported, source_file, fortran_lookup)
+                if ff and ff in file_to_dir:
+                    target_dirs.append(file_to_dir[ff])
             elif itype == "include":
                 inc_file = _resolve_include_to_file(
                     source_file, mod, imported.get("include_kind"), file_set, basename_to_files
@@ -387,6 +445,7 @@ def _build_dependency_graph(
     dir_to_go_files: dict[str, list[str]] = {}
     go_prefixes = _go_module_prefixes(project_metadata)
     cobol_lookup = _build_cobol_lookup(file_infos)
+    fortran_lookup = _build_fortran_lookup(file_infos)
 
     for info in file_infos:
         if len(nodes_map) >= MAX_GRAPH_NODES:
@@ -429,6 +488,10 @@ def _build_dependency_graph(
                 cf = _resolve_cobol_import_to_file(imported, cobol_lookup)
                 if cf:
                     target_files.append(cf)
+            elif info.get("language_id") == "fortran" and imported.get("kind") in ("use", "include"):
+                ff = _resolve_fortran_import_to_file(imported, source_file, fortran_lookup)
+                if ff:
+                    target_files.append(ff)
             elif itype == "include":
                 inc_file = _resolve_include_to_file(
                     source_file, module, imported.get("include_kind"), file_set, basename_to_files

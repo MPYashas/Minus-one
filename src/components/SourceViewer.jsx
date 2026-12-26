@@ -30,11 +30,15 @@ import { Badge, Button, Skeleton } from "./ui/Primitives";
 import { useToast } from "./ui/ToastProvider";
 
 const COBOL_EXT_RE = /\.(?:cob|cbl|cpy|pco|cobol)$/i;
+const FORTRAN_EXT_RE = /\.(?:f|for|f77|f90|f95|f03|f08|pf)$/i;
 
 function resolveViewerLanguage(path, rawLanguage) {
   const lang = String(rawLanguage || "").trim();
   if (COBOL_EXT_RE.test(path || "") || /^(?:cobol|cob|cbl|cpy|pco)$/i.test(lang)) {
     return { highlightLang: "cobol", displayLabel: "COBOL" };
+  }
+  if (FORTRAN_EXT_RE.test(path || "") || /^(?:fortran|f|for|f77|f90|f95|f03|f08|pf)$/i.test(lang)) {
+    return { highlightLang: "fortran", displayLabel: "Fortran" };
   }
   return { highlightLang: lang, displayLabel: lang };
 }
