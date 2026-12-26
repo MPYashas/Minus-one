@@ -232,6 +232,12 @@ def _add_unique(target: list[str], value: str) -> None:
         target.append(value)
 
 
+_IF_STMT_RE = re.compile(r"^\s*(?:ELSE\s+IF|IF)\s*\((.+)\)\s*(?:THEN)?\s*$", re.IGNORECASE)
+_ELSE_STMT_RE = re.compile(r"^\s*ELSE\s*$", re.IGNORECASE)
+_DO_STMT_RE = re.compile(r"^\s*DO\b(.*)$", re.IGNORECASE)
+_RET_STOP_RE = re.compile(r"^\s*(RETURN|STOP)\b(.*)$", re.IGNORECASE)
+
+
 def parse_file(filepath: Path, repo_root: Path) -> dict[str, Any]:
     """Parse a fixed-form or free-form Fortran file into the normalized MinusOne schema."""
     try:
@@ -252,6 +258,21 @@ def parse_file(filepath: Path, repo_root: Path) -> dict[str, Any]:
             parse_error=str(exc),
         )
 
+    is_fixed = filepath.suffix.lower() in FORTRAN_FIXED_EXTS
+    return parse_fortran_source(text, rel_path, is_fixed=is_fixed)
+
+
+def parse_fortran_source(
+    text: str,
+    rel_path: str,
+    *,
+    is_fixed: bool | None = None,
+) -> dict[str, Any]:
+    """Parse Fortran source text (fixed-form or free-form) into normalized schema."""
+    module_fallback = Path(rel_path).stem.upper()
+    if is_fixed is None:
+        is_fixed = Path(rel_path).suffix.lower() in FORTRAN_FIXED_EXTS
+
     if not text.strip():
         return empty_parse_result(
             rel_path,
@@ -261,7 +282,6 @@ def parse_file(filepath: Path, repo_root: Path) -> dict[str, Any]:
             empty_file=True,
         )
 
-    is_fixed = filepath.suffix.lower() in FORTRAN_FIXED_EXTS
     logical_lines = _preprocess_fixed(text) if is_fixed else _preprocess_free(text)
     if not logical_lines:
         return empty_parse_result(
@@ -284,7 +304,9 @@ def parse_file(filepath: Path, repo_root: Path) -> dict[str, Any]:
     seen_imports: set[tuple[str, int, str]] = set()
     declared_arrays: set[str] = set()
     module_calls: list[str] = []
+    module_control_flow: list[dict[str, Any]] = []
     has_program_unit = False
+    program_cls: dict[str, Any] | None = None
 
     def _close_proc(end_line: int) -> None:
         nonlocal active_proc
@@ -309,6 +331,11 @@ def parse_file(filepath: Path, repo_root: Path) -> dict[str, Any]:
             _add_unique(active_proc["calls"], norm)
         else:
             _add_unique(module_calls, norm)
+
+    def _record_step(step: dict[str, Any]) -> None:
+        target_cf = active_proc["control_flow"] if active_proc is not None else module_control_flow
+        if len(target_cf) < 120:
+            target_cf.append(step)
 
     for line_no, stmt in logical_lines:
         # Handle semicolon-separated statements on a single line
@@ -379,6 +406,8 @@ def parse_file(filepath: Path, repo_root: Path) -> dict[str, Any]:
                     "kind": unit_kind.lower(),
                     "methods": [],
                 }
+                if unit_kind == "PROGRAM":
+                    program_cls = cls
                 result["classes"].append(cls)
                 container_stack.append(cls)
                 if result["module"] == module_fallback:
@@ -448,6 +477,7 @@ def parse_file(filepath: Path, repo_root: Path) -> dict[str, Any]:
                     "end_line": line_no,
                     "params": params,
                     "calls": [],
+                    "control_flow": [],
                     "kind": pkind,
                     "class_name": parent_name,
                 }
@@ -503,9 +533,38 @@ def parse_file(filepath: Path, repo_root: Path) -> dict[str, Any]:
                     })
                 continue
 
-            # 7. CALL statements and lightweight function-call detection
+            # 7. Control-flow statements (IF/ELSE, DO, RETURN/STOP) and CALL detection
+            if_m = _IF_STMT_RE.match(sub_stmt)
+            if if_m:
+                _record_step({
+                    "type": "condition",
+                    "label": f"IF ({if_m.group(1).strip()[:56]})",
+                    "line": line_no,
+                })
+            elif _ELSE_STMT_RE.match(sub_stmt):
+                _record_step({"type": "condition", "label": "ELSE", "line": line_no})
+            elif (do_m := _DO_STMT_RE.match(sub_stmt)):
+                _record_step({
+                    "type": "loop",
+                    "label": f"DO {do_m.group(1).strip()[:56]}".strip(),
+                    "line": line_no,
+                })
+            elif (ret_m := _RET_STOP_RE.match(sub_stmt)):
+                _record_step({
+                    "type": "return",
+                    "label": f"{ret_m.group(1).upper()} {ret_m.group(2).strip()[:40]}".strip(),
+                    "line": line_no,
+                })
+
             for call_m in _CALL_STMT_RE.finditer(sub_stmt):
-                _record_call(call_m.group(1))
+                cname = call_m.group(1).upper()
+                _record_call(cname)
+                _record_step({
+                    "type": "function_call",
+                    "label": f"CALL {cname}",
+                    "call_name": cname,
+                    "line": line_no,
+                })
 
             for fn_call_m in _FN_CALL_RE.finditer(sub_stmt):
                 cname = fn_call_m.group(1).upper()
@@ -521,6 +580,12 @@ def parse_file(filepath: Path, repo_root: Path) -> dict[str, Any]:
         top = container_stack.pop()
         top["end_line"] = max(top["line"], last_line)
 
+    if program_cls is not None:
+        if module_calls:
+            program_cls["calls"] = list(module_calls)
+        if module_control_flow:
+            program_cls["control_flow"] = list(module_control_flow)
+
     if module_calls and not result["functions"]:
         fallback_name = result["module"] or module_fallback
         result["functions"].append({
@@ -530,6 +595,7 @@ def parse_file(filepath: Path, repo_root: Path) -> dict[str, Any]:
             "end_line": last_line,
             "params": [],
             "calls": module_calls,
+            "control_flow": module_control_flow,
             "kind": "program",
             "class_name": None,
         })

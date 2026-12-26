@@ -20,10 +20,11 @@ class JavaLanguageParser(BaseLanguageParser):
         "knowledge": True,
         "call_graph": True,
         "workflow": True,
-        "dataflow": False,
+        "dataflow": True,
         "source_navigation": True,
         "simplification": True,
     }
+    capability_levels = {k: "approximate" for k in capabilities}
 
     def parse(self, filepath: Path, repo_root: Path) -> dict[str, Any]:
         return parse_java_file(filepath, repo_root)

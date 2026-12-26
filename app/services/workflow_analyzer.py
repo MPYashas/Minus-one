@@ -16,8 +16,10 @@ from typing import Any
 from app.models.schemas import AnalysisResult
 from app.services.parsers.c_cpp_common import C_EXTS, CPP_EXTS, is_cpp_header
 from app.services.parsers.c_parser import parse_c_source
+from app.services.parsers.cobol_parser import COBOL_EXTS
 from app.services.parsers.cpp_parser import parse_cpp_source
 from app.services.parsers.csharp_parser import CSHARP_EXTS, parse_csharp_source
+from app.services.parsers.fortran_parser import FORTRAN_EXTS, parse_fortran_source
 from app.services.parsers.go_parser import GO_EXTS, parse_go_source
 from app.services.parsers.java_parser import parse_java_source
 from app.services.parsers.rust_parser import RUST_EXTS, parse_rust_source
@@ -230,6 +232,8 @@ class _RepoSymbolTable:
         self._go_files: list[str] = []
         self._rust_files: list[str] = []
         self._csharp_files: list[str] = []
+        self._fortran_files: list[str] = []
+        self._cobol_files: list[str] = []
 
         self._parse_all()
 
@@ -274,6 +278,12 @@ class _RepoSymbolTable:
             elif lower.endswith(CSHARP_EXTS):
                 self.languages.add("C#")
                 self._csharp_files.append(rel_path)
+            elif lower.endswith(FORTRAN_EXTS):
+                self.languages.add("FORTRAN")
+                self._fortran_files.append(rel_path)
+            elif lower.endswith(COBOL_EXTS):
+                self.languages.add("COBOL")
+                self._cobol_files.append(rel_path)
 
     def _parse_python_file(self, rel_path: str, source: str) -> None:
         module_path = rel_path.replace("/", ".").removesuffix(".py")
@@ -2218,7 +2228,7 @@ def _build_ts_lang_workflows(
             }
             if depth == 0:
                 entry_id = add_node(
-                    "entry",
+                    "start",
                     f"{fdict['name']}({', '.join(fdict.get('params', [])[:4])})",
                     fpath,
                     fdict["line"],
@@ -2228,7 +2238,7 @@ def _build_ts_lang_workflows(
                 )
                 prev_id = entry_id
 
-            steps = fdict.get("control_flow") or []
+            steps = list(fdict.get("control_flow") or [])
             if not steps and fdict.get("calls"):
                 for cname in fdict["calls"][:12]:
                     steps.append({"type": "function_call", "label": f"{cname}()", "call_name": cname, "line": fdict["line"]})
@@ -2248,7 +2258,7 @@ def _build_ts_lang_workflows(
                 nid = add_node(stype, step.get("label") or stype, fpath, sline, sline, fqn, depth)
                 if nid is None:
                     break
-                add_edge(prev_id, nid, "control_flow")
+                add_edge(prev_id, nid, "sequential")
                 prev_id = nid
 
                 if stype == "function_call" and depth < 1:
@@ -2268,12 +2278,24 @@ def _build_ts_lang_workflows(
                                 is_cross_module=(tfpath != fpath),
                             )
                             if call_nid:
-                                add_edge(nid, call_nid, "call")
+                                add_edge(nid, call_nid, "function_call")
                                 expand(tfpath, tdict, call_nid, depth + 1)
             return prev_id
 
         visited_fqns.add(fn["fqn"])
-        expand(rel_path, fn, None, 0)
+        last_id = expand(rel_path, fn, None, 0)
+        if last_id is not None and not truncated:
+            end_id = add_node(
+                "end",
+                f"End {fn['name']}",
+                rel_path,
+                fn["end_line"],
+                fn["end_line"],
+                fn["fqn"],
+                0,
+            )
+            if end_id:
+                add_edge(last_id, end_id, "sequential")
 
         display_name = fn["name"]
         if fn.get("parent_class"):
@@ -2303,6 +2325,248 @@ def _build_ts_lang_workflows(
             "data_flows": [],
             "involved_functions": list(involved.values()),
             "analysis_note": ANALYSIS_NOTE,
+        })
+
+    return workflows
+
+
+def _build_fortran_workflows(
+    table: Any,
+    start_index: int = 1,
+) -> list[dict[str, Any]]:
+    """Build approximate static workflows for Fortran PROGRAM, SUBROUTINE, and FUNCTION units."""
+    fn_defs: list[tuple[str, dict[str, Any]]] = []
+    by_name: dict[str, list[tuple[str, dict[str, Any]]]] = {}
+    module_by_file: dict[str, str] = {}
+
+    for rel_path in sorted(table._fortran_files):
+        if len(fn_defs) >= MAX_FILES_ANALYZED:
+            break
+        src = table.sources.get(rel_path, "")
+        parsed = parse_fortran_source(src, rel_path)
+        module_by_file[rel_path] = parsed.get("module") or rel_path
+        if parsed.get("parse_error"):
+            table.diagnostics.append({"file": rel_path, "error": parsed["parse_error"]})
+        for cls in parsed.get("classes", []):
+            if cls.get("kind") == "program" and (cls.get("calls") or cls.get("control_flow")):
+                prog_item = (rel_path, {
+                    "name": cls["name"],
+                    "fqn": cls["fqn"],
+                    "line": cls["line"],
+                    "end_line": cls["end_line"],
+                    "params": [],
+                    "calls": cls.get("calls") or [],
+                    "control_flow": cls.get("control_flow") or [],
+                    "kind": "program",
+                })
+                fn_defs.append(prog_item)
+                by_name.setdefault(cls["name"].upper(), []).append(prog_item)
+        for fn in parsed.get("functions", []):
+            item = (rel_path, fn)
+            fn_defs.append(item)
+            by_name.setdefault(fn["name"].upper(), []).append(item)
+
+    if not fn_defs:
+        return []
+
+    entries = [
+        (p, fn, "main_entry")
+        for p, fn in fn_defs
+        if fn.get("kind") == "program"
+    ]
+    if not entries:
+        ranked = sorted(
+            fn_defs,
+            key=lambda it: (len(it[1].get("calls") or []) + len(it[1].get("control_flow") or [])),
+            reverse=True,
+        )
+        entries = [(p, fn, "function") for p, fn in ranked[:12]]
+
+    workflows: list[dict[str, Any]] = []
+    wf_idx = start_index
+
+    for rel_path, fn, kind in entries:
+        if len(workflows) >= MAX_WORKFLOWS:
+            break
+        wf_id = f"wf_{wf_idx:02d}"
+        wf_idx += 1
+        nodes: list[dict[str, Any]] = []
+        edges: list[dict[str, Any]] = []
+        involved: dict[str, dict[str, Any]] = {}
+        has_branches = False
+        has_loops = False
+        calls_count = 0
+        truncated = False
+        node_seq = 0
+        edge_seq = 0
+
+        def next_nid() -> str:
+            nonlocal node_seq
+            node_seq += 1
+            return f"{wf_id}_n{node_seq}"
+
+        def next_eid() -> str:
+            nonlocal edge_seq
+            edge_seq += 1
+            return f"{wf_id}_e{edge_seq}"
+
+        def add_node(
+            ntype: str,
+            label: str,
+            fpath: str,
+            line_start: int,
+            line_end: int,
+            fqn: str,
+            depth: int,
+            *,
+            is_cross_module: bool = False,
+        ) -> str | None:
+            nonlocal truncated
+            if len(nodes) >= MAX_NODES_PER_WORKFLOW:
+                truncated = True
+                return None
+            nid = next_nid()
+            nodes.append({
+                "id": nid,
+                "type": ntype,
+                "label": _truncate(label),
+                "file": fpath,
+                "line_start": line_start,
+                "line_end": line_end,
+                "function": fqn,
+                "module": module_by_file.get(fpath, fpath),
+                "is_cross_module": is_cross_module,
+                "is_external": False,
+                "abstraction_level": "high" if depth == 0 else "detail",
+                "depth": depth,
+                "inputs": [],
+                "outputs": [],
+                "metadata": {
+                    "code_snippet": table.get_snippet(fpath, line_start, min(line_end, line_start + 3)),
+                    "confidence": "approximate",
+                },
+            })
+            return nid
+
+        def add_edge(src: str | None, dst: str | None, etype: str) -> None:
+            nonlocal truncated
+            if not src or not dst or src == dst:
+                return
+            if len(edges) >= MAX_EDGES_PER_WORKFLOW:
+                truncated = True
+                return
+            edges.append({
+                "id": next_eid(),
+                "source": src,
+                "target": dst,
+                "type": etype,
+                "label": "",
+            })
+
+        visited_fqns: set[str] = set()
+
+        def expand(fpath: str, fdict: dict[str, Any], prev_id: str | None, depth: int) -> str | None:
+            nonlocal has_branches, has_loops, calls_count
+            fqn = fdict["fqn"]
+            involved[fqn] = {
+                "fqn": fqn,
+                "name": fdict["name"],
+                "file": fpath,
+                "line_start": fdict["line"],
+                "line_end": fdict["end_line"],
+            }
+            if depth == 0:
+                prev_id = add_node(
+                    "start",
+                    f"{fdict['name']}({', '.join(fdict.get('params', [])[:4])})",
+                    fpath,
+                    fdict["line"],
+                    fdict["end_line"],
+                    fqn,
+                    depth,
+                )
+
+            steps = list(fdict.get("control_flow") or [])
+            if not steps and fdict.get("calls"):
+                for cname in fdict["calls"][:12]:
+                    steps.append({"type": "function_call", "label": f"CALL {cname}", "call_name": cname, "line": fdict["line"]})
+
+            for step in steps[:MAX_NODES_PER_WORKFLOW]:
+                stype = step.get("type", "step")
+                sline = step.get("line") or fdict["line"]
+                if stype == "condition":
+                    has_branches = True
+                elif stype == "loop":
+                    has_loops = True
+                elif stype == "function_call":
+                    calls_count += 1
+
+                nid = add_node(stype, step.get("label") or stype, fpath, sline, sline, fqn, depth)
+                if nid is None:
+                    break
+                add_edge(prev_id, nid, "sequential")
+                prev_id = nid
+
+                if stype == "function_call" and depth < 1:
+                    cname = (step.get("call_name") or "").upper()
+                    if cname and cname in by_name:
+                        tfpath, tdict = by_name[cname][0]
+                        if tdict["fqn"] not in visited_fqns:
+                            visited_fqns.add(tdict["fqn"])
+                            call_nid = add_node(
+                                "function_call",
+                                f"{tdict['name']}()",
+                                tfpath,
+                                tdict["line"],
+                                tdict["end_line"],
+                                tdict["fqn"],
+                                depth + 1,
+                                is_cross_module=(tfpath != fpath),
+                            )
+                            if call_nid:
+                                add_edge(nid, call_nid, "function_call")
+                                expand(tfpath, tdict, call_nid, depth + 1)
+            return prev_id
+
+        visited_fqns.add(fn["fqn"])
+        last_id = expand(rel_path, fn, None, 0)
+        if last_id is not None and not truncated:
+            end_id = add_node(
+                "end",
+                f"End {fn['name']}",
+                rel_path,
+                fn["end_line"],
+                fn["end_line"],
+                fn["fqn"],
+                0,
+            )
+            if end_id:
+                add_edge(last_id, end_id, "sequential")
+
+        workflows.append({
+            "id": wf_id,
+            "name": fn["name"],
+            "entry_point": fn["name"],
+            "entry_kind": kind,
+            "file": rel_path,
+            "line_start": fn["line"],
+            "line_end": fn["end_line"],
+            "language": "FORTRAN",
+            "module": module_by_file.get(rel_path, rel_path),
+            "node_count": len(nodes),
+            "edge_count": len(edges),
+            "functions_involved": len(involved),
+            "calls_count": calls_count,
+            "has_branches": has_branches,
+            "has_loops": has_loops,
+            "has_exceptions": False,
+            "truncated": truncated,
+            "description": f"Approximate Fortran execution flow starting at {fn['name']} in {PurePosixPath(rel_path).name}",
+            "nodes": nodes,
+            "edges": edges,
+            "data_flows": [],
+            "involved_functions": list(involved.values()),
+            "analysis_note": f"{ANALYSIS_NOTE} (Approximate lexical Fortran extraction.)",
         })
 
     return workflows
@@ -2403,6 +2667,21 @@ def analyze_workflows(
             workflows_detail.append(wf)
             for inv in wf["involved_functions"]:
                 involved_fn_fqns.add(inv["fqn"])
+
+    if table._fortran_files:
+        fort_wfs = _build_fortran_workflows(table, start_index=len(workflows_detail) + 1)
+        for wf in fort_wfs:
+            if len(workflows_detail) >= MAX_WORKFLOWS:
+                break
+            workflows_detail.append(wf)
+            for inv in wf["involved_functions"]:
+                involved_fn_fqns.add(inv["fqn"])
+
+    if table._cobol_files:
+        table.diagnostics.append({
+            "file": table._cobol_files[0],
+            "error": "COBOL workflow analysis is not supported in this version.",
+        })
 
     if not workflows_detail and table._js_files:
         workflows_detail = _build_js_fallback_workflows(table)

@@ -21,9 +21,19 @@ class CppLanguageParser(BaseLanguageParser):
         "knowledge": True,
         "call_graph": True,
         "workflow": True,
-        "dataflow": False,
+        "dataflow": True,
         "source_navigation": True,
         "simplification": True,
+    }
+    capability_levels = {
+        "architecture": "native_ast",
+        "dependency": "native_ast",
+        "knowledge": "native_ast",
+        "call_graph": "native_ast",
+        "workflow": "approximate",
+        "dataflow": "approximate",
+        "source_navigation": "native_ast",
+        "simplification": "native_ast",
     }
 
     def parse(self, filepath: Path, repo_root: Path) -> dict[str, Any]:

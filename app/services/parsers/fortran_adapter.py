@@ -19,11 +19,12 @@ class FortranLanguageParser(BaseLanguageParser):
         "dependency": True,
         "knowledge": True,
         "call_graph": True,
-        "workflow": False,
-        "dataflow": False,
+        "workflow": True,
+        "dataflow": True,
         "source_navigation": True,
         "simplification": True,
     }
+    capability_levels = {k: "approximate" for k in capabilities}
 
     def parse(self, filepath: Path, repo_root: Path) -> dict[str, Any]:
         return parse_fortran_file(filepath, repo_root)

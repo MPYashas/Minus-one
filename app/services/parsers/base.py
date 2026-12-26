@@ -51,6 +51,7 @@ class BaseLanguageParser(ABC):
         "source_navigation": True,
         "simplification": True,
     }
+    capability_levels: dict[str, str] = {}
 
     def supports_file(self, filepath: Path) -> bool:
         return filepath.suffix.lower() in self.extensions
@@ -60,10 +61,15 @@ class BaseLanguageParser(ABC):
         """Parse ``filepath`` and return the normalized MinusOne file analysis dict."""
 
     def describe(self) -> dict[str, Any]:
+        levels = dict(self.capability_levels) if self.capability_levels else {
+            k: ("approximate" if v else "unsupported")
+            for k, v in self.capabilities.items()
+        }
         return {
             "id": self.language_id,
             "name": self.display_name,
             "extensions": list(self.extensions),
             "supported": self.supported,
             "capabilities": dict(self.capabilities),
+            "capability_levels": levels,
         }

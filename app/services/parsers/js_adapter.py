@@ -14,12 +14,27 @@ class _BaseJsLikeParser(BaseLanguageParser):
         "architecture": True,
         "dependency": True,
         "knowledge": True,
-        "call_graph": False,
+        "call_graph": True,
         "workflow": True,
-        "dataflow": False,
+        "dataflow": True,
         "source_navigation": True,
         "simplification": True,
     }
+    capability_levels = {
+        "architecture": "native_ast",
+        "dependency": "native_ast",
+        "knowledge": "native_ast",
+        "call_graph": "native_ast",
+        "workflow": "approximate",
+        "dataflow": "approximate",
+        "source_navigation": "native_ast",
+        "simplification": "native_ast",
+    }
+
+    def describe(self) -> dict[str, Any]:
+        info = super().describe()
+        info["capability_levels"] = dict(self.capability_levels)
+        return info
 
     def parse(self, filepath: Path, repo_root: Path) -> dict[str, Any]:
         rel_path = filepath.relative_to(repo_root).as_posix()
@@ -54,7 +69,7 @@ class _BaseJsLikeParser(BaseLanguageParser):
         result["package"] = module_path.rsplit(".", 1)[0] if "." in module_path else None
         result["language"] = self.display_name
         result["language_id"] = self.language_id
-        result["parse_error"] = None
+        result.setdefault("parse_error", None)
         result["empty_file"] = False
         return result
 

@@ -40,6 +40,68 @@ def build_graphs(
     )
 
 
+_JS_LIKE_LANGS = frozenset({"javascript", "jsx", "typescript", "tsx"})
+_JS_RESOLVE_EXTS = (".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs")
+
+
+def _resolve_js_import_to_file(
+    source_file: str,
+    specifier: str,
+    file_set: set[str],
+) -> str | None:
+    """Resolve a relative JS/JSX/TS/TSX import specifier within the repository root."""
+    raw = (specifier or "").strip().replace("\\", "/")
+    if not raw.startswith(("./", "../")):
+        return None
+
+    src_parts = PurePosixPath(source_file).parent.parts
+    if src_parts == (".",):
+        src_parts = ()
+
+    stack: list[str] = list(src_parts)
+    for part in PurePosixPath(raw).parts:
+        if part in ("", "."):
+            continue
+        if part == "..":
+            if not stack:
+                # Never resolve outside repository root
+                return None
+            stack.pop()
+        else:
+            stack.append(part)
+
+    if not stack:
+        return None
+    norm = "/".join(stack)
+
+    # 1. Exact path match
+    if norm in file_set:
+        return norm
+
+    # 2. TypeScript ESM-style `.js` / `.jsx` specifier pointing to `.ts` / `.tsx`
+    for src_ext, ts_alts in ((".js", (".ts", ".tsx")), (".jsx", (".tsx", ".ts")), (".mjs", (".mts", ".ts")), (".cjs", (".cts", ".ts"))):
+        if norm.endswith(src_ext):
+            stem = norm[: -len(src_ext)]
+            for alt in ts_alts:
+                cand = f"{stem}{alt}"
+                if cand in file_set:
+                    return cand
+
+    # 3. Extensionless file import
+    for ext in _JS_RESOLVE_EXTS:
+        cand = f"{norm}{ext}"
+        if cand in file_set:
+            return cand
+
+    # 4. Directory import with index file
+    for ext in _JS_RESOLVE_EXTS:
+        cand = f"{norm}/index{ext}"
+        if cand in file_set:
+            return cand
+
+    return None
+
+
 def _go_module_prefixes(project_metadata: dict | None) -> list[tuple[str, str]]:
     if not project_metadata:
         return []
@@ -403,6 +465,10 @@ def _build_architecture_map(
                 for ru in _resolve_rust_use_to_files(source_file, mod, file_set):
                     if ru in file_to_dir:
                         target_dirs.append(file_to_dir[ru])
+            elif info.get("language_id") in _JS_LIKE_LANGS and mod.startswith(("./", "../")):
+                jf = _resolve_js_import_to_file(source_file, mod, file_set)
+                if jf and jf in file_set and jf in file_to_dir:
+                    target_dirs.append(file_to_dir[jf])
             elif imported.get("wildcard") and mod in package_to_dirs:
                 target_dirs.extend(sorted(package_to_dirs[mod]))
             else:
@@ -506,6 +572,10 @@ def _build_dependency_graph(
                     target_files.append(rm)
             elif itype == "rust_use":
                 target_files.extend(_resolve_rust_use_to_files(source_file, module, file_set))
+            elif info.get("language_id") in _JS_LIKE_LANGS and module.startswith(("./", "../")):
+                jf = _resolve_js_import_to_file(source_file, module, file_set)
+                if jf:
+                    target_files.append(jf)
             elif imported.get("wildcard") and module in package_to_files:
                 target_files.extend(package_to_files[module])
             else:
@@ -579,6 +649,26 @@ def _build_knowledge_graph(file_infos: list[dict]) -> Graph:
     edge_keys: set[tuple[str, str, str]] = set()
     all_symbols: dict[str, str] = {}
     local_symbols: dict[tuple[str, str], str] = {}
+    method_owner_symbols: dict[str, str] = {}
+    file_import_bindings: dict[tuple[str, str], tuple[str, str]] = {}
+    file_set_kg = {info["file"] for info in file_infos}
+
+    for info in file_infos:
+        if info.get("language_id") not in _JS_LIKE_LANGS:
+            continue
+        src_f = info["file"]
+        for imp in info.get("imports", []):
+            mod = imp.get("module", "")
+            if not mod.startswith(("./", "../")):
+                continue
+            target_f = _resolve_js_import_to_file(src_f, mod, file_set_kg)
+            if not target_f:
+                continue
+            for b in imp.get("bindings") or []:
+                local_name = b.get("local")
+                imported_name = b.get("imported")
+                if local_name and imported_name:
+                    file_import_bindings[(src_f, local_name)] = (target_f, imported_name)
 
     def add_node(node: Node) -> bool:
         if node.id in nodes_map:
@@ -651,7 +741,13 @@ def _build_knowledge_graph(file_infos: list[dict]) -> Graph:
             add_edge(file_id, fqn, "defines")
             for base in cls.get("bases", [])[:32]:
                 add_edge(fqn, f"ref:{base[:512]}", "inherits")
+            for call in cls.get("calls", [])[:32]:
+                add_edge(fqn, f"ref:{call[:512]}", "calls")
             for method in cls.get("methods", [])[:32]:
+                mname = method["name"][:256]
+                if mname != "constructor":
+                    method_owner_symbols.setdefault(mname, fqn)
+                    all_symbols.setdefault(f"{cls['name']}.{mname}"[:512], fqn)
                 for call in method.get("calls", [])[:32]:
                     add_edge(fqn, f"ref:{call[:512]}", "calls")
                 if len(edge_keys) >= MAX_GRAPH_EDGES:
@@ -738,18 +834,44 @@ def _build_knowledge_graph(file_infos: list[dict]) -> Graph:
             break
 
     resolved_edges = []
+    seen_resolved: set[tuple[str, str, str]] = set()
     for source, target, edge_type in sorted(edge_keys):
         if target.startswith("ref:"):
             ref_name = target[4:]
             source_file = nodes_map[source].metadata.get("file") if source in nodes_map else None
             resolved_target = (
                 local_symbols.get((source_file, ref_name)) if source_file else None
-            ) or all_symbols.get(ref_name)
+            )
+            if resolved_target is None and source_file:
+                binding = file_import_bindings.get((source_file, ref_name))
+                if binding:
+                    tgt_file, imp_name = binding
+                    if imp_name != "default":
+                        resolved_target = local_symbols.get((tgt_file, imp_name))
+                    if resolved_target is None:
+                        # Fallback to first matching class/function in target file for default imports
+                        for (f_key, _sym_name), sym_fqn in local_symbols.items():
+                            if f_key == tgt_file and sym_fqn in nodes_map and nodes_map[sym_fqn].type in ("function", "class"):
+                                resolved_target = sym_fqn
+                                break
+            if resolved_target is None:
+                resolved_target = all_symbols.get(ref_name)
+            if resolved_target is None and "." in ref_name:
+                # Member call fallback: `obj.method` -> `method` if unambiguous class method or function
+                member_name = ref_name.rsplit(".", 1)[-1]
+                resolved_target = (
+                    (local_symbols.get((source_file, member_name)) if source_file else None)
+                    or all_symbols.get(member_name)
+                    or method_owner_symbols.get(member_name)
+                )
             if resolved_target is None:
                 continue
             target = resolved_target
         if source in nodes_map and target in nodes_map:
-            resolved_edges.append(Edge(source=source, target=target, type=edge_type))
+            rkey = (source, target, edge_type)
+            if rkey not in seen_resolved:
+                seen_resolved.add(rkey)
+                resolved_edges.append(Edge(source=source, target=target, type=edge_type))
 
     return Graph(nodes=list(nodes_map.values()), edges=resolved_edges)
 

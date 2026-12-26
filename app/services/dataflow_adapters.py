@@ -288,7 +288,7 @@ def _normalize_functions_from_parse_info(
             name = str(f.get("name") or "").strip()
             if not name:
                 continue
-            ls = int(f.get("line_start") or 1)
+            ls = int(f.get("line_start") or f.get("line") or 1)
             le = int(f.get("line_end") or ls)
             if le <= ls and ls - 1 < len(lines):
                 le = _find_block_end(lines, ls - 1) + 1

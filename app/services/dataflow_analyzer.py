@@ -1042,12 +1042,19 @@ def analyze_dataflow(
     function_summaries.sort(key=lambda f: (-f["edge_count"], f["file"], f["line_start"]))
 
     diagnostics = list(table.diagnostics)
+    has_cobol = any(p.lower().endswith((".cob", ".cbl", ".cpy", ".pco", ".cobol")) for p in sources)
+    if has_cobol:
+        diagnostics.append({
+            "file": "",
+            "error": "COBOL data-flow analysis is not supported in this version.",
+        })
     if not function_summaries and sources:
         diagnostics.append({
             "file": "",
             "error": (
                 "No data-flow functions were extracted from the repository files. "
-                "Supported languages: Python, JavaScript, TypeScript, Java, Go, Rust, C#, C, and C++."
+                "Supported languages: Python, JavaScript, TypeScript, Java, Go, Rust, C#, C, C++, and Fortran. "
+                "COBOL data-flow analysis is not supported in this version."
             ),
         })
 

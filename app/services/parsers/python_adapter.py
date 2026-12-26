@@ -25,6 +25,7 @@ class PythonLanguageParser(BaseLanguageParser):
         "source_navigation": True,
         "simplification": True,
     }
+    capability_levels = {k: "native_ast" for k in capabilities}
 
     def parse(self, filepath: Path, repo_root: Path) -> dict[str, Any]:
         rel_path = filepath.relative_to(repo_root).as_posix()
