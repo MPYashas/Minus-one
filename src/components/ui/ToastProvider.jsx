@@ -57,7 +57,7 @@ export function ToastProvider({ children }) {
               ? "text-emerald-300"
               : t.variant === "error"
               ? "text-rose-300"
-              : "text-[#A9B8C2]";
+              : "text-[#8B949E]";
           return (
             <div
               key={t.id}
@@ -67,13 +67,13 @@ export function ToastProvider({ children }) {
               role="status"
             >
               <Icon className={`h-4 w-4 shrink-0 ${iconColor}`} strokeWidth={1.9} />
-              <span className="flex-1 text-xs font-medium text-[#FFF3E5]">
+              <span className="flex-1 text-xs font-medium text-[#E6EDF3]">
                 {t.message}
               </span>
               <button
                 type="button"
                 onClick={() => dismiss(t.id)}
-                className="cursor-pointer rounded-md p-1 text-[#8295A2] transition-colors hover:bg-[#263744] hover:text-[#FFF3E5]"
+                className="cursor-pointer rounded-md p-1 text-[#6E7681] transition-colors hover:bg-[#171E27] hover:text-[#E6EDF3]"
                 aria-label="Dismiss notification"
               >
                 <X className="h-3.5 w-3.5" />

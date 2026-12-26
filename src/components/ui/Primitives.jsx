@@ -67,13 +67,13 @@ export function Button({
 
   const variants = {
     primary:
-      "mo-btn-sheen bg-[#344956] text-[#FFF3E5] border border-[#496373] hover:bg-[#3F5766] hover:border-cyan-300/45 active:scale-[0.98] shadow-sm disabled:opacity-45 disabled:pointer-events-none",
+      "mo-btn-sheen bg-[#2EA09E] text-[#0B0F14] border border-[#2EA09E] hover:bg-[#38B5B3] hover:border-[#38B5B3] active:scale-[0.98] shadow-sm disabled:opacity-45 disabled:pointer-events-none",
     secondary:
-      "bg-[#0C1E2A] text-[#FFF3E5] border border-[#344956] hover:bg-[#263744] hover:border-[#A9B8C2]/45 active:scale-[0.98] disabled:opacity-45 disabled:pointer-events-none",
+      "bg-[#171E27] text-[#E6EDF3] border border-[#232D3A] hover:bg-[#1F2936] hover:border-[#8B949E]/45 active:scale-[0.98] disabled:opacity-45 disabled:pointer-events-none",
     ghost:
-      "bg-transparent text-[#A9B8C2] border border-[#344956]/70 hover:bg-[#263744] hover:text-[#FFF3E5] hover:border-[#344956] active:scale-[0.98] disabled:opacity-45 disabled:pointer-events-none",
+      "bg-transparent text-[#8B949E] border border-[#232D3A] hover:bg-[#171E27] hover:text-[#E6EDF3] hover:border-[#232D3A] active:scale-[0.98] disabled:opacity-45 disabled:pointer-events-none",
     subtle:
-      "bg-[#071721] text-[#A9B8C2] border border-[#344956] hover:bg-[#263744] hover:text-[#FFF3E5] active:scale-[0.98] disabled:opacity-45 disabled:pointer-events-none",
+      "bg-[#0B0F14] text-[#8B949E] border border-[#232D3A] hover:bg-[#171E27] hover:text-[#E6EDF3] active:scale-[0.98] disabled:opacity-45 disabled:pointer-events-none",
   };
 
   return (
@@ -81,22 +81,22 @@ export function Button({
       ref={setRef}
       {...(magnetic ? magneticProps : {})}
       disabled={disabled || loading}
-      className={`inline-flex cursor-pointer items-center justify-center gap-2 font-semibold transition-all duration-150 focus-visible:ring-2 focus-visible:ring-cyan-300/75 focus-visible:outline-none ${
+      className={`inline-flex cursor-pointer items-center justify-center gap-2 font-semibold transition-all duration-150 focus-visible:ring-2 focus-visible:ring-[#2EA09E]/75 focus-visible:outline-none ${
         sizes[size] || sizes.md
-      } ${variants[variant]} ${success ? "mo-success-pulse border-teal-400/65" : ""} ${className}`}
+      } ${variants[variant]} ${success ? "mo-success-pulse border-[#2EA09E]" : ""} ${className}`}
       {...props}
     >
       {loading ? (
         <>
           <CrossfadeIcon stateKey="btn-loading">
-            <Loader2 className="h-3.5 w-3.5 animate-spin text-cyan-200" />
+            <Loader2 className="h-3.5 w-3.5 animate-spin text-[#E6EDF3]" />
           </CrossfadeIcon>
           <span>{loadingLabel || "Processing…"}</span>
         </>
       ) : success ? (
         <>
           <CrossfadeIcon stateKey="btn-success">
-            <Check className="h-3.5 w-3.5 text-teal-300" />
+            <Check className="h-3.5 w-3.5 text-[#10B981]" />
           </CrossfadeIcon>
           <span>{successLabel || children}</span>
         </>
@@ -109,12 +109,12 @@ export function Button({
 
 export function Badge({ tone = "neutral", className = "", children }) {
   const tones = {
-    neutral: "bg-[#0B1C27]/70 text-[#8295A2] border-[#344956]/45",
-    ui: "bg-[#152836]/80 text-[#A9B8C2] border-[#344956]/55",
-    amber: "bg-amber-950/35 text-amber-200/90 border-amber-700/35",
-    emerald: "bg-emerald-950/35 text-emerald-200/90 border-emerald-700/35",
-    rose: "bg-rose-950/35 text-rose-200/90 border-rose-700/35",
-    sky: "bg-[#122634]/75 text-[#A9B8C2] border-[#344956]/45",
+    neutral: "bg-[#171E27] text-[#8B949E] border-[#232D3A]",
+    ui: "bg-[#171E27] text-[#E6EDF3] border-[#232D3A]",
+    amber: "bg-amber-950/50 text-amber-300 border-amber-700/45",
+    emerald: "bg-emerald-950/50 text-emerald-300 border-emerald-700/45",
+    rose: "bg-rose-950/50 text-rose-300 border-rose-700/45",
+    sky: "bg-[#2EA09E]/15 text-[#2EA09E] border-[#2EA09E]/35",
   };
   return (
     <span
@@ -135,13 +135,13 @@ export function EmptyState({ icon: Icon, title, description, action }) {
   return (
     <div className="mo-glass-l2 flex flex-col items-center justify-center gap-3 px-6 py-12 text-center">
       {Icon && (
-        <div className="flex h-11 w-11 items-center justify-center rounded-[12px] border border-[#344956] bg-[#071721] text-[#FFF3E5]">
+        <div className="flex h-11 w-11 items-center justify-center rounded-[12px] border border-[#232D3A] bg-[#171E27] text-[#E6EDF3]">
           <Icon className="h-5 w-5" strokeWidth={1.75} />
         </div>
       )}
-      <div className="text-sm font-semibold text-[#FFF3E5]">{title}</div>
+      <div className="text-sm font-semibold text-[#E6EDF3]">{title}</div>
       {description && (
-        <p className="max-w-md text-xs leading-relaxed text-[#A9B8C2]">{description}</p>
+        <p className="max-w-md text-xs leading-relaxed text-[#8B949E]">{description}</p>
       )}
       {action}
     </div>
@@ -153,19 +153,19 @@ export function PageHeader({ icon: Icon, title, subtitle, actions, helpId, helpC
     <div className="mb-6 flex flex-wrap items-start justify-between gap-4">
       <div className="flex items-start gap-3.5">
         {Icon && (
-          <div className="mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-[12px] border border-[#344956] bg-[#0C1E2A] text-[#FFF3E5] shadow-sm">
+          <div className="mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-[12px] border border-[#232D3A] bg-[#11161D] text-[#E6EDF3] shadow-sm">
             <Icon className="h-5 w-5" strokeWidth={1.8} />
           </div>
         )}
         <div>
           <div className="flex items-center gap-2">
-            <h1 className="text-xl font-bold tracking-tight text-[#FFF3E5] sm:text-2xl">
+            <h1 className="text-xl font-bold tracking-tight text-[#E6EDF3] sm:text-2xl">
               {title}
             </h1>
             {helpId && <InfoButton helpId={helpId} context={helpContext} size="sm" />}
           </div>
           {subtitle && (
-            <p className="mt-1 text-sm leading-relaxed text-[#A9B8C2]">{subtitle}</p>
+            <p className="mt-1 text-sm leading-relaxed text-[#8B949E]">{subtitle}</p>
           )}
         </div>
       </div>

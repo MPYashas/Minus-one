@@ -13,13 +13,13 @@ test("InteractiveMesh restores parallax, repulsion, wave, and pointer-events-non
   assert.match(src, /pointer-events-none/);
 });
 
-test("ExtractionLoader includes 11-stage Analysis Journey, LiveCodebaseUniverse, and rotating insights", () => {
+test("ExtractionLoader includes 11-stage Analysis Journey and transparent logo without discovery panels", () => {
   const loaderSrc = fs.readFileSync(path.resolve("src/components/ExtractionLoader.jsx"), "utf8");
-  assert.match(loaderSrc, /LiveCodebaseUniverse/);
-  assert.match(loaderSrc, /Live Discovery Feed/);
+  assert.match(loaderSrc, /minusone-logo\.png/);
   assert.match(loaderSrc, /Analysis Journey/);
-  assert.match(loaderSrc, /ROTATING_INSIGHTS/);
   assert.match(loaderSrc, /JOURNEY_STAGES/);
   assert.match(loaderSrc, /Repository ingestion/);
   assert.match(loaderSrc, /Final workspace preparation/);
+  assert.doesNotMatch(loaderSrc, /LiveCodebaseUniverse/);
+  assert.doesNotMatch(loaderSrc, /Live Discovery Feed/);
 });

@@ -467,22 +467,22 @@ export default function WorkflowExplorer({
   return (
     <div className="mo-view-enter flex h-full min-h-0 w-full flex-col overflow-hidden bg-transparent">
       {/* Section A: Header */}
-      <div className="border-b border-[#A9B8C2]/18 bg-[#0C1E2A]/62 px-4 py-3.5 backdrop-blur-2xl sm:px-6">
+      <div className="border-b border-[#8B949E]/18 bg-[#11161D]/62 px-4 py-3.5 sm:px-6">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="flex items-start gap-3">
-            <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] border border-[#344956] bg-[#071721] text-[#FFF3E5]">
+            <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] border border-[#232D3A] bg-[#0B0F14] text-[#E6EDF3]">
               <Route className="h-4 w-4" />
             </div>
             <div>
               <div className="flex flex-wrap items-center gap-2">
-                <h1 className="text-lg font-bold tracking-tight text-[#FFF3E5]">
+                <h1 className="text-lg font-bold tracking-tight text-[#E6EDF3]">
                   Workflow Explorer
                 </h1>
-                <span className="text-[11px] font-medium text-[#8295A2]">
+                <span className="text-[11px] font-medium text-[#6E7681]">
                   · Statically Inferred Paths
                 </span>
               </div>
-              <p className="mt-0.5 text-xs text-[#A9B8C2]">
+              <p className="mt-0.5 text-xs text-[#8B949E]">
                 Explore how your application executes, from function calls to conditional branches and data transformations.
               </p>
             </div>
@@ -511,7 +511,7 @@ export default function WorkflowExplorer({
 
         {/* Section 6: Filtering & Abstraction Controls */}
         {listState.status === "ok" && (payload?.workflows?.length || 0) > 0 && (
-          <div className="mt-3 flex flex-wrap items-center justify-between gap-2.5 border-t border-[#344956]/60 pt-3">
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-2.5 border-t border-[#232D3A]/60 pt-3">
             <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
@@ -519,8 +519,8 @@ export default function WorkflowExplorer({
                 onClick={() => setShowListPanel((v) => !v)}
                 className={`inline-flex cursor-pointer items-center gap-1.5 rounded-[8px] border px-2.5 py-1 text-xs font-semibold transition-colors ${
                   showListPanel
-                    ? "border-[#496373] bg-[#344956] text-[#FFF3E5]"
-                    : "border-[#344956] bg-[#071721]/70 text-[#A9B8C2] hover:bg-[#263744] hover:text-[#FFF3E5]"
+                    ? "border-[#2EA09E] bg-[#232D3A] text-[#E6EDF3]"
+                    : "border-[#232D3A] bg-[#0B0F14]/70 text-[#8B949E] hover:bg-[#171E27] hover:text-[#E6EDF3]"
                 }`}
               >
                 <PanelLeft className="h-3.5 w-3.5" />
@@ -549,19 +549,19 @@ export default function WorkflowExplorer({
             <div className="flex items-center gap-2">
               <InfoButton helpId="workflow-feature" size="sm" />
               <div className="relative">
-                <Search className="pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-[#8295A2]" />
+                <Search className="pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-[#6E7681]" />
                 <input
                   type="text"
                   value={nodeSearch}
                   onChange={(e) => setNodeSearch(e.target.value)}
                   placeholder="Find step or call…"
-                  className="w-40 rounded-[8px] border border-[#344956] bg-[#071721]/75 py-1 pr-7 pl-8 text-xs text-[#FFF3E5] placeholder:text-[#8295A2] focus:border-[#A9B8C2]/55 focus:outline-none sm:w-48"
+                  className="w-40 rounded-[8px] border border-[#232D3A] bg-[#0B0F14]/75 py-1 pr-7 pl-8 text-xs text-[#E6EDF3] placeholder:text-[#6E7681] focus:border-[#8B949E]/55 focus:outline-none sm:w-48"
                 />
                 {nodeSearch && (
                   <button
                     type="button"
                     onClick={() => setNodeSearch("")}
-                    className="absolute right-2 top-1/2 -translate-y-1/2 cursor-pointer text-[#8295A2] hover:text-[#FFF3E5]"
+                    className="absolute right-2 top-1/2 -translate-y-1/2 cursor-pointer text-[#6E7681] hover:text-[#E6EDF3]"
                     aria-label="Clear step search"
                   >
                     <X className="h-3 w-3" />
@@ -569,7 +569,7 @@ export default function WorkflowExplorer({
                 )}
               </div>
 
-              <div className="rounded-[10px] border border-[#344956] bg-[#071721]/75 px-2.5 py-1">
+              <div className="rounded-[10px] border border-[#232D3A] bg-[#0B0F14]/75 px-2.5 py-1">
                 <ToggleSwitch
                   checked={showDataFlow}
                   onChange={setShowDataFlow}
@@ -592,10 +592,10 @@ export default function WorkflowExplorer({
           </Card>
           <Card className="flex items-center justify-center p-8">
             <div className="space-y-3 text-center">
-              <div className="text-sm font-semibold text-[#FFF3E5]">
+              <div className="text-sm font-semibold text-[#E6EDF3]">
                 Analyzing application execution workflows…
               </div>
-              <div className="text-xs text-[#8295A2]">
+              <div className="text-xs text-[#6E7681]">
                 Inspecting entry points, control-flow branches, loops, and cross-module calls
               </div>
             </div>
@@ -627,9 +627,9 @@ export default function WorkflowExplorer({
                   <AlertTriangle className="h-3.5 w-3.5" />
                   Parser Diagnostics ({payload.diagnostics.length})
                 </div>
-                <div className="max-h-36 space-y-1.5 overflow-y-auto text-xs text-[#A9B8C2]">
+                <div className="max-h-36 space-y-1.5 overflow-y-auto text-xs text-[#8B949E]">
                   {payload.diagnostics.map((d, i) => (
-                    <div key={i} className="mo-code rounded bg-[#071721]/75 px-2.5 py-1.5 text-[11px]">
+                    <div key={i} className="mo-code rounded bg-[#0B0F14]/75 px-2.5 py-1.5 text-[11px]">
                       {d.file ? `${d.file}: ` : ""}
                       {d.error}
                     </div>
@@ -647,14 +647,14 @@ export default function WorkflowExplorer({
           <aside
             ref={wfPanelRef}
             aria-hidden={!showListPanel}
-            className={`flex min-h-0 shrink-0 flex-col overflow-hidden bg-[#0C1E2A]/62 ${
-              showListPanel ? "border-r border-[#344956]" : "pointer-events-none border-r-0"
+            className={`flex min-h-0 shrink-0 flex-col overflow-hidden bg-[#11161D]/62 ${
+              showListPanel ? "border-r border-[#232D3A]" : "pointer-events-none border-r-0"
             }`}
             style={{ width: showListPanel ? 304 : 0 }}
           >
             <div className="flex w-[304px] min-h-0 flex-1 flex-col">
-              <div className="flex items-center justify-between gap-2 border-b border-[#344956]/70 px-3 py-2.5">
-                <span className="text-[11px] font-bold tracking-wider text-[#A9B8C2] uppercase">
+              <div className="flex items-center justify-between gap-2 border-b border-[#232D3A]/70 px-3 py-2.5">
+                <span className="text-[11px] font-bold tracking-wider text-[#8B949E] uppercase">
                   Workflows ({filteredWorkflows.length})
                 </span>
                 <button
@@ -662,20 +662,20 @@ export default function WorkflowExplorer({
                   onClick={() => setShowListPanel(false)}
                   title="Collapse workflow list"
                   aria-label="Collapse workflow list"
-                  className="inline-flex cursor-pointer rounded-[8px] p-1 text-[#A9B8C2] transition-colors hover:bg-[#263744] hover:text-[#FFF3E5]"
+                  className="inline-flex cursor-pointer rounded-[8px] p-1 text-[#8B949E] transition-colors hover:bg-[#171E27] hover:text-[#E6EDF3]"
                 >
                   <PanelLeftClose className="h-4 w-4" />
                 </button>
               </div>
-              <div className="space-y-2 border-b border-[#344956]/70 p-2.5">
+              <div className="space-y-2 border-b border-[#232D3A]/70 p-2.5">
                 <div className="relative">
-                  <Search className="pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-[#8295A2]" />
+                  <Search className="pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-[#6E7681]" />
                   <input
                     type="text"
                     value={wfSearch}
                     onChange={(e) => setWfSearch(e.target.value)}
                     placeholder="Filter workflows or files…"
-                    className="w-full rounded-[8px] border border-[#344956] bg-[#071721]/80 py-1.5 pr-3 pl-8 text-xs text-[#FFF3E5] placeholder:text-[#8295A2] focus:border-[#A9B8C2]/55 focus:outline-none"
+                    className="w-full rounded-[8px] border border-[#232D3A] bg-[#0B0F14]/80 py-1.5 pr-3 pl-8 text-xs text-[#E6EDF3] placeholder:text-[#6E7681] focus:border-[#8B949E]/55 focus:outline-none"
                   />
                 </div>
                 <div className="flex flex-wrap gap-1">
@@ -691,8 +691,8 @@ export default function WorkflowExplorer({
                       onClick={() => setEntryFilter(f.id)}
                       className={`cursor-pointer rounded-[6px] px-2 py-0.5 text-[11px] font-semibold transition-colors ${
                         entryFilter === f.id
-                          ? "bg-[#344956] text-[#FFF3E5]"
-                          : "text-[#8295A2] hover:bg-[#263744] hover:text-[#FFF3E5]"
+                          ? "bg-[#232D3A] text-[#E6EDF3]"
+                          : "text-[#6E7681] hover:bg-[#171E27] hover:text-[#E6EDF3]"
                       }`}
                     >
                       {f.label}
@@ -703,7 +703,7 @@ export default function WorkflowExplorer({
 
               <div className="flex-1 space-y-1.5 overflow-y-auto p-2.5">
                 {filteredWorkflows.length === 0 ? (
-                  <div className="px-3 py-6 text-center text-xs text-[#8295A2]">
+                  <div className="px-3 py-6 text-center text-xs text-[#6E7681]">
                     No workflows match your filter.
                   </div>
                 ) : (
@@ -721,22 +721,22 @@ export default function WorkflowExplorer({
                         }}
                         className={`w-full cursor-pointer rounded-[10px] border p-3 text-left transition-all ${
                           active
-                            ? "border-[#496373] bg-[#344956]/75 shadow-sm"
-                            : "border-transparent bg-[#071721]/45 hover:border-[#344956] hover:bg-[#263744]/65"
+                            ? "border-[#2EA09E] bg-[#232D3A]/75 shadow-sm"
+                            : "border-transparent bg-[#0B0F14]/45 hover:border-[#232D3A] hover:bg-[#171E27]/65"
                         }`}
                       >
                         <div className="flex items-start justify-between gap-2">
-                          <span className="mo-code truncate text-xs font-bold text-[#FFF3E5]" title={wf.name}>
+                          <span className="mo-code truncate text-xs font-bold text-[#E6EDF3]" title={wf.name}>
                             {wf.name}
                           </span>
                           <Badge tone={kindMeta.tone} className="shrink-0 px-1.5 py-0 text-[10px]">
                             {kindMeta.label}
                           </Badge>
                         </div>
-                        <div className="mo-code mt-1 truncate text-[10.5px] text-[#8295A2]" title={wf.file}>
+                        <div className="mo-code mt-1 truncate text-[10.5px] text-[#6E7681]" title={wf.file}>
                           {wf.file}:L{wf.line_start}
                         </div>
-                        <div className="mt-2 flex flex-wrap items-center gap-2 text-[10.5px] text-[#A9B8C2]">
+                        <div className="mt-2 flex flex-wrap items-center gap-2 text-[10.5px] text-[#8B949E]">
                           <span>{wf.node_count} steps</span>
                           <span>· {wf.functions_involved} fn</span>
                           {wf.has_branches && <span className="text-[#C9B28A]">· branch</span>}
@@ -750,7 +750,7 @@ export default function WorkflowExplorer({
               </div>
 
               {payload?.diagnostics?.length > 0 && (
-                <div className="border-t border-[#344956]/70 bg-[#071721]/60 px-3 py-2 text-[11px] text-amber-200/90">
+                <div className="border-t border-[#232D3A]/70 bg-[#0B0F14]/60 px-3 py-2 text-[11px] text-amber-200/90">
                   <div className="flex items-center gap-1.5 font-semibold">
                     <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
                     {payload.diagnostics.length} file(s) had parse warnings
@@ -768,7 +768,7 @@ export default function WorkflowExplorer({
                 onClick={() => setShowListPanel(true)}
                 title="Expand workflow list"
                 aria-label="Expand workflow list"
-                className="absolute top-3 left-3 z-20 inline-flex cursor-pointer items-center gap-1.5 rounded-[9px] border border-[#344956] bg-[#0C1E2A]/90 px-2.5 py-1.5 text-xs font-semibold text-[#FFF3E5] shadow-lg backdrop-blur-xl transition-colors hover:border-[#496373] hover:bg-[#263744]"
+                className="absolute top-3 left-3 z-20 inline-flex cursor-pointer items-center gap-1.5 rounded-[9px] border border-[#232D3A] bg-[#11161D]/90 px-2.5 py-1.5 text-xs font-semibold text-[#E6EDF3] shadow-lg transition-colors hover:border-[#2EA09E] hover:bg-[#171E27]"
               >
                 <PanelLeftOpen className="h-3.5 w-3.5 text-cyan-300" />
                 <span>Workflows</span>
@@ -785,12 +785,12 @@ export default function WorkflowExplorer({
 
             {/* Section 7: Data Transformation Pipeline Strip */}
             {showDataFlow && activeWorkflow && (
-              <div className="border-b border-[#344956] bg-[#071721]/75 px-4 py-2.5">
+              <div className="border-b border-[#232D3A] bg-[#0B0F14]/75 px-4 py-2.5">
                 <div className="mb-1.5 flex items-center justify-between text-[11px]">
-                  <span className="font-semibold tracking-wider text-[#8295A2] uppercase">
+                  <span className="font-semibold tracking-wider text-[#6E7681] uppercase">
                     Statically Inferred Data Transformations
                   </span>
-                  <span className="text-[#8295A2]">Click a stage to focus node</span>
+                  <span className="text-[#6E7681]">Click a stage to focus node</span>
                 </div>
                 {activeWorkflow.data_flows?.length ? (
                   <div className="flex items-center gap-2 overflow-x-auto pb-1">
@@ -801,14 +801,14 @@ export default function WorkflowExplorer({
                           onClick={() => selectAndFocusNode(df.node_id)}
                           className={`shrink-0 cursor-pointer rounded-[8px] border px-2.5 py-1.5 text-left transition-colors ${
                             selectedNode?.id === df.node_id
-                              ? "border-[#84B59A] bg-[#263744] text-[#FFF3E5]"
-                              : "border-[#344956] bg-[#0C1E2A]/85 text-[#A9B8C2] hover:border-[#A9B8C2]/45 hover:text-[#FFF3E5]"
+                              ? "border-[#84B59A] bg-[#171E27] text-[#E6EDF3]"
+                              : "border-[#232D3A] bg-[#11161D]/85 text-[#8B949E] hover:border-[#8B949E]/45 hover:text-[#E6EDF3]"
                           }`}
                         >
-                          <div className="mo-code max-w-[190px] truncate text-[11px] font-semibold text-[#FFF3E5]">
+                          <div className="mo-code max-w-[190px] truncate text-[11px] font-semibold text-[#E6EDF3]">
                             {df.operation}
                           </div>
-                          <div className="mo-code mt-0.5 text-[10px] text-[#8295A2]">
+                          <div className="mo-code mt-0.5 text-[10px] text-[#6E7681]">
                             {df.inputs?.length ? `in: ${df.inputs.slice(0, 3).join(", ")}` : "in: —"}
                             {" → "}
                             {df.outputs?.length ? `out: ${df.outputs.slice(0, 3).join(", ")}` : "out: —"}
@@ -821,7 +821,7 @@ export default function WorkflowExplorer({
                     ))}
                   </div>
                 ) : (
-                  <div className="text-xs text-[#8295A2]">
+                  <div className="text-xs text-[#6E7681]">
                     No explicit variable transformations or parameter flows were statically identified in this workflow.
                   </div>
                 )}
@@ -831,7 +831,7 @@ export default function WorkflowExplorer({
             <div className="relative min-h-0 flex-1">
               {wfLoading && (
                 <div className="flex h-full items-center justify-center p-6">
-                  <div className="mo-glass-l2 px-6 py-4 text-xs text-[#A9B8C2]">
+                  <div className="mo-glass-l2 px-6 py-4 text-xs text-[#8B949E]">
                     Loading execution flowchart…
                   </div>
                 </div>
@@ -852,10 +852,10 @@ export default function WorkflowExplorer({
                   {filteredGraph.nodes.length <= 2 && nodeFilter !== "all" ? (
                     <div className="mo-graph-canvas flex h-full items-center justify-center p-6">
                       <div className="mo-glass-l2 max-w-sm px-6 py-6 text-center">
-                        <div className="text-sm font-semibold text-[#FFF3E5]">
+                        <div className="text-sm font-semibold text-[#E6EDF3]">
                           No nodes match the &ldquo;{NODE_FILTERS.find((f) => f.id === nodeFilter)?.label}&rdquo; filter
                         </div>
-                        <p className="mt-1 text-xs text-[#A9B8C2]">
+                        <p className="mt-1 text-xs text-[#8B949E]">
                           Try switching to Detailed view or resetting the node filter.
                         </p>
                         <div className="mt-3 flex justify-center gap-2">
@@ -900,23 +900,23 @@ export default function WorkflowExplorer({
 
           {/* Right Inspector Panel: Node Details + Bidirectional Source Viewer */}
           {selectedNode && (
-            <aside className="mo-spring-panel absolute inset-y-0 right-0 z-20 flex w-88 max-w-[92vw] flex-col border-l border-[#344956] bg-[#0C1E2A]/92 backdrop-blur-2xl shadow-2xl md:static md:w-96 md:shrink-0 md:bg-[#0C1E2A]/70">
+            <aside className="mo-spring-panel absolute inset-y-0 right-0 z-20 flex w-88 max-w-[92vw] flex-col border-l border-[#232D3A] bg-[#11161D]/92 shadow-2xl md:static md:w-96 md:shrink-0 md:bg-[#11161D]/70">
               {/* Inspector Header */}
-              <div className="flex items-start justify-between gap-2 border-b border-[#344956]/75 px-4 py-3">
+              <div className="flex items-start justify-between gap-2 border-b border-[#232D3A]/75 px-4 py-3">
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-2">
                     <Badge tone="ui">{selectedNode.type.replace(/_/g, " ")}</Badge>
                     {selectedNode.is_cross_module && <Badge tone="emerald">cross-module</Badge>}
                     {selectedNode.is_external && <Badge tone="amber">external</Badge>}
                   </div>
-                  <div className="mo-code mt-1.5 truncate text-xs font-bold text-[#FFF3E5]" title={selectedNode.label}>
+                  <div className="mo-code mt-1.5 truncate text-xs font-bold text-[#E6EDF3]" title={selectedNode.label}>
                     {selectedNode.label}
                   </div>
                 </div>
                 <button
                   type="button"
                   onClick={() => setSelectedNode(null)}
-                  className="cursor-pointer rounded-[8px] p-1 text-[#8295A2] hover:bg-[#263744] hover:text-[#FFF3E5]"
+                  className="cursor-pointer rounded-[8px] p-1 text-[#6E7681] hover:bg-[#171E27] hover:text-[#E6EDF3]"
                   aria-label="Close workflow node inspector"
                 >
                   <X className="h-4 w-4" />
@@ -924,14 +924,14 @@ export default function WorkflowExplorer({
               </div>
 
               {/* Tab Switcher: Details vs Source-to-Diagram */}
-              <div className="flex gap-1 border-b border-[#344956]/75 bg-[#071721]/45 px-3 py-1.5">
+              <div className="flex gap-1 border-b border-[#232D3A]/75 bg-[#0B0F14]/45 px-3 py-1.5">
                 <button
                   type="button"
                   onClick={() => setInspectorTab("details")}
                   className={`flex-1 cursor-pointer rounded-[8px] px-2.5 py-1 text-xs font-semibold transition-colors ${
                     inspectorTab === "details"
-                      ? "bg-[#344956] text-[#FFF3E5]"
-                      : "text-[#A9B8C2] hover:bg-[#263744] hover:text-[#FFF3E5]"
+                      ? "bg-[#232D3A] text-[#E6EDF3]"
+                      : "text-[#8B949E] hover:bg-[#171E27] hover:text-[#E6EDF3]"
                   }`}
                 >
                   Step &amp; Connections
@@ -941,8 +941,8 @@ export default function WorkflowExplorer({
                   onClick={() => setInspectorTab("source")}
                   className={`flex-1 cursor-pointer rounded-[8px] px-2.5 py-1 text-xs font-semibold transition-colors ${
                     inspectorTab === "source"
-                      ? "bg-[#344956] text-[#FFF3E5]"
-                      : "text-[#A9B8C2] hover:bg-[#263744] hover:text-[#FFF3E5]"
+                      ? "bg-[#232D3A] text-[#E6EDF3]"
+                      : "text-[#8B949E] hover:bg-[#171E27] hover:text-[#E6EDF3]"
                   }`}
                 >
                   Source Context
@@ -952,22 +952,22 @@ export default function WorkflowExplorer({
               {inspectorTab === "details" ? (
                 <div className="flex-1 space-y-4 overflow-y-auto p-4">
                   {selectedNode.metadata?.explanation && (
-                    <div className="rounded-[10px] border border-[#344956] bg-[#071721]/65 p-3 text-xs leading-relaxed text-[#A9B8C2]">
+                    <div className="rounded-[10px] border border-[#232D3A] bg-[#0B0F14]/65 p-3 text-xs leading-relaxed text-[#8B949E]">
                       {selectedNode.metadata.explanation}
                     </div>
                   )}
 
                   {/* Source Location */}
                   <div className="space-y-1.5">
-                    <div className="text-[10.5px] font-bold tracking-wider text-[#8295A2] uppercase">
+                    <div className="text-[10.5px] font-bold tracking-wider text-[#6E7681] uppercase">
                       Source Location
                     </div>
                     {selectedNode.file ? (
-                      <div className="rounded-[10px] border border-[#344956] bg-[#071721]/75 p-3">
-                        <div className="mo-code break-all text-xs font-semibold text-[#FFF3E5]">
+                      <div className="rounded-[10px] border border-[#232D3A] bg-[#0B0F14]/75 p-3">
+                        <div className="mo-code break-all text-xs font-semibold text-[#E6EDF3]">
                           {selectedNode.file}
                         </div>
-                        <div className="mt-1 flex items-center justify-between text-[11px] text-[#8295A2]">
+                        <div className="mt-1 flex items-center justify-between text-[11px] text-[#6E7681]">
                           <span>
                             {selectedNode.line_start != null
                               ? selectedNode.line_end && selectedNode.line_end !== selectedNode.line_start
@@ -976,14 +976,14 @@ export default function WorkflowExplorer({
                               : "Line unknown"}
                           </span>
                           {selectedNode.function && (
-                            <span className="mo-code truncate pl-2 text-[#A9B8C2]">
+                            <span className="mo-code truncate pl-2 text-[#8B949E]">
                               {selectedNode.function.split(".").slice(-2).join(".")}
                             </span>
                           )}
                         </div>
                       </div>
                     ) : (
-                      <div className="rounded-[10px] border border-[#344956] bg-[#071721]/60 p-3 text-xs text-[#8295A2]">
+                      <div className="rounded-[10px] border border-[#232D3A] bg-[#0B0F14]/60 p-3 text-xs text-[#6E7681]">
                         No direct source file mapping for this node.
                       </div>
                     )}
@@ -992,19 +992,19 @@ export default function WorkflowExplorer({
                   {/* Data Transformations */}
                   {(selectedNode.inputs?.length > 0 || selectedNode.outputs?.length > 0) && (
                     <div className="space-y-1.5">
-                      <div className="text-[10.5px] font-bold tracking-wider text-[#8295A2] uppercase">
+                      <div className="text-[10.5px] font-bold tracking-wider text-[#6E7681] uppercase">
                         Data Flow
                       </div>
-                      <div className="space-y-2 rounded-[10px] border border-[#344956] bg-[#071721]/65 p-3 text-xs">
+                      <div className="space-y-2 rounded-[10px] border border-[#232D3A] bg-[#0B0F14]/65 p-3 text-xs">
                         {selectedNode.inputs?.length > 0 && (
                           <div>
-                            <span className="text-[10.5px] font-semibold text-[#8295A2]">Inputs: </span>
-                            <span className="mo-code text-[#A9B8C2]">{selectedNode.inputs.join(", ")}</span>
+                            <span className="text-[10.5px] font-semibold text-[#6E7681]">Inputs: </span>
+                            <span className="mo-code text-[#8B949E]">{selectedNode.inputs.join(", ")}</span>
                           </div>
                         )}
                         {selectedNode.outputs?.length > 0 && (
                           <div>
-                            <span className="text-[10.5px] font-semibold text-[#8295A2]">Outputs: </span>
+                            <span className="text-[10.5px] font-semibold text-[#6E7681]">Outputs: </span>
                             <span className="mo-code text-[#84B59A]">{selectedNode.outputs.join(", ")}</span>
                           </div>
                         )}
@@ -1014,21 +1014,21 @@ export default function WorkflowExplorer({
 
                   {/* Code Snippet */}
                   <div className="space-y-1.5">
-                    <div className="text-[10.5px] font-bold tracking-wider text-[#8295A2] uppercase">
+                    <div className="text-[10.5px] font-bold tracking-wider text-[#6E7681] uppercase">
                       Code Snippet
                     </div>
                     {nodeDetailLoading ? (
                       <Skeleton className="h-24 w-full" />
                     ) : nodeDetail?.snippet?.length ? (
-                      <div className="overflow-x-auto rounded-[10px] border border-[#344956] bg-[#071721] py-2">
+                      <div className="overflow-x-auto rounded-[10px] border border-[#232D3A] bg-[#0B0F14] py-2">
                         {nodeDetail.snippet.map((ln) => (
                           <div
                             key={ln.line}
                             className={`mo-code flex px-3 py-0.5 text-[11.5px] leading-5 ${
-                              ln.highlighted ? "bg-[#344956]/45 text-[#FFF3E5]" : "text-[#A9B8C2]/80"
+                              ln.highlighted ? "bg-[#232D3A]/45 text-[#E6EDF3]" : "text-[#8B949E]/80"
                             }`}
                           >
-                            <span className="w-8 shrink-0 select-none text-right pr-2.5 text-[#8295A2]/60">
+                            <span className="w-8 shrink-0 select-none text-right pr-2.5 text-[#6E7681]/60">
                               {ln.line}
                             </span>
                             <span className="whitespace-pre">{ln.text}</span>
@@ -1036,18 +1036,18 @@ export default function WorkflowExplorer({
                         ))}
                       </div>
                     ) : selectedNode.metadata?.code_snippet ? (
-                      <pre className="mo-code overflow-x-auto rounded-[10px] border border-[#344956] bg-[#071721] p-3 text-[11.5px] text-[#FFF3E5]/90">
+                      <pre className="mo-code overflow-x-auto rounded-[10px] border border-[#232D3A] bg-[#0B0F14] p-3 text-[11.5px] text-[#E6EDF3]/90">
                         {selectedNode.metadata.code_snippet}
                       </pre>
                     ) : (
-                      <div className="text-xs text-[#8295A2]">Snippet unavailable.</div>
+                      <div className="text-xs text-[#6E7681]">Snippet unavailable.</div>
                     )}
                   </div>
 
                   {/* Interactive Connections */}
                   {nodeDetail && (
                     <div className="space-y-2">
-                      <div className="text-[10.5px] font-bold tracking-wider text-[#8295A2] uppercase">
+                      <div className="text-[10.5px] font-bold tracking-wider text-[#6E7681] uppercase">
                         Execution Connections
                       </div>
                       {nodeDetail.incoming_edges?.map((edge) => {
@@ -1057,10 +1057,10 @@ export default function WorkflowExplorer({
                             key={edge.id}
                             type="button"
                             onClick={() => selectAndFocusNode(edge.source)}
-                            className="flex w-full cursor-pointer items-center gap-2 rounded-[8px] border border-[#344956] bg-[#071721]/65 px-2.5 py-1.5 text-left text-xs transition-colors hover:bg-[#263744]"
+                            className="flex w-full cursor-pointer items-center gap-2 rounded-[8px] border border-[#232D3A] bg-[#0B0F14]/65 px-2.5 py-1.5 text-left text-xs transition-colors hover:bg-[#171E27]"
                           >
-                            <ArrowLeft className="h-3 w-3 shrink-0 text-[#8295A2]" />
-                            <span className="mo-code truncate text-[#FFF3E5]">
+                            <ArrowLeft className="h-3 w-3 shrink-0 text-[#6E7681]" />
+                            <span className="mo-code truncate text-[#E6EDF3]">
                               {srcNode?.label || edge.source}
                             </span>
                             <Badge tone="neutral" className="ml-auto text-[10px]">
@@ -1076,10 +1076,10 @@ export default function WorkflowExplorer({
                             key={edge.id}
                             type="button"
                             onClick={() => selectAndFocusNode(edge.target)}
-                            className="flex w-full cursor-pointer items-center gap-2 rounded-[8px] border border-[#344956] bg-[#071721]/65 px-2.5 py-1.5 text-left text-xs transition-colors hover:bg-[#263744]"
+                            className="flex w-full cursor-pointer items-center gap-2 rounded-[8px] border border-[#232D3A] bg-[#0B0F14]/65 px-2.5 py-1.5 text-left text-xs transition-colors hover:bg-[#171E27]"
                           >
                             <ArrowRight className="h-3 w-3 shrink-0 text-[#6EA8C7]" />
-                            <span className="mo-code truncate text-[#FFF3E5]">
+                            <span className="mo-code truncate text-[#E6EDF3]">
                               {tgtNode?.label || edge.target}
                             </span>
                             <Badge tone="sky" className="ml-auto text-[10px]">
@@ -1094,7 +1094,7 @@ export default function WorkflowExplorer({
                   {/* Related Workflows */}
                   {nodeDetail?.related_workflows?.length > 0 && (
                     <div className="space-y-1.5">
-                      <div className="text-[10.5px] font-bold tracking-wider text-[#8295A2] uppercase">
+                      <div className="text-[10.5px] font-bold tracking-wider text-[#6E7681] uppercase">
                         Also Appears In
                       </div>
                       <div className="space-y-1">
@@ -1106,7 +1106,7 @@ export default function WorkflowExplorer({
                               setSelectedWfId(rw.id);
                               setSelectedNode(null);
                             }}
-                            className="flex w-full cursor-pointer items-center justify-between rounded-[8px] border border-[#344956] bg-[#071721]/65 px-2.5 py-1.5 text-left text-xs text-[#A9B8C2] transition-colors hover:bg-[#263744] hover:text-[#FFF3E5]"
+                            className="flex w-full cursor-pointer items-center justify-between rounded-[8px] border border-[#232D3A] bg-[#0B0F14]/65 px-2.5 py-1.5 text-left text-xs text-[#8B949E] transition-colors hover:bg-[#171E27] hover:text-[#E6EDF3]"
                           >
                             <span className="mo-code truncate font-semibold">{rw.name}</span>
                             <Sparkles className="h-3 w-3 shrink-0 text-[#6EA8C7]" />
@@ -1119,10 +1119,10 @@ export default function WorkflowExplorer({
               ) : (
                 /* Source Context Tab: Click any line to locate & highlight its workflow node */
                 <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
-                  <div className="border-b border-[#344956]/70 bg-[#071721]/60 px-3.5 py-2 text-[11px] text-[#A9B8C2]">
-                    Click any code line in <code className="mo-code text-[#FFF3E5]">{activeSourcePath}</code> to jump to its diagram node.
+                  <div className="border-b border-[#232D3A]/70 bg-[#0B0F14]/60 px-3.5 py-2 text-[11px] text-[#8B949E]">
+                    Click any code line in <code className="mo-code text-[#E6EDF3]">{activeSourcePath}</code> to jump to its diagram node.
                   </div>
-                  <div className="flex-1 overflow-auto bg-[#071721] py-2">
+                  <div className="flex-1 overflow-auto bg-[#0B0F14] py-2">
                     {sourceFileState.status === "loading" && (
                       <div className="space-y-2 p-4">
                         {Array.from({ length: 10 }).map((_, i) => (
@@ -1131,7 +1131,7 @@ export default function WorkflowExplorer({
                       </div>
                     )}
                     {sourceFileState.status === "error" && (
-                      <div className="p-4 text-xs text-[#8295A2]">
+                      <div className="p-4 text-xs text-[#6E7681]">
                         {sourceFileState.error || "Unable to load source file."}
                       </div>
                     )}
@@ -1150,11 +1150,11 @@ export default function WorkflowExplorer({
                             onClick={() => handleSourceLineClick(lineNo)}
                             className={`mo-code flex w-full cursor-pointer px-3 text-left text-[12px] leading-[21px] transition-colors ${
                               isHighlighted
-                                ? "border-l-2 border-[#6EA8C7] bg-[#344956]/45 text-[#FFF3E5]"
-                                : "border-l-2 border-transparent text-[#FFF3E5]/85 hover:bg-[#263744]/50"
+                                ? "border-l-2 border-[#6EA8C7] bg-[#232D3A]/45 text-[#E6EDF3]"
+                                : "border-l-2 border-transparent text-[#E6EDF3]/85 hover:bg-[#171E27]/50"
                             }`}
                           >
-                            <span className="w-8 shrink-0 pr-2.5 text-right text-[#8295A2]/55 select-none">
+                            <span className="w-8 shrink-0 pr-2.5 text-right text-[#6E7681]/55 select-none">
                               {lineNo}
                             </span>
                             <span className="whitespace-pre">
@@ -1177,7 +1177,7 @@ export default function WorkflowExplorer({
 
               {/* Footer Actions */}
               {selectedNode.file && (
-                <div className="flex flex-col gap-2 border-t border-[#344956]/75 bg-[#071721]/55 p-3.5">
+                <div className="flex flex-col gap-2 border-t border-[#232D3A]/75 bg-[#0B0F14]/55 p-3.5">
                   <Button
                     size="sm"
                     variant="primary"

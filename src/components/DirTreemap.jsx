@@ -3,8 +3,8 @@ import { hierarchy, treemap } from "d3";
 import { buildTree } from "./DirectoryTree";
 
 const PALETTE = [
-  "#344956",
-  "#263744",
+  "#232D3A",
+  "#171E27",
   "#1D313F",
   "#2D4351",
   "#182936",
@@ -64,7 +64,7 @@ export default function DirTreemap({ files, onSelectDir, height = 220 }) {
 
   if (leaves.length === 0) {
     return (
-      <div className="px-1 py-4 text-xs text-[#8295A2]">
+      <div className="px-1 py-4 text-xs text-[#6E7681]">
         No subdirectories to visualize.
       </div>
     );
@@ -99,9 +99,9 @@ export default function DirTreemap({ files, onSelectDir, height = 220 }) {
                 width={c.w}
                 height={c.h}
                 rx={10}
-                fill={isHovered ? "#344956" : color}
+                fill={isHovered ? "#232D3A" : color}
                 fillOpacity={isHovered ? 1 : intensity}
-                stroke={isHovered ? "#FFF3E5" : "#344956"}
+                stroke={isHovered ? "#E6EDF3" : "#232D3A"}
                 strokeWidth={isHovered ? 1.5 : 1}
                 style={{ transition: "fill 0.16s ease, fill-opacity 0.16s ease" }}
               />
@@ -109,7 +109,7 @@ export default function DirTreemap({ files, onSelectDir, height = 220 }) {
                 <text
                   x={c.x + 12}
                   y={c.y + 22}
-                  fill="#FFF3E5"
+                  fill="#E6EDF3"
                   fontSize="12"
                   fontWeight="600"
                   fontFamily="Inter, sans-serif"
@@ -122,7 +122,7 @@ export default function DirTreemap({ files, onSelectDir, height = 220 }) {
                 <text
                   x={c.x + 12}
                   y={c.y + 39}
-                  fill="#A9B8C2"
+                  fill="#8B949E"
                   fontSize="11"
                   fontFamily="Inter, sans-serif"
                   style={{ pointerEvents: "none" }}
@@ -135,8 +135,8 @@ export default function DirTreemap({ files, onSelectDir, height = 220 }) {
         })}
       </svg>
       {hover && (
-        <div className="mo-glass-l3 pointer-events-none absolute top-2 right-2 px-3 py-1.5 text-xs text-[#A9B8C2]">
-          <strong className="font-semibold text-[#FFF3E5]">{hover.name}</strong> —{" "}
+        <div className="mo-glass-l3 pointer-events-none absolute top-2 right-2 px-3 py-1.5 text-xs text-[#8B949E]">
+          <strong className="font-semibold text-[#E6EDF3]">{hover.name}</strong> —{" "}
           {hover.count} file{hover.count === 1 ? "" : "s"}
         </div>
       )}

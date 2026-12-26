@@ -6,7 +6,7 @@ import { getHelpEntry } from "../../data/helpRegistry";
 const LEVEL_BADGE = {
   feature: { label: "Feature", cls: "border-cyan-400/35 bg-cyan-950/50 text-cyan-200" },
   metric: { label: "Metric", cls: "border-teal-400/35 bg-teal-950/50 text-teal-200" },
-  interaction: { label: "Control", cls: "border-sky-400/35 bg-[#263744] text-[#FFF3E5]" },
+  interaction: { label: "Control", cls: "border-sky-400/35 bg-[#171E27] text-[#E6EDF3]" },
 };
 
 export function ContextualHelp({ entry, anchorEl, open, onClose }) {
@@ -100,10 +100,10 @@ export function ContextualHelp({ entry, anchorEl, open, onClose }) {
         visibility: coords.ready ? "visible" : "hidden",
       }}
       onClick={(e) => e.stopPropagation()}
-      className="mo-glass-l4 rounded-[14px] border border-cyan-400/25 bg-[#0C1E2A]/95 p-4 text-xs text-[#FFF3E5] shadow-[0_18px_48px_rgba(2,8,14,0.72)] backdrop-blur-2xl"
+      className="mo-glass-l4 rounded-[14px] border border-cyan-400/25 bg-[#11161D]/95 p-4 text-xs text-[#E6EDF3] shadow-[0_18px_48px_rgba(2,8,14,0.72)]"
     >
       {/* Header */}
-      <div className="flex items-start justify-between gap-2 border-b border-[#344956]/75 pb-2.5">
+      <div className="flex items-start justify-between gap-2 border-b border-[#232D3A]/75 pb-2.5">
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-1.5">
             <span
@@ -112,7 +112,7 @@ export function ContextualHelp({ entry, anchorEl, open, onClose }) {
               {badge.label}
             </span>
             {entry.category && (
-              <span className="text-[10px] font-medium text-[#8295A2]">{entry.category}</span>
+              <span className="text-[10px] font-medium text-[#6E7681]">{entry.category}</span>
             )}
           </div>
           <h3 className="mt-1 text-sm font-bold tracking-tight text-white">{entry.title}</h3>
@@ -123,7 +123,7 @@ export function ContextualHelp({ entry, anchorEl, open, onClose }) {
             onClose();
             anchorEl?.focus?.();
           }}
-          className="cursor-pointer rounded-[7px] p-1 text-[#8295A2] transition-colors hover:bg-[#263744] hover:text-white focus-visible:ring-2 focus-visible:ring-cyan-300/75 focus-visible:outline-none"
+          className="cursor-pointer rounded-[7px] p-1 text-[#6E7681] transition-colors hover:bg-[#171E27] hover:text-white focus-visible:ring-2 focus-visible:ring-cyan-300/75 focus-visible:outline-none"
           aria-label="Close explanation"
         >
           <X className="h-3.5 w-3.5" />
@@ -133,7 +133,7 @@ export function ContextualHelp({ entry, anchorEl, open, onClose }) {
       {/* Core Concise Sections */}
       <div className="mt-3 max-h-[55vh] space-y-2.5 overflow-y-auto pr-0.5 leading-relaxed">
         {entry.contextNote && (
-          <div className="flex items-start gap-1.5 rounded-[8px] border border-cyan-400/30 bg-[#071721]/80 px-2.5 py-2 text-[11px] text-cyan-100">
+          <div className="flex items-start gap-1.5 rounded-[8px] border border-cyan-400/30 bg-[#0B0F14]/80 px-2.5 py-2 text-[11px] text-cyan-100">
             <Sparkles className="mt-0.5 h-3 w-3 shrink-0 text-cyan-300" />
             <span>{entry.contextNote}</span>
           </div>
@@ -143,39 +143,39 @@ export function ContextualHelp({ entry, anchorEl, open, onClose }) {
           <div className="text-[10px] font-bold tracking-wider text-cyan-300/90 uppercase">
             What is it?
           </div>
-          <p className="mt-0.5 text-[11.5px] text-[#FFF3E5]/95">{entry.whatItIs}</p>
+          <p className="mt-0.5 text-[11.5px] text-[#E6EDF3]/95">{entry.whatItIs}</p>
         </div>
 
         <div>
-          <div className="text-[10px] font-bold tracking-wider text-[#8295A2] uppercase">
+          <div className="text-[10px] font-bold tracking-wider text-[#6E7681] uppercase">
             What MinusOne does
           </div>
-          <p className="mt-0.5 text-[11.5px] text-[#A9B8C2]">{entry.howMinusOneDoesIt}</p>
+          <p className="mt-0.5 text-[11.5px] text-[#8B949E]">{entry.howMinusOneDoesIt}</p>
         </div>
 
         <div>
-          <div className="text-[10px] font-bold tracking-wider text-[#8295A2] uppercase">
+          <div className="text-[10px] font-bold tracking-wider text-[#6E7681] uppercase">
             Why it matters
           </div>
-          <p className="mt-0.5 text-[11.5px] text-[#A9B8C2]">{entry.whyItMatters}</p>
+          <p className="mt-0.5 text-[11.5px] text-[#8B949E]">{entry.whyItMatters}</p>
         </div>
 
         {hasDetails && expanded && (
-          <div className="space-y-2.5 border-t border-[#344956]/60 pt-2.5">
+          <div className="space-y-2.5 border-t border-[#232D3A]/60 pt-2.5">
             {entry.howToInterpret && (
               <div>
                 <div className="text-[10px] font-bold tracking-wider text-teal-300/90 uppercase">
                   How to interpret
                 </div>
-                <p className="mt-0.5 text-[11.5px] text-[#A9B8C2]">{entry.howToInterpret}</p>
+                <p className="mt-0.5 text-[11.5px] text-[#8B949E]">{entry.howToInterpret}</p>
               </div>
             )}
             {entry.example && (
-              <div className="rounded-[8px] border border-[#344956]/70 bg-[#071721]/75 px-2.5 py-2">
-                <div className="text-[10px] font-bold tracking-wider text-[#8295A2] uppercase">
+              <div className="rounded-[8px] border border-[#232D3A]/70 bg-[#0B0F14]/75 px-2.5 py-2">
+                <div className="text-[10px] font-bold tracking-wider text-[#6E7681] uppercase">
                   Example
                 </div>
-                <p className="mt-0.5 text-[11px] text-[#FFF3E5]/90">{entry.example}</p>
+                <p className="mt-0.5 text-[11px] text-[#E6EDF3]/90">{entry.example}</p>
               </div>
             )}
             {entry.limitations && (

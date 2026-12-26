@@ -155,17 +155,17 @@ export default function SmartDropdown({
         onClick={() => !disabled && setOpen((v) => !v)}
         className={`inline-flex cursor-pointer items-center gap-2 rounded-[9px] border px-2.5 py-1.5 text-xs transition-colors ${
           open
-            ? "border-cyan-400/50 bg-[#132939] text-[#FFF3E5]"
-            : "border-[#344956] bg-[#071721]/80 text-[#A9B8C2] hover:border-[#496373] hover:bg-[#132939]/75 hover:text-[#FFF3E5]"
+            ? "border-cyan-400/50 bg-[#132939] text-[#E6EDF3]"
+            : "border-[#232D3A] bg-[#0B0F14]/80 text-[#8B949E] hover:border-[#2EA09E] hover:bg-[#132939]/75 hover:text-[#E6EDF3]"
         } disabled:cursor-not-allowed disabled:opacity-50`}
       >
-        {Icon && <Icon className="h-3.5 w-3.5 shrink-0 text-[#8295A2]" />}
-        {label && <span className="text-[11px] font-medium text-[#8295A2]">{label}:</span>}
-        <span className="max-w-[160px] truncate font-semibold text-[#FFF3E5]">
+        {Icon && <Icon className="h-3.5 w-3.5 shrink-0 text-[#6E7681]" />}
+        {label && <span className="text-[11px] font-medium text-[#6E7681]">{label}:</span>}
+        <span className="max-w-[160px] truncate font-semibold text-[#E6EDF3]">
           {selectedOption?.label || placeholder}
         </span>
         <ChevronDown
-          className={`h-3.5 w-3.5 shrink-0 text-[#8295A2] transition-transform duration-150 ${
+          className={`h-3.5 w-3.5 shrink-0 text-[#6E7681] transition-transform duration-150 ${
             open ? "rotate-180 text-cyan-300" : ""
           }`}
         />
@@ -186,19 +186,19 @@ export default function SmartDropdown({
               zIndex: 170,
               visibility: coords.ready ? "visible" : "hidden",
             }}
-            className="overflow-hidden rounded-[12px] border border-[#496373]/80 bg-[#0C1E2A]/95 shadow-[0_18px_42px_rgba(2,8,14,0.72)] backdrop-blur-2xl"
+            className="overflow-hidden rounded-[12px] border border-[#2EA09E]/80 bg-[#11161D]/95 shadow-[0_18px_42px_rgba(2,8,14,0.72)]"
           >
             {searchable && (
-              <div className="border-b border-[#344956]/70 p-2">
+              <div className="border-b border-[#232D3A]/70 p-2">
                 <div className="relative">
-                  <Search className="pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-[#8295A2]" />
+                  <Search className="pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-[#6E7681]" />
                   <input
                     ref={searchInputRef}
                     type="text"
                     value={query}
                     onChange={(e) => setQuery(e.target.value)}
                     placeholder={searchPlaceholder}
-                    className="w-full rounded-[8px] border border-[#344956] bg-[#071721]/85 py-1.5 pr-2.5 pl-8 text-xs text-[#FFF3E5] placeholder:text-[#8295A2] focus:border-cyan-400/50 focus:outline-none"
+                    className="w-full rounded-[8px] border border-[#232D3A] bg-[#0B0F14]/85 py-1.5 pr-2.5 pl-8 text-xs text-[#E6EDF3] placeholder:text-[#6E7681] focus:border-cyan-400/50 focus:outline-none"
                   />
                 </div>
               </div>
@@ -206,7 +206,7 @@ export default function SmartDropdown({
 
             <div className="max-h-64 space-y-0.5 overflow-y-auto p-1.5">
               {filteredOptions.length === 0 ? (
-                <div className="px-3 py-3 text-center text-xs text-[#8295A2]">
+                <div className="px-3 py-3 text-center text-xs text-[#6E7681]">
                   No matching options
                 </div>
               ) : (
@@ -226,19 +226,19 @@ export default function SmartDropdown({
                       className={`flex w-full cursor-pointer items-center justify-between gap-2 rounded-[8px] px-2.5 py-2 text-left text-xs transition-colors ${
                         selected
                           ? "bg-teal-950/65 font-semibold text-teal-200 ring-1 ring-teal-400/35"
-                          : "text-[#A9B8C2] hover:bg-[#263744]/85 hover:text-[#FFF3E5]"
+                          : "text-[#8B949E] hover:bg-[#171E27]/85 hover:text-[#E6EDF3]"
                       }`}
                     >
                       <div className="min-w-0 flex-1">
                         <div className="truncate">{opt.label}</div>
                         {opt.sublabel && (
-                          <div className="mo-code truncate text-[10.5px] text-[#8295A2]">
+                          <div className="mo-code truncate text-[10.5px] text-[#6E7681]">
                             {opt.sublabel}
                           </div>
                         )}
                       </div>
                       {opt.meta && (
-                        <span className="shrink-0 text-[10.5px] text-[#8295A2]">
+                        <span className="shrink-0 text-[10.5px] text-[#6E7681]">
                           {opt.meta}
                         </span>
                       )}

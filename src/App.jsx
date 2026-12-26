@@ -76,7 +76,7 @@ class ErrorBoundary extends Component {
               <AlertTriangle className="h-5 w-5" />
               Minus One · Render Error
             </div>
-            <pre className="mo-code mt-3 max-h-64 overflow-auto rounded-[10px] border border-[#344956] bg-[#071721]/80 p-3 text-xs whitespace-pre-wrap break-all text-[#A9B8C2]">
+            <pre className="mo-code mt-3 max-h-64 overflow-auto rounded-[10px] border border-[#232D3A] bg-[#0B0F14] p-3 text-xs whitespace-pre-wrap break-all text-[#8B949E]">
               {this.state.error.message}
               {"\n\n"}
               {this.state.error.stack}
@@ -450,7 +450,7 @@ function AppShell({ onMeshModeChange, onPhaseChange }) {
         <ErrorBoundary>
           <Suspense
             fallback={
-              <div className="flex min-h-screen items-center justify-center bg-[#071721] text-sm text-[#A9B8C2]">
+              <div className="flex min-h-screen items-center justify-center bg-[#0B0F14] text-sm text-[#8B949E]">
                 Loading workspace…
               </div>
             }
@@ -517,7 +517,7 @@ export default function App() {
     window.location.pathname.replace(/\/+$/, "") === "/animation-lab"
   ) {
     return (
-      <Suspense fallback={<div className="min-h-screen bg-[#071721]" />}>
+      <Suspense fallback={<div className="min-h-screen bg-[#0B0F14]" />}>
         <AnimationLab />
       </Suspense>
     );
@@ -526,9 +526,9 @@ export default function App() {
   return (
     <MotionProvider>
       <ToastProvider>
-        <div className="relative min-h-full bg-[#071721]">
+        <div className="relative min-h-full bg-[#0B0F14]">
           {phase === "upload" && <FlowingWaveBackground />}
-          <InteractiveMesh performanceMode={meshMode} />
+          {phase === "upload" && <InteractiveMesh performanceMode={meshMode} />}
           <div className="relative z-10 min-h-full">
             <AppShell onMeshModeChange={setMeshMode} onPhaseChange={setPhase} />
           </div>

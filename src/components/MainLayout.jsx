@@ -609,7 +609,7 @@ export default function MainLayout({
 
   if (!data) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-transparent text-sm text-rose-300">
+      <div className="flex min-h-screen items-center justify-center bg-[#0B0F14] text-sm text-rose-300">
         No analysis data available.
       </div>
     );
@@ -633,29 +633,29 @@ export default function MainLayout({
   };
 
   return (
-    <div className="flex h-screen w-full overflow-hidden bg-transparent text-[#FFF3E5]">
+    <div className="flex h-screen w-full overflow-hidden bg-[#0B0F14] text-[#E6EDF3]">
       {/* Mobile backdrop */}
       {sidebarOpen && (
         <div
-          className="fixed inset-0 z-40 bg-[#040D13]/70 backdrop-blur-xs lg:hidden"
+          className="fixed inset-0 z-40 bg-[#0B0F14]/80 lg:hidden"
           onClick={() => setSidebarOpen(false)}
         />
       )}
 
-      {/* Glassmorphic Collapsible Sidebar */}
+      {/* Collapsible Sidebar */}
       <aside
         className={`mo-glass-l1 fixed inset-y-0 left-0 z-50 flex flex-col border-y-0 border-l-0 transition-[width,transform] duration-300 ease-[cubic-bezier(0.34,1.25,0.64,1)] lg:static ${
           sidebarOpen ? "translate-x-0 shadow-2xl" : "-translate-x-full lg:translate-x-0"
         } ${collapsed ? "w-[74px]" : "w-[250px]"}`}
       >
         {/* Brand Header */}
-        <div className="flex h-14 items-center justify-between border-b border-[#344956]/60 px-3">
+        <div className="flex h-14 items-center justify-between border-b border-[#232D3A] px-3">
           <button
             type="button"
             onClick={onReset}
             title="Return to MinusOne home"
             aria-label="Return to MinusOne home"
-            className="group flex min-w-0 cursor-pointer items-center gap-2.5 rounded-[8px] px-1.5 py-1 text-left transition-colors duration-150 hover:bg-[#263744]/55 focus-visible:ring-2 focus-visible:ring-cyan-300/75 focus-visible:outline-none"
+            className="group flex min-w-0 cursor-pointer items-center gap-2.5 rounded-[8px] px-1.5 py-1 text-left transition-colors duration-150 hover:bg-[#171E27] focus-visible:ring-2 focus-visible:ring-[#2EA09E]/75 focus-visible:outline-none"
           >
             {collapsed ? (
               <img
@@ -672,7 +672,7 @@ export default function MainLayout({
                   draggable={false}
                   className="block h-5 w-auto bg-transparent object-contain transition-opacity duration-150 group-hover:opacity-90"
                 />
-                <div className="mt-0.5 truncate text-[10.5px] text-[#8295A2] transition-colors duration-150 group-hover:text-[#A9B8C2]">
+                <div className="mt-0.5 truncate text-[10.5px] text-[#6E7681] transition-colors duration-150 group-hover:text-[#8B949E]">
                   Code Intelligence
                 </div>
               </div>
@@ -683,7 +683,7 @@ export default function MainLayout({
             type="button"
             onClick={() => setCollapsed((v) => !v)}
             aria-expanded={!collapsed}
-            className="hidden cursor-pointer rounded-[8px] p-1.5 text-[#A9B8C2] transition-all duration-150 hover:bg-[#263744] hover:text-[#FFF3E5] lg:inline-flex"
+            className="hidden cursor-pointer rounded-[8px] p-1.5 text-[#8B949E] transition-all duration-150 hover:bg-[#171E27] hover:text-[#E6EDF3] lg:inline-flex"
             title={collapsed ? "Expand sidebar" : "Collapse sidebar"}
             aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
           >
@@ -699,7 +699,7 @@ export default function MainLayout({
           <button
             type="button"
             onClick={() => setSidebarOpen(false)}
-            className="inline-flex cursor-pointer rounded-[8px] p-1.5 text-[#A9B8C2] hover:bg-[#263744] hover:text-[#FFF3E5] lg:hidden"
+            className="inline-flex cursor-pointer rounded-[8px] p-1.5 text-[#8B949E] hover:bg-[#171E27] hover:text-[#E6EDF3] lg:hidden"
             aria-label="Close sidebar"
           >
             <X className="h-4 w-4" />
@@ -712,9 +712,9 @@ export default function MainLayout({
             ref={activeIndicatorRef}
             aria-hidden="true"
             style={{ opacity: 0 }}
-            className="pointer-events-none absolute top-0 right-2.5 left-2.5 z-0 rounded-[10px] bg-[#344956] shadow-[0_6px_20px_rgba(2,8,14,0.38),0_0_14px_rgba(52,73,86,0.4)]"
+            className="pointer-events-none absolute top-0 right-2.5 left-2.5 z-0 rounded-[10px] bg-[#171E27]"
           >
-            <span className="absolute top-2 bottom-2 left-0 w-[3px] rounded-r-full bg-[#FFF3E5]" />
+            <span className="absolute top-2 bottom-2 left-0 w-[3px] rounded-r-full bg-[#2EA09E]" />
           </div>
 
           {NAV_ITEMS.map((item) => {
@@ -736,12 +736,12 @@ export default function MainLayout({
                     collapsed ? "justify-center px-0" : ""
                   } ${
                     active
-                      ? "font-semibold text-[#FFF3E5]"
-                      : "font-medium text-[#A9B8C2] hover:bg-[#263744]/85 hover:text-[#FFF3E5]"
+                      ? "font-semibold text-[#E6EDF3]"
+                      : "font-medium text-[#8B949E] hover:bg-[#171E27] hover:text-[#E6EDF3]"
                   }`}
                 >
                   <Icon
-                    className="h-4 w-4 shrink-0"
+                    className={`h-4 w-4 shrink-0 ${active ? "text-[#2EA09E]" : ""}`}
                     strokeWidth={active ? 2.1 : 1.75}
                   />
                   {!collapsed && (
@@ -752,7 +752,7 @@ export default function MainLayout({
                 </button>
 
                 {collapsed && (
-                  <div className="mo-glass-l3 pointer-events-none absolute top-1/2 left-full z-[80] ml-2.5 -translate-y-1/2 translate-x-1 px-2.5 py-1 text-xs font-semibold whitespace-nowrap text-[#FFF3E5] opacity-0 transition-all duration-150 group-hover:translate-x-0 group-hover:opacity-100">
+                  <div className="mo-glass-l3 pointer-events-none absolute top-1/2 left-full z-[80] ml-2.5 -translate-y-1/2 translate-x-1 px-2.5 py-1 text-xs font-semibold whitespace-nowrap text-[#E6EDF3] opacity-0 transition-all duration-150 group-hover:translate-x-0 group-hover:opacity-100">
                     {item.label}
                   </div>
                 )}
@@ -762,12 +762,12 @@ export default function MainLayout({
         </nav>
 
         {/* Sidebar Footer */}
-        <div className="border-t border-[#344956]/60 p-3">
+        <div className="border-t border-[#232D3A] p-3">
           <button
             type="button"
             onClick={onReset}
             title={collapsed ? "Analyze Another Repo" : undefined}
-            className={`flex w-full cursor-pointer items-center gap-2 rounded-[10px] border border-[#344956]/80 bg-[#071721]/60 px-3 py-2 text-xs font-semibold text-[#A9B8C2] transition-all duration-200 hover:border-[#A9B8C2]/45 hover:bg-[#263744] hover:text-[#FFF3E5] ${
+            className={`flex w-full cursor-pointer items-center gap-2 rounded-[10px] bg-[#171E27] px-3 py-2 text-xs font-semibold text-[#8B949E] transition-colors duration-200 hover:bg-[#1F2936] hover:text-[#E6EDF3] ${
               collapsed ? "justify-center px-0" : ""
             }`}
           >
@@ -779,27 +779,27 @@ export default function MainLayout({
 
       {/* Main Column */}
       <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
-        {/* Consistent Glassmorphic Top Navigation Bar */}
-        <header className="relative z-30 flex h-14 shrink-0 items-center justify-between gap-3 border-b border-[#A9B8C2]/20 bg-[#0C1E2A]/58 px-4 backdrop-blur-2xl sm:px-6">
+        {/* Top Navigation Bar */}
+        <header className="relative z-30 flex h-14 shrink-0 items-center justify-between gap-3 border-b border-[#232D3A] bg-[#11161D] px-4 sm:px-6">
           <div className="flex min-w-0 items-center gap-3">
             <button
               type="button"
               onClick={() => setSidebarOpen(true)}
-              className="inline-flex cursor-pointer rounded-[8px] border border-[#344956] bg-[#071721]/70 p-1.5 text-[#A9B8C2] hover:bg-[#263744] hover:text-[#FFF3E5] lg:hidden"
+              className="inline-flex cursor-pointer rounded-[8px] border border-[#232D3A] bg-[#171E27] p-1.5 text-[#8B949E] hover:text-[#E6EDF3] lg:hidden"
               aria-label="Open navigation"
             >
               <Menu className="h-4 w-4" />
             </button>
-            <div className="truncate text-sm font-semibold text-[#FFF3E5]">
+            <div className="truncate text-sm font-semibold text-[#E6EDF3]">
               {VIEW_TITLES[activeView] || "Minus One"}
             </div>
             {repoName && (
               <div
-                className="flex min-w-0 items-center gap-1.5 rounded-[8px] border border-cyan-300/30 bg-[#0D1A2F]/85 px-2.5 py-1 text-xs font-semibold text-[#FFF3E5] shadow-[0_0_12px_rgba(34,211,238,0.08)]"
+                className="flex min-w-0 items-center gap-1.5 rounded-[8px] bg-[#171E27] px-2.5 py-1 text-xs font-semibold text-[#E6EDF3]"
                 title={repoFullLabel && repoFullLabel !== repoName ? `${repoName} (${repoFullLabel})` : repoName}
                 data-testid="topbar-repo-identity"
               >
-                <FolderGit2 className="h-3.5 w-3.5 shrink-0 text-cyan-300" strokeWidth={1.9} />
+                <FolderGit2 className="h-3.5 w-3.5 shrink-0 text-[#2EA09E]" strokeWidth={1.9} />
                 <span className="mo-code max-w-[120px] truncate sm:max-w-[180px] lg:max-w-[220px] xl:max-w-[260px]">
                   {repoName}
                 </span>
@@ -813,7 +813,7 @@ export default function MainLayout({
                   disabled={!canGoBack}
                   title="Navigate back"
                   aria-label="Navigate back"
-                  className="cursor-pointer rounded-[8px] border border-[#344956] bg-[#071721]/65 p-1 text-[#A9B8C2] transition-colors hover:bg-[#263744] hover:text-[#FFF3E5] disabled:pointer-events-none disabled:opacity-35"
+                  className="cursor-pointer rounded-[8px] bg-[#171E27] p-1 text-[#8B949E] transition-colors hover:text-[#E6EDF3] disabled:pointer-events-none disabled:opacity-35"
                 >
                   <ArrowLeft className="h-3.5 w-3.5" />
                 </button>
@@ -823,7 +823,7 @@ export default function MainLayout({
                   disabled={!canGoForward}
                   title="Navigate forward"
                   aria-label="Navigate forward"
-                  className="cursor-pointer rounded-[8px] border border-[#344956] bg-[#071721]/65 p-1 text-[#A9B8C2] transition-colors hover:bg-[#263744] hover:text-[#FFF3E5] disabled:pointer-events-none disabled:opacity-35"
+                  className="cursor-pointer rounded-[8px] bg-[#171E27] p-1 text-[#8B949E] transition-colors hover:text-[#E6EDF3] disabled:pointer-events-none disabled:opacity-35"
                 >
                   <ArrowRight className="h-3.5 w-3.5" />
                 </button>
@@ -839,9 +839,9 @@ export default function MainLayout({
                   }
                 }}
                 title="Synchronized active component — click to open source"
-                className="hidden cursor-pointer items-center gap-1.5 rounded-[8px] border border-[#496373]/75 bg-[#344956]/45 px-2 py-0.5 text-[11px] font-medium text-[#FFF3E5] transition-colors hover:bg-[#344956] 2xl:inline-flex"
+                className="hidden cursor-pointer items-center gap-1.5 rounded-[8px] bg-[#171E27] px-2 py-0.5 text-[11px] font-medium text-[#E6EDF3] transition-colors hover:bg-[#1F2936] 2xl:inline-flex"
               >
-                <Code2 className="h-3 w-3 text-[#6EA8C7]" />
+                <Code2 className="h-3 w-3 text-[#2EA09E]" />
                 <span className="mo-code max-w-[140px] truncate">
                   {activeSymbolContext.symbol.name}
                 </span>
@@ -864,10 +864,10 @@ export default function MainLayout({
               <div
                 ref={searchBarRef}
                 style={{ width: 34 }}
-                className={`flex h-8 items-center overflow-hidden rounded-[10px] border transition-colors duration-150 ${
+                className={`flex h-8 items-center overflow-hidden rounded-[10px] transition-colors duration-150 ${
                   searchOpen
-                    ? "border-cyan-300/55 bg-[#071721]/95 shadow-[0_0_16px_rgba(34,211,238,0.12)]"
-                    : "border-[#344956] bg-[#071721]/65 hover:border-cyan-300/45 hover:bg-[#263744]"
+                    ? "bg-[#0B0F14] ring-1 ring-[#232D3A]"
+                    : "bg-[#171E27] hover:bg-[#1F2936]"
                 }`}
               >
                 <button
@@ -883,9 +883,9 @@ export default function MainLayout({
                       searchInputRef.current?.focus();
                     }
                   }}
-                  className="flex h-8 w-[32px] shrink-0 cursor-pointer items-center justify-center text-[#A9B8C2] transition-colors hover:text-[#FFF3E5] focus-visible:outline-none"
+                  className="flex h-8 w-[32px] shrink-0 cursor-pointer items-center justify-center text-[#8B949E] transition-colors hover:text-[#E6EDF3] focus-visible:outline-none"
                 >
-                  <Search className={`h-3.5 w-3.5 ${searchOpen ? "text-cyan-200" : ""}`} />
+                  <Search className={`h-3.5 w-3.5 ${searchOpen ? "text-[#2EA09E]" : ""}`} />
                 </button>
 
                 <input
@@ -924,7 +924,7 @@ export default function MainLayout({
                   }}
                   placeholder="Jump to file or symbol…"
                   aria-label="Jump to file or symbol"
-                  className={`min-w-0 flex-1 bg-transparent pr-1.5 text-xs text-[#FFF3E5] placeholder:text-[#8295A2] focus:outline-none ${
+                  className={`min-w-0 flex-1 bg-transparent pr-1.5 text-xs text-[#E6EDF3] placeholder:text-[#6E7681] focus:outline-none ${
                     searchOpen ? "opacity-100" : "pointer-events-none opacity-0"
                   }`}
                 />
@@ -941,7 +941,7 @@ export default function MainLayout({
                         closeSearch(true);
                       }
                     }}
-                    className="mr-1 flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center rounded-[6px] text-[#8295A2] transition-colors hover:bg-[#263744] hover:text-[#FFF3E5]"
+                    className="mr-1 flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center rounded-[6px] text-[#6E7681] transition-colors hover:bg-[#171E27] hover:text-[#E6EDF3]"
                   >
                     <X className="h-3 w-3" />
                   </button>
@@ -956,7 +956,7 @@ export default function MainLayout({
                 >
                   <div className="max-h-72 space-y-1 overflow-y-auto">
                     {quickResults.length === 0 ? (
-                      <div className="px-3 py-4 text-center text-xs text-[#8295A2]">
+                      <div className="px-3 py-4 text-center text-xs text-[#6E7681]">
                         No matching files or symbols.
                       </div>
                     ) : (
@@ -983,15 +983,15 @@ export default function MainLayout({
                               }
                             }}
                             className={`flex w-full cursor-pointer items-center gap-2.5 rounded-[8px] px-2.5 py-2 text-left transition-colors ${
-                              isSelected ? "bg-[#263744] ring-1 ring-cyan-300/30" : "hover:bg-[#263744]"
+                              isSelected ? "bg-[#11161D] ring-1 ring-[#2EA09E]/45" : "hover:bg-[#11161D]"
                             }`}
                           >
-                            <Icon className="h-3.5 w-3.5 shrink-0 text-[#A9B8C2]" />
+                            <Icon className="h-3.5 w-3.5 shrink-0 text-[#8B949E]" />
                             <div className="min-w-0 flex-1">
-                              <div className="mo-code truncate text-xs font-semibold text-[#FFF3E5]">
+                              <div className="mo-code truncate text-xs font-semibold text-[#E6EDF3]">
                                 {item.label}
                               </div>
-                              <div className="mo-code truncate text-[10.5px] text-[#8295A2]">
+                              <div className="mo-code truncate text-[10.5px] text-[#6E7681]">
                                 {item.sub}
                               </div>
                             </div>
@@ -1001,7 +1001,7 @@ export default function MainLayout({
                       })
                     )}
                   </div>
-                  <div className="mt-1.5 flex items-center justify-between border-t border-[#344956]/60 px-1 pt-1.5 text-[10px] text-[#8295A2]">
+                  <div className="mt-1.5 flex items-center justify-between border-t border-[#232D3A] px-1 pt-1.5 text-[10px] text-[#6E7681]">
                     <span>↑↓ navigate · Enter open · Esc close</span>
                     <span className="capitalize">Motion: {searchTier}</span>
                   </div>
@@ -1025,7 +1025,7 @@ export default function MainLayout({
                 }}
                 title="Motion & animation intensity"
                 aria-label="Motion settings"
-                className="inline-flex cursor-pointer items-center gap-1.5 rounded-[10px] border border-[#344956] bg-[#071721]/65 p-1.5 text-xs text-[#A9B8C2] transition-colors hover:border-cyan-300/45 hover:bg-[#263744] hover:text-[#FFF3E5]"
+                className="inline-flex cursor-pointer items-center gap-1.5 rounded-[10px] bg-[#171E27] p-1.5 text-xs text-[#8B949E] transition-colors hover:bg-[#1F2936] hover:text-[#E6EDF3]"
               >
                 <Gauge className="h-3.5 w-3.5" />
               </button>
@@ -1037,10 +1037,10 @@ export default function MainLayout({
                 ariaLabel="Motion Intensity Settings"
                 className="absolute right-0 z-50 mt-2 w-72 p-3"
               >
-                <div className="text-[11px] font-bold tracking-wider text-[#8295A2] uppercase">
+                <div className="text-[11px] font-bold tracking-wider text-[#6E7681] uppercase">
                   Adaptive Motion
                 </div>
-                <p className="mt-1 text-[11px] leading-relaxed text-[#A9B8C2]">
+                <p className="mt-1 text-[11px] leading-relaxed text-[#8B949E]">
                   In Auto mode, familiar interactions become faster and quieter over time.
                 </p>
                 <div className="mt-2.5">
@@ -1074,7 +1074,7 @@ export default function MainLayout({
         </header>
 
         {/* Active View (GSAP smooth transition) */}
-        <main className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-transparent">
+        <main className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-[#0B0F14]">
           <div
             ref={pageContainerRef}
             className="flex min-h-0 flex-1 flex-col overflow-hidden"

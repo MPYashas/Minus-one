@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React from "react";
 import {
   CheckCircle2,
   AlertCircle,
@@ -9,12 +9,8 @@ import {
   ArrowRight,
   FolderGit2,
   Zap,
-  Sparkles,
-  Network,
-  Layers,
 } from "lucide-react";
 import minusOneLogo from "../animation-lab/minusone-logo.png";
-import LiveCodebaseUniverse from "./LiveCodebaseUniverse";
 import { Badge, Button } from "./ui/Primitives";
 import { CrossfadeIcon, MaskReveal } from "./ui/MotionPrimitives";
 
@@ -188,21 +184,8 @@ export default function ExtractionLoader({
   onEnterDashboard,
   onRetry,
   onBack,
-  onSelectUniverseNode,
   embedded = false,
 }) {
-  const [insightIdx, setInsightIdx] = useState(0);
-
-  useEffect(() => {
-    const reduced =
-      typeof window !== "undefined" &&
-      window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
-    if (reduced) return undefined;
-    const timer = window.setInterval(() => {
-      setInsightIdx((i) => (i + 1) % ROTATING_INSIGHTS.length);
-    }, 6000);
-    return () => window.clearInterval(timer);
-  }, []);
   const backendStage = liveIntelligence?.stage || (
     stageHint === "complete"
       ? "READY"
@@ -219,12 +202,7 @@ export default function ExtractionLoader({
   const isPartial = backendStage === "PARTIALLY_READY" || (liveIntelligence?.warnings?.length ?? 0) > 0;
   const isError = stageHint === "error" || backendStage === "FAILED";
 
-  const stats = liveIntelligence?.stats || {};
   const readiness = liveIntelligence?.workspaceReadiness || {};
-  const activityLog = liveIntelligence?.activityLog || [];
-  const universeNodes = liveIntelligence?.universeNodes || [];
-  const universeEdges = liveIntelligence?.universeEdges || [];
-  const highlights = liveIntelligence?.highlights || null;
 
   // Real progress calculation: only display confirmed backend progress (never fabricate %)
   const realProgress = isComplete
@@ -251,27 +229,21 @@ export default function ExtractionLoader({
     statusBadge = "100%";
   }
 
-  const activeInsight = ROTATING_INSIGHTS[insightIdx];
-
   const content = (
     <div
-      className={`mo-upload-frame w-full max-w-4xl transition-all duration-500 ${
+      className={`mo-upload-frame w-full max-w-2xl transition-all duration-500 ${
         isComplete ? "mo-success-pulse scale-[0.995]" : "mo-view-enter"
       }`}
     >
-      <div className="mo-upload-surface relative overflow-hidden p-7 sm:p-8">
+      <div className="mo-upload-surface relative overflow-hidden bg-[#11161D] p-7 sm:p-8">
         {/* Top Brand + Emblem */}
         <div className="flex flex-col items-center text-center">
           <div className="relative mb-4 flex items-center justify-center bg-transparent">
             <CrossfadeIcon stateKey={isError ? "err" : isComplete ? "done" : "running"}>
               {isError ? (
-                <div className="flex h-12 w-12 items-center justify-center rounded-[12px] border border-rose-400/30 bg-[#071721]/85">
-                  <AlertCircle className="h-6 w-6 text-rose-300" strokeWidth={1.8} />
-                </div>
+                <AlertCircle className="h-8 w-8 text-[#EF4444]" strokeWidth={1.8} />
               ) : isComplete ? (
-                <div className="flex h-12 w-12 items-center justify-center rounded-[12px] border border-teal-400/30 bg-[#071721]/85">
-                  <CheckCircle2 className="h-6 w-6 text-teal-300" strokeWidth={1.8} />
-                </div>
+                <CheckCircle2 className="h-8 w-8 text-[#2EA09E]" strokeWidth={1.8} />
               ) : (
                 <img
                   src={minusOneLogo}
@@ -283,16 +255,16 @@ export default function ExtractionLoader({
             </CrossfadeIcon>
           </div>
 
-          <div className="flex items-center gap-2 text-[11px] font-semibold tracking-[0.18em] text-[#AAB5C5] uppercase">
+          <div className="flex items-center gap-2 text-[11px] font-semibold tracking-[0.18em] text-[#8B949E] uppercase">
             <span>Minus One · Analysis Engine</span>
             {liveIntelligence?.cacheHit && (
-              <span className="inline-flex items-center gap-1 rounded-full border border-teal-400/35 bg-teal-950/45 px-2 py-0.5 text-[10px] font-semibold tracking-normal text-teal-200 normal-case">
+              <span className="inline-flex items-center gap-1 rounded-full bg-[#171E27] px-2 py-0.5 text-[10px] font-semibold tracking-normal text-[#2EA09E] normal-case">
                 <Zap className="h-2.5 w-2.5" />
                 Cached
               </span>
             )}
           </div>
-          <h1 className="mt-1.5 text-xl font-bold tracking-tight text-white">
+          <h1 className="mt-1.5 text-xl font-bold tracking-tight text-[#E6EDF3]">
             {isError
               ? "Repository Processing Failed"
               : isComplete
@@ -300,7 +272,7 @@ export default function ExtractionLoader({
               : "Decoding Repository"}
           </h1>
           {sourceLabel && (
-            <div className="mo-code mt-2 max-w-full truncate rounded-[8px] border border-[#4A4B53]/75 bg-[#071721]/80 px-3 py-1 text-xs text-[#AAB5C5]">
+            <div className="mo-code mt-2 max-w-full truncate rounded-[8px] bg-[#0B0F14] px-3 py-1 text-xs text-[#8B949E]">
               {sourceLabel}
             </div>
           )}
@@ -308,149 +280,56 @@ export default function ExtractionLoader({
 
         {/* Honest Live Progress Indicator */}
         {!isError && (
-          <div className="mt-6 space-y-3" role="status" aria-live="polite">
-            <div className="flex items-center justify-between gap-2 text-xs">
-              <span className="truncate font-medium text-white">{statusHeadline}</span>
-              <span className="shrink-0 text-[11px] font-semibold text-cyan-200 tabular-nums">
-                {statusBadge}
-              </span>
-            </div>
+          <div className="mt-6 space-y-5" role="status" aria-live="polite">
+            <div className="space-y-2.5">
+              <div className="flex items-center justify-between gap-2 text-xs">
+                <span className="truncate font-medium text-[#E6EDF3]">{statusHeadline}</span>
+                <span className="shrink-0 text-[11px] font-semibold text-[#2EA09E] tabular-nums">
+                  {statusBadge}
+                </span>
+              </div>
 
-            <div className="relative h-1.5 w-full overflow-hidden rounded-full bg-[#071721]/90 ring-1 ring-[#4A4B53]/70">
-              {realProgress > 0 ? (
-                <div
-                  className="h-full rounded-full bg-gradient-to-r from-cyan-400/85 to-teal-300 transition-all duration-300 ease-out"
-                  style={{ width: `${realProgress}%` }}
-                />
-              ) : (
-                <div className="mo-scan-bar h-full w-2/5 rounded-full bg-gradient-to-r from-[#0D1A2F] via-cyan-300/85 to-[#0D1A2F]" />
-              )}
-            </div>
-
-            {/* Live Codebase Universe + Live Discovery Feed */}
-            <div className="grid grid-cols-1 gap-3 lg:grid-cols-[1.25fr_1fr]">
-              <LiveCodebaseUniverse
-                nodes={universeNodes}
-                edges={universeEdges}
-                interactive={Boolean(isComplete && onSelectUniverseNode)}
-                onNodeClick={onSelectUniverseNode}
-              />
-
-              <div className="flex flex-col rounded-[12px] border border-[#344956]/70 bg-[#071721]/75">
-                <div className="flex items-center justify-between border-b border-[#344956]/55 px-3 py-1.5 text-[10.5px]">
-                  <span className="font-semibold tracking-wide text-[#A9B8C2] uppercase">
-                    Live Discovery Feed
-                  </span>
-                  <span className="mo-code text-[10px] text-[#8295A2]">
-                    {activityLog.length} events
-                  </span>
-                </div>
-                <div className="max-h-[196px] flex-1 space-y-1.5 overflow-y-auto p-2.5 text-[11px]">
-                  {activityLog.length === 0 ? (
-                    <div className="py-6 text-center text-[#8295A2]">
-                      Waiting for backend stream events…
-                    </div>
-                  ) : (
-                    activityLog.slice(-10).reverse().map((ev, idx) => (
-                      <div
-                        key={`${ev.seq ?? idx}-${ev.message}`}
-                        className="flex items-start gap-2 rounded-[8px] border border-[#344956]/45 bg-[#0D1A2F]/55 px-2.5 py-1.5"
-                      >
-                        <span className="mt-1 h-1.5 w-1.5 shrink-0 rounded-full bg-cyan-300" />
-                        <div className="min-w-0 flex-1">
-                          <div className="text-[#FFF3E5]">{ev.message}</div>
-                          {ev.stage && (
-                            <div className="mo-code text-[9.5px] text-[#8295A2]">{ev.stage}</div>
-                          )}
-                        </div>
-                      </div>
-                    ))
-                  )}
-                </div>
+              <div className="relative h-1.5 w-full overflow-hidden rounded-full bg-[#0B0F14]">
+                {realProgress > 0 ? (
+                  <div
+                    className="h-full rounded-full bg-[#2EA09E] transition-all duration-300 ease-out"
+                    style={{ width: `${realProgress}%` }}
+                  />
+                ) : (
+                  <div className="mo-scan-bar h-full w-2/5 rounded-full bg-gradient-to-r from-[#11161D] via-[#2EA09E] to-[#11161D]" />
+                )}
               </div>
             </div>
 
-            {/* Repository-Specific Intelligence Cards (only once real data exists) */}
-            {(stats.file_count != null || highlights?.entry_points?.length > 0 || highlights?.top_hubs?.length > 0) && (
-              <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
-                {stats.file_count != null && (
-                  <div className="rounded-[10px] border border-[#344956]/65 bg-[#071721]/65 p-3 text-xs">
-                    <div className="flex items-center gap-1.5 text-[10px] font-bold tracking-wider text-[#8295A2] uppercase">
-                      <Layers className="h-3 w-3 text-cyan-300" />
-                      Discovered Surface
-                    </div>
-                    <div className="mt-1 font-semibold text-white">
-                      {stats.file_count.toLocaleString()} files · {(stats.function_count ?? 0).toLocaleString()} functions
-                    </div>
-                    {Array.isArray(stats.languages) && stats.languages.length > 0 && (
-                      <div className="mt-1 truncate text-[10.5px] text-[#A9B8C2]">
-                        {stats.languages.slice(0, 4).join(", ")}
-                      </div>
-                    )}
-                  </div>
-                )}
-
-                {highlights?.top_hubs?.length > 0 && (
-                  <div className="rounded-[10px] border border-[#344956]/65 bg-[#071721]/65 p-3 text-xs">
-                    <div className="flex items-center gap-1.5 text-[10px] font-bold tracking-wider text-[#8295A2] uppercase">
-                      <Network className="h-3 w-3 text-teal-300" />
-                      Interconnected Hub
-                    </div>
-                    <div className="mo-code mt-1 truncate font-semibold text-white">
-                      {highlights.top_hubs[0].file.split("/").pop()}
-                    </div>
-                    <div className="mt-1 text-[10.5px] text-[#A9B8C2]">
-                      {highlights.top_hubs[0].connections} dependency connections
-                    </div>
-                  </div>
-                )}
-
-                {highlights?.entry_points?.length > 0 && (
-                  <div className="rounded-[10px] border border-[#344956]/65 bg-[#071721]/65 p-3 text-xs">
-                    <div className="flex items-center gap-1.5 text-[10px] font-bold tracking-wider text-[#8295A2] uppercase">
-                      <Zap className="h-3 w-3 text-amber-300" />
-                      Entry Points ({highlights.entry_points.length})
-                    </div>
-                    <div className="mo-code mt-1 truncate font-semibold text-white">
-                      {highlights.entry_points[0].split("/").pop()}
-                    </div>
-                    <div className="mt-1 truncate text-[10.5px] text-[#A9B8C2]">
-                      {highlights.entry_points.slice(0, 2).map((p) => p.split("/").pop()).join(", ")}
-                    </div>
-                  </div>
-                )}
-              </div>
-            )}
-
-            {/* 11-Stage Analysis Journey */}
-            <div className="rounded-[12px] border border-[#4A4B53]/65 bg-[#071721]/65 p-3">
-              <div className="mb-2 text-[10px] font-bold tracking-wider text-[#8295A2] uppercase">
+            {/* 11-Stage Analysis Journey (clean borderless vertical list) */}
+            <div className="pt-1">
+              <div className="mb-2.5 text-[10px] font-bold tracking-wider text-[#6E7681] uppercase">
                 Analysis Journey
               </div>
-              <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-3 lg:grid-cols-4">
+              <div className="flex flex-col gap-2">
                 {JOURNEY_STAGES.map((st) => {
                   const status = getJourneyStatus(st, backendStage, stageHint, readiness);
                   return (
                     <div
                       key={st.id}
-                      className={`flex items-center gap-1.5 rounded-[7px] border px-2 py-1 text-[10.5px] transition-colors ${
+                      className={`flex items-center gap-2.5 text-xs transition-colors ${
                         status === "completed"
-                          ? "border-teal-400/35 bg-teal-950/30 text-teal-200"
+                          ? "text-[#E6EDF3]"
                           : status === "warning"
-                          ? "border-amber-500/40 bg-amber-950/30 text-amber-200"
+                          ? "text-amber-300"
                           : status === "in_progress"
-                          ? "border-cyan-400/45 bg-[#0D1A2F]/80 font-semibold text-white"
-                          : "border-[#344956]/60 bg-[#071721]/50 text-[#8295A2]"
+                          ? "font-semibold text-[#E6EDF3]"
+                          : "text-[#6E7681]"
                       }`}
                     >
                       {status === "completed" ? (
-                        <CheckCircle2 className="h-3 w-3 shrink-0 text-teal-300" />
+                        <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-[#2EA09E]" />
                       ) : status === "warning" ? (
-                        <AlertTriangle className="h-3 w-3 shrink-0 text-amber-300" />
+                        <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-[#F59E0B]" />
                       ) : status === "in_progress" ? (
-                        <Loader2 className="h-3 w-3 shrink-0 animate-spin text-cyan-300" />
+                        <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-[#58A6FF]" />
                       ) : (
-                        <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-[#4A4B53]" />
+                        <span className="ml-1 mr-1 h-1.5 w-1.5 shrink-0 rounded-full bg-[#232D3A]" />
                       )}
                       <span className="truncate">{st.label}</span>
                     </div>
@@ -459,27 +338,16 @@ export default function ExtractionLoader({
               </div>
             </div>
 
-            {/* Rotating Code Intelligence Insight */}
-            {!isComplete && (
-              <div className="flex items-start gap-2.5 rounded-[10px] border border-[#344956]/55 bg-[#0D1A2F]/45 px-3.5 py-2.5 text-xs">
-                <Sparkles className="mt-0.5 h-3.5 w-3.5 shrink-0 text-cyan-300" />
-                <div className="min-w-0 flex-1">
-                  <span className="font-semibold text-cyan-100">{activeInsight.title}: </span>
-                  <span className="text-[#A9B8C2]">{activeInsight.body}</span>
-                </div>
-              </div>
-            )}
-
             {/* Completion Summary & Immediate Enter CTA */}
             {summaryPreview && isComplete && (
               <MaskReveal className="space-y-3 pt-2 text-center">
                 {repoName && (
-                  <div className="inline-flex items-center gap-1.5 rounded-[8px] border border-teal-400/35 bg-[#071721]/85 px-3 py-1 text-xs font-semibold text-white">
-                    <FolderGit2 className="h-3.5 w-3.5 text-teal-300" />
+                  <div className="inline-flex items-center gap-1.5 rounded-[8px] bg-[#171E27] px-3 py-1 text-xs font-semibold text-[#E6EDF3]">
+                    <FolderGit2 className="h-3.5 w-3.5 text-[#2EA09E]" />
                     <span className="mo-code">{repoName}</span>
                   </div>
                 )}
-                <div className="flex flex-wrap items-center justify-center gap-2.5 text-[11.5px] font-medium text-teal-200/95">
+                <div className="flex flex-wrap items-center justify-center gap-2.5 text-[11.5px] font-medium text-[#2EA09E]">
                   <span>{(summaryPreview.file_count ?? 0).toLocaleString()} files</span>
                   <span>·</span>
                   <span>{(summaryPreview.function_count ?? 0).toLocaleString()} functions</span>
@@ -502,7 +370,7 @@ export default function ExtractionLoader({
                       variant="primary"
                       magnetic
                       onClick={onEnterDashboard}
-                      className="w-full border-teal-400/45 bg-[#12263F] hover:border-teal-300/70 hover:bg-[#193454]"
+                      className="w-full"
                     >
                       Explore Repository
                       <ArrowRight className="h-4 w-4" />

@@ -3,7 +3,7 @@ import React, { useMemo, useState } from "react";
 const NODE_COLORS = {
   file: { fill: "#0E3A4D", stroke: "#67E8F9", text: "#CFFAFE" },
   class: { fill: "#3B2F13", stroke: "#FCD34D", text: "#FEF3C7" },
-  function: { fill: "#0F3834", stroke: "#2DD4BF", text: "#CCFBF1" },
+  function: { fill: "#0F3834", stroke: "#2EA09E", text: "#CCFBF1" },
 };
 
 function computeDeterministicLayout(nodes, width, height) {
@@ -80,12 +80,12 @@ export default function LiveCodebaseUniverse({
 
   if (!nodes.length) {
     return (
-      <div className="flex h-[220px] flex-col items-center justify-center rounded-[12px] border border-[#344956]/65 bg-[#071721]/60 px-4 text-center">
+      <div className="flex h-[220px] flex-col items-center justify-center rounded-[12px] border border-[#232D3A]/65 bg-[#0B0F14]/60 px-4 text-center">
         <div className="h-2.5 w-2.5 animate-pulse rounded-full bg-cyan-300/80 shadow-[0_0_12px_rgba(103,232,249,0.7)]" />
-        <p className="mt-2.5 text-xs font-medium text-[#A9B8C2]">
+        <p className="mt-2.5 text-xs font-medium text-[#8B949E]">
           Awaiting real file &amp; symbol discoveries…
         </p>
-        <p className="mt-0.5 text-[10.5px] text-[#8295A2]">
+        <p className="mt-0.5 text-[10.5px] text-[#6E7681]">
           Nodes appear progressively as parsing completes
         </p>
       </div>
@@ -93,12 +93,12 @@ export default function LiveCodebaseUniverse({
   }
 
   return (
-    <div className="relative overflow-hidden rounded-[12px] border border-[#344956]/70 bg-[#071721]/75">
-      <div className="flex items-center justify-between border-b border-[#344956]/55 px-3 py-1.5 text-[10.5px]">
-        <span className="font-semibold tracking-wide text-[#A9B8C2] uppercase">
+    <div className="relative overflow-hidden rounded-[12px] border border-[#232D3A]/70 bg-[#0B0F14]/75">
+      <div className="flex items-center justify-between border-b border-[#232D3A]/55 px-3 py-1.5 text-[10.5px]">
+        <span className="font-semibold tracking-wide text-[#8B949E] uppercase">
           Live Codebase Universe
         </span>
-        <div className="flex items-center gap-2.5 text-[10px] text-[#8295A2]">
+        <div className="flex items-center gap-2.5 text-[10px] text-[#6E7681]">
           <span className="inline-flex items-center gap-1">
             <span className="h-2 w-2 rounded-full bg-[#67E8F9]" />
             Files
@@ -108,7 +108,7 @@ export default function LiveCodebaseUniverse({
             Classes
           </span>
           <span className="inline-flex items-center gap-1">
-            <span className="h-2 w-2 rounded-full bg-[#2DD4BF]" />
+            <span className="h-2 w-2 rounded-full bg-[#2EA09E]" />
             Functions
           </span>
         </div>
@@ -192,16 +192,16 @@ export default function LiveCodebaseUniverse({
       </svg>
 
       {hovered && (
-        <div className="pointer-events-none absolute right-2.5 bottom-2.5 max-w-[240px] rounded-[8px] border border-[#496373] bg-[#0D1A2F]/95 px-2.5 py-1.5 text-[10.5px] shadow-lg backdrop-blur-md">
+        <div className="pointer-events-none absolute right-2.5 bottom-2.5 max-w-[240px] rounded-[8px] border border-[#2EA09E] bg-[#11161D]/95 px-2.5 py-1.5 text-[10.5px] shadow-lg">
           <div className="mo-code truncate font-semibold text-white">{hovered.label}</div>
-          <div className="mt-0.5 truncate text-[#A9B8C2]">
+          <div className="mt-0.5 truncate text-[#8B949E]">
             {hovered.kind}
             {hovered.language ? ` · ${hovered.language}` : ""}
             {hovered.line_start ? ` · L${hovered.line_start}` : ""}
             {hovered.degree ? ` · ${hovered.degree} links` : ""}
           </div>
           {hovered.file && hovered.file !== hovered.label && (
-            <div className="mo-code truncate text-[9.5px] text-[#8295A2]">{hovered.file}</div>
+            <div className="mo-code truncate text-[9.5px] text-[#6E7681]">{hovered.file}</div>
           )}
         </div>
       )}

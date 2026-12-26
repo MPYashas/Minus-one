@@ -245,13 +245,8 @@ export default function Overview({
             <div className="flex flex-wrap items-center gap-2">
               {summary.analysis_status && (
                 <Badge
-                  tone={
-                    summary.analysis_status === "complete"
-                      ? "emerald"
-                      : summary.analysis_status === "partial"
-                      ? "amber"
-                      : "rose"
-                  }
+                  tone="neutral"
+                  className="border-0 bg-[#171E27] text-[#8B949E]"
                 >
                   {summary.analysis_status === "complete"
                     ? "Analysis Complete"
@@ -305,7 +300,7 @@ export default function Overview({
               </div>
               <div className="mo-code flex flex-wrap gap-2 text-[11px] text-amber-100/90">
                 {summary.parse_errors.slice(0, 5).map((pe, idx) => (
-                  <span key={idx} className="rounded bg-[#071721]/70 px-2 py-0.5">
+                  <span key={idx} className="rounded bg-[#0B0F14]/70 px-2 py-0.5">
                     {pe.file}: {pe.error}
                   </span>
                 ))}
@@ -323,10 +318,7 @@ export default function Overview({
               <Card
                 key={type}
                 elevate
-                tilt
-                className={`mo-clickable flex flex-col justify-between p-4 ${
-                  isCounting ? "mo-counting-card" : ""
-                }`}
+                className="mo-clickable flex flex-col justify-between p-4"
                 onClick={() => onNavigate("detail", { type })}
                 title={`Open ${label} details`}
                 role="button"
@@ -339,22 +331,22 @@ export default function Overview({
                 }}
               >
                 <div className="flex items-center justify-between">
-                  <span className="text-[11px] font-semibold tracking-wider text-[#8295A2] uppercase">
+                  <span className="text-[11px] font-semibold tracking-wider text-[#6E7681] uppercase">
                     {label}
                   </span>
                   <Icon
                     className={`h-4 w-4 transition-colors duration-200 ${
-                      isCounting ? "text-[#FFF3E5]" : "text-[#A9B8C2]"
+                      isCounting ? "text-[#E6EDF3]" : "text-[#8B949E]"
                     }`}
                     strokeWidth={1.8}
                   />
                 </div>
                 <div
-                  className="mt-3 text-2xl font-bold tracking-tight text-[#FFF3E5] tabular-nums transition-colors duration-200"
+                  className="mt-3 text-2xl font-bold tracking-tight text-[#E6EDF3] tabular-nums transition-colors duration-200"
                 >
                   {displayValue.toLocaleString()}
                 </div>
-                <div className="mt-2 flex items-center gap-1 text-[11px] font-medium text-[#A9B8C2]">
+                <div className="mt-2 flex items-center gap-1 text-[11px] font-medium text-[#8B949E]">
                   <span>{hint}</span>
                   <ArrowRight className="h-3 w-3" />
                 </div>
@@ -365,7 +357,7 @@ export default function Overview({
 
         {/* Quick Workspace Navigation */}
         <section>
-          <div className="mb-3 text-xs font-semibold tracking-wider text-[#8295A2] uppercase">
+          <div className="mb-3 text-xs font-semibold tracking-wider text-[#6E7681] uppercase">
             Quick Workspaces
           </div>
           <div className="flex flex-wrap gap-2.5">
@@ -384,8 +376,7 @@ export default function Overview({
                 key={view}
                 size="md"
                 variant={primary ? "primary" : "secondary"}
-                magnetic={!!primary}
-                className="mo-card-elevate"
+                className="border-0"
                 onClick={() => onNavigate(view)}
               >
                 <Icon className="h-4 w-4" strokeWidth={1.8} />
@@ -407,14 +398,14 @@ export default function Overview({
           </Card>
 
           <Card className="flex h-[440px] flex-col overflow-hidden p-5">
-            <div className="mb-3 flex flex-wrap items-center gap-1.5 border-b border-[#A9B8C2]/18 pb-3 text-xs">
+            <div className="mb-3 flex flex-wrap items-center gap-1.5 border-b border-[#232D3A] pb-3 text-xs">
               <button
                 type="button"
                 onClick={() => onSelectDir("")}
                 className={`inline-flex cursor-pointer items-center gap-1.5 rounded-[8px] px-2.5 py-1 font-medium transition-colors ${
                   breadcrumb.length === 0
-                    ? "bg-[#344956] text-[#FFF3E5]"
-                    : "text-[#A9B8C2] hover:bg-[#263744] hover:text-[#FFF3E5]"
+                    ? "bg-[#232D3A] text-[#E6EDF3]"
+                    : "text-[#8B949E] hover:bg-[#171E27] hover:text-[#E6EDF3]"
                 }`}
               >
                 <Folder className="h-3.5 w-3.5" />
@@ -424,14 +415,14 @@ export default function Overview({
                 const isLast = i === breadcrumb.length - 1;
                 return (
                   <React.Fragment key={i}>
-                    <span className="text-[#8295A2]">/</span>
+                    <span className="text-[#6E7681]">/</span>
                     <button
                       type="button"
                       onClick={() => onSelectDir(breadcrumb.slice(0, i + 1).join("/"))}
                       className={`cursor-pointer rounded-[8px] px-2.5 py-1 font-medium transition-colors ${
                         isLast
-                          ? "bg-[#344956] text-[#FFF3E5]"
-                          : "text-[#A9B8C2] hover:bg-[#263744] hover:text-[#FFF3E5]"
+                          ? "bg-[#232D3A] text-[#E6EDF3]"
+                          : "text-[#8B949E] hover:bg-[#171E27] hover:text-[#E6EDF3]"
                       }`}
                     >
                       {seg}
@@ -439,21 +430,21 @@ export default function Overview({
                   </React.Fragment>
                 );
               })}
-              <span className="ml-auto text-[11.5px] font-medium text-[#8295A2]">
+              <span className="ml-auto text-[11.5px] font-medium text-[#6E7681]">
                 {dirFileCount} file{dirFileCount !== 1 ? "s" : ""} here · {subtreeCount} in subtree
               </span>
             </div>
 
             <div className="flex-1 space-y-1 overflow-y-auto pr-1">
               {dirFiles.length === 0 && (
-                <div className="py-8 text-center text-xs text-[#8295A2]">
+                <div className="py-8 text-center text-xs text-[#6E7681]">
                   No files directly in this directory. Select a subdirectory in the tree or open Project Explorer.
                 </div>
               )}
               {dirFiles.map((f) => (
                 <div
                   key={f.path}
-                  className="mo-tree-row flex cursor-pointer items-center gap-3 px-3 py-2 text-xs text-[#FFF3E5]"
+                  className="mo-tree-row flex cursor-pointer items-center gap-3 px-3 py-2 text-xs text-[#E6EDF3]"
                   onClick={() => onOpenFile(f.path)}
                   title={`Open ${f.path}`}
                   role="button"
@@ -465,13 +456,13 @@ export default function Overview({
                     }
                   }}
                 >
-                  <FileCode2 className="h-3.5 w-3.5 shrink-0 text-[#8295A2]" />
+                  <FileCode2 className="h-3.5 w-3.5 shrink-0 text-[#6E7681]" />
                   <span className="mo-code min-w-0 flex-1 truncate font-medium">
                     {f.name}
                   </span>
                   {f.is_entry_point && <Badge tone="amber">entry</Badge>}
                   {f.is_code && <Badge tone="neutral">{f.language}</Badge>}
-                  <span className="w-14 text-right text-[11px] text-[#8295A2]">
+                  <span className="w-14 text-right text-[11px] text-[#6E7681]">
                     {f.size ? `${(f.size / 1024).toFixed(1)} KB` : ""}
                   </span>
                 </div>
@@ -484,10 +475,10 @@ export default function Overview({
         <Card className="p-5">
           <div className="mb-3 flex flex-wrap items-start justify-between gap-2">
             <div>
-              <h3 className="text-xs font-bold tracking-wider text-[#A9B8C2] uppercase">
+              <h3 className="text-xs font-bold tracking-wider text-[#8B949E] uppercase">
                 Directory Distribution
               </h3>
-              <p className="mt-0.5 text-xs text-[#8295A2]">
+              <p className="mt-0.5 text-xs text-[#6E7681]">
                 Click any module block to filter the directory explorer above.
               </p>
             </div>
@@ -517,14 +508,14 @@ export default function Overview({
         {/* Entry Points & Summary */}
         <section className="grid grid-cols-1 gap-4 lg:grid-cols-2">
           <Card className="p-5">
-            <div className="mb-3 flex items-center justify-between border-b border-[#A9B8C2]/18 pb-2.5">
-              <h3 className="text-xs font-bold tracking-wider text-[#A9B8C2] uppercase">
+            <div className="mb-3 flex items-center justify-between border-b border-[#232D3A] pb-2.5">
+              <h3 className="text-xs font-bold tracking-wider text-[#8B949E] uppercase">
                 Entry Points
               </h3>
-              <span className="text-[11px] text-[#8295A2]">Click to view source</span>
+              <span className="text-[11px] text-[#6E7681]">Click to view source</span>
             </div>
             {entryPoints.length === 0 ? (
-              <div className="py-4 text-xs text-[#8295A2]">No entry points detected.</div>
+              <div className="py-4 text-xs text-[#6E7681]">No entry points detected.</div>
             ) : (
               <div className="space-y-1">
                 {entryPoints.map((f) => (
@@ -541,7 +532,7 @@ export default function Overview({
                       }
                     }}
                   >
-                    <span className="mo-code min-w-0 truncate font-medium text-[#FFF3E5]">
+                    <span className="mo-code min-w-0 truncate font-medium text-[#E6EDF3]">
                       {f.label}
                     </span>
                     <div className="flex shrink-0 items-center gap-1.5">
@@ -556,12 +547,12 @@ export default function Overview({
 
           <Card className="flex flex-col justify-between p-5">
             <div>
-              <div className="mb-3 border-b border-[#A9B8C2]/18 pb-2.5">
-                <h3 className="text-xs font-bold tracking-wider text-[#A9B8C2] uppercase">
+              <div className="mb-3 border-b border-[#232D3A] pb-2.5">
+                <h3 className="text-xs font-bold tracking-wider text-[#8B949E] uppercase">
                   Analysis Summary
                 </h3>
               </div>
-              <div className="divide-y divide-[#344956]/50">
+              <div className="divide-y divide-[#232D3A]/50">
                 {[
                   ["Analyzed source files", summary.file_count],
                   ["Architecture nodes", architecture_map.nodes.length],
@@ -573,7 +564,7 @@ export default function Overview({
                     key={label}
                     className="flex items-center justify-between py-2.5 text-xs"
                   >
-                    <span className="font-medium text-[#A9B8C2]">{label}</span>
+                    <span className="font-medium text-[#8B949E]">{label}</span>
                     <Badge tone="ui">
                       {typeof value === "number" ? value.toLocaleString() : "–"}
                     </Badge>
@@ -594,15 +585,15 @@ export default function Overview({
         {/* External Packages */}
         {externalPkgs.length > 0 && (
           <Card className="p-5">
-            <div className="mb-3 flex items-center justify-between border-b border-[#A9B8C2]/18 pb-2.5">
-              <h3 className="text-xs font-bold tracking-wider text-[#A9B8C2] uppercase">
+            <div className="mb-3 flex items-center justify-between border-b border-[#232D3A] pb-2.5">
+              <h3 className="text-xs font-bold tracking-wider text-[#8B949E] uppercase">
                 External Dependencies
               </h3>
               {dependency_graph.nodes.filter((n) => n.type === "package").length > 10 && (
                 <button
                   type="button"
                   onClick={() => onNavigate("detail", { type: "imports" })}
-                  className="cursor-pointer text-xs font-semibold text-[#FFF3E5] hover:underline"
+                  className="cursor-pointer text-xs font-semibold text-[#E6EDF3] hover:underline"
                 >
                   View all imports →
                 </button>

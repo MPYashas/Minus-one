@@ -67,10 +67,10 @@ function Th({ label, k, sort, sortKey, dir, width }) {
       role="button"
       tabIndex={0}
       style={{ width }}
-      className="cursor-pointer border-b border-[#344956] bg-[#071721]/80 px-3.5 py-2.5 text-left text-[11px] font-bold tracking-wider whitespace-nowrap text-[#A9B8C2] uppercase select-none hover:text-[#FFF3E5]"
+      className="cursor-pointer border-b border-[#232D3A] bg-[#0B0F14]/80 px-3.5 py-2.5 text-left text-[11px] font-bold tracking-wider whitespace-nowrap text-[#8B949E] uppercase select-none hover:text-[#E6EDF3]"
     >
       {label}
-      {sortKey === k && <span className="ml-1 text-[#FFF3E5]">{dir === 1 ? "▲" : "▼"}</span>}
+      {sortKey === k && <span className="ml-1 text-[#E6EDF3]">{dir === 1 ? "▲" : "▼"}</span>}
     </th>
   );
 }
@@ -89,9 +89,9 @@ function Toolbar({ search, setSearch, placeholder, children }) {
   return (
     <div className="mb-3 flex flex-wrap items-center gap-2.5">
       <div className="relative min-w-[220px] flex-1">
-        <Search className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-[#8295A2]" />
+        <Search className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-[#6E7681]" />
         <input
-          className="w-full rounded-[10px] border border-[#344956] bg-[#0C1E2A] py-2 pr-3 pl-9 text-xs text-[#FFF3E5] placeholder:text-[#8295A2] focus:border-[#A9B8C2]/65 focus:outline-none"
+          className="w-full rounded-[10px] border border-[#232D3A] bg-[#11161D] py-2 pr-3 pl-9 text-xs text-[#E6EDF3] placeholder:text-[#6E7681] focus:border-[#8B949E]/65 focus:outline-none"
           placeholder={placeholder}
           value={search}
           onChange={(e) => setSearch(e.target.value)}
@@ -103,7 +103,7 @@ function Toolbar({ search, setSearch, placeholder, children }) {
 }
 
 const selectCls =
-  "rounded-[10px] border border-[#344956] bg-[#0C1E2A] px-3 py-2 text-xs font-medium text-[#FFF3E5] focus:border-[#A9B8C2]/65 focus:outline-none";
+  "rounded-[10px] border border-[#232D3A] bg-[#11161D] px-3 py-2 text-xs font-medium text-[#E6EDF3] focus:border-[#8B949E]/65 focus:outline-none";
 
 function FilesView({ data, fileIndex, fileIndexLoading, onOpenFile }) {
   const [search, setSearch] = useState("");
@@ -167,7 +167,7 @@ function FilesView({ data, fileIndex, fileIndexLoading, onOpenFile }) {
           ))}
         </select>
       </Toolbar>
-      <div className="mb-2.5 text-xs text-[#8295A2]">
+      <div className="mb-2.5 text-xs text-[#6E7681]">
         {filtered.length.toLocaleString()} of {files.length.toLocaleString()} files
       </div>
       {filtered.length === 0 ? (
@@ -182,21 +182,21 @@ function FilesView({ data, fileIndex, fileIndexLoading, onOpenFile }) {
                 <Th label="Ext" k="ext" sort={sort} sortKey={key} dir={dir} width="80px" />
                 <Th label="Language" k="language" sort={sort} sortKey={key} dir={dir} width="120px" />
                 <Th label="Size" k="size" sort={sort} sortKey={key} dir={dir} width="90px" />
-                <th className="border-b border-[#344956] bg-[#071721]/80 px-3.5 py-2.5 text-left text-[11px] font-bold tracking-wider text-[#A9B8C2] uppercase">
+                <th className="border-b border-[#232D3A] bg-[#0B0F14]/80 px-3.5 py-2.5 text-left text-[11px] font-bold tracking-wider text-[#8B949E] uppercase">
                   Actions
                 </th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-[#344956]/55 text-xs text-[#FFF3E5]">
+            <tbody className="divide-y divide-[#232D3A]/55 text-xs text-[#E6EDF3]">
               {sorted.map((f) => (
                 <tr key={f.path} className="mo-row-hover">
                   <td className="mo-code px-3.5 py-2.5 font-semibold">
                     {f.name} {f.is_entry_point && <Badge tone="amber">entry</Badge>}
                   </td>
-                  <td className="mo-code px-3.5 py-2.5 text-[#A9B8C2]">{f.dir || "root"}</td>
-                  <td className="px-3.5 py-2.5 text-[#8295A2]">{f.ext || "–"}</td>
-                  <td className="px-3.5 py-2.5 text-[#A9B8C2]">{f.language}</td>
-                  <td className="px-3.5 py-2.5 text-[#8295A2]">{fmt.size(f.size)}</td>
+                  <td className="mo-code px-3.5 py-2.5 text-[#8B949E]">{f.dir || "root"}</td>
+                  <td className="px-3.5 py-2.5 text-[#6E7681]">{f.ext || "–"}</td>
+                  <td className="px-3.5 py-2.5 text-[#8B949E]">{f.language}</td>
+                  <td className="px-3.5 py-2.5 text-[#6E7681]">{fmt.size(f.size)}</td>
                   <td className="px-3.5 py-2.5">
                     <Button size="sm" variant="primary" onClick={() => onOpenFile(f.path)}>
                       <ExternalLink className="h-3 w-3" />
@@ -233,7 +233,7 @@ function ClassesView({ data, onOpenFile }) {
   return (
     <>
       <Toolbar search={search} setSearch={setSearch} placeholder="Search classes or files…" />
-      <div className="mb-2.5 text-xs text-[#8295A2]">
+      <div className="mb-2.5 text-xs text-[#6E7681]">
         {filtered.length.toLocaleString()} of {classes.length.toLocaleString()} classes
       </div>
       {filtered.length === 0 ? (
@@ -247,12 +247,12 @@ function ClassesView({ data, onOpenFile }) {
                 <Th label="Source file" k="file" sort={sort} sortKey={key} dir={dir} />
                 <Th label="Line" k="line" sort={sort} sortKey={key} dir={dir} width="70px" />
                 <Th label="Bases" k="bases" sort={sort} sortKey={key} dir={dir} width="180px" />
-                <th className="border-b border-[#344956] bg-[#071721]/80 px-3.5 py-2.5 text-left text-[11px] font-bold tracking-wider text-[#A9B8C2] uppercase">
+                <th className="border-b border-[#232D3A] bg-[#0B0F14]/80 px-3.5 py-2.5 text-left text-[11px] font-bold tracking-wider text-[#8B949E] uppercase">
                   Actions
                 </th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-[#344956]/55 text-xs text-[#FFF3E5]">
+            <tbody className="divide-y divide-[#232D3A]/55 text-xs text-[#E6EDF3]">
               {sorted.map((c) => (
                 <React.Fragment key={c.id}>
                   <tr
@@ -267,9 +267,9 @@ function ClassesView({ data, onOpenFile }) {
                         </Badge>
                       )}
                     </td>
-                    <td className="mo-code px-3.5 py-2.5 text-[#A9B8C2]">{c.metadata?.file || "–"}</td>
-                    <td className="px-3.5 py-2.5 text-[#8295A2]">{c.metadata?.line ?? "–"}</td>
-                    <td className="px-3.5 py-2.5 text-[#A9B8C2]">
+                    <td className="mo-code px-3.5 py-2.5 text-[#8B949E]">{c.metadata?.file || "–"}</td>
+                    <td className="px-3.5 py-2.5 text-[#6E7681]">{c.metadata?.line ?? "–"}</td>
+                    <td className="px-3.5 py-2.5 text-[#8B949E]">
                       {(c.metadata?.bases || []).join(", ") || "–"}
                     </td>
                     <td className="px-3.5 py-2.5">
@@ -289,15 +289,15 @@ function ClassesView({ data, onOpenFile }) {
                   </tr>
                   {expanded === c.id && (
                     <tr>
-                      <td colSpan={5} className="bg-[#071721]/65 px-4 py-3">
-                        <div className="mb-2 text-[11px] font-bold tracking-wider text-[#8295A2] uppercase">
+                      <td colSpan={5} className="bg-[#0B0F14]/65 px-4 py-3">
+                        <div className="mb-2 text-[11px] font-bold tracking-wider text-[#6E7681] uppercase">
                           Methods &amp; properties
                         </div>
                         <div className="flex flex-wrap gap-1.5">
                           {(c.metadata?.methods || []).map((m, idx) => (
                             <span
                               key={`${m.name || m}-${idx}`}
-                              className="mo-code rounded-[8px] border border-[#344956] bg-[#0C1E2A] px-2.5 py-1 text-[11.5px] text-[#A9B8C2]"
+                              className="mo-code rounded-[8px] border border-[#232D3A] bg-[#11161D] px-2.5 py-1 text-[11.5px] text-[#8B949E]"
                             >
                               {m.is_async ? "async " : ""}
                               {typeof m === "string" ? m : m.name}({(m.params || []).join(", ")})
@@ -305,7 +305,7 @@ function ClassesView({ data, onOpenFile }) {
                             </span>
                           ))}
                           {(c.metadata?.methods || []).length === 0 && (
-                            <span className="text-xs text-[#8295A2]">No methods detected.</span>
+                            <span className="text-xs text-[#6E7681]">No methods detected.</span>
                           )}
                         </div>
                       </td>
@@ -365,7 +365,7 @@ function FunctionsView({ data, onOpenFile }) {
           <option value="cpp">C++</option>
         </select>
       </Toolbar>
-      <div className="mb-2.5 text-xs text-[#8295A2]">
+      <div className="mb-2.5 text-xs text-[#6E7681]">
         {filtered.length.toLocaleString()} of {functions.length.toLocaleString()} functions
       </div>
       {filtered.length === 0 ? (
@@ -380,26 +380,26 @@ function FunctionsView({ data, onOpenFile }) {
                 <Th label="Returns" k="returns" sort={sort} sortKey={key} dir={dir} width="120px" />
                 <Th label="Source file" k="file" sort={sort} sortKey={key} dir={dir} />
                 <Th label="Line" k="line" sort={sort} sortKey={key} dir={dir} width="70px" />
-                <th className="border-b border-[#344956] bg-[#071721]/80 px-3.5 py-2.5 text-left text-[11px] font-bold tracking-wider text-[#A9B8C2] uppercase">
+                <th className="border-b border-[#232D3A] bg-[#0B0F14]/80 px-3.5 py-2.5 text-left text-[11px] font-bold tracking-wider text-[#8B949E] uppercase">
                   Actions
                 </th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-[#344956]/55 text-xs text-[#FFF3E5]">
+            <tbody className="divide-y divide-[#232D3A]/55 text-xs text-[#E6EDF3]">
               {sorted.map((f) => (
                 <tr key={f.id}>
                   <td className="mo-code px-3.5 py-2.5 font-semibold whitespace-nowrap">
                     {f.metadata?.is_async && <Badge tone="amber" className="mr-1.5">async</Badge>}
                     {f.label}()
                   </td>
-                  <td className="mo-code px-3.5 py-2.5 text-[#A9B8C2]">
+                  <td className="mo-code px-3.5 py-2.5 text-[#8B949E]">
                     {(f.metadata?.params || []).length ? f.metadata.params.join(", ") : "–"}
                   </td>
-                  <td className="mo-code px-3.5 py-2.5 text-[#A9B8C2]">
+                  <td className="mo-code px-3.5 py-2.5 text-[#8B949E]">
                     {f.metadata?.returns || "–"}
                   </td>
-                  <td className="mo-code px-3.5 py-2.5 text-[#A9B8C2]">{f.metadata?.file || "–"}</td>
-                  <td className="px-3.5 py-2.5 text-[#8295A2]">{f.metadata?.line ?? "–"}</td>
+                  <td className="mo-code px-3.5 py-2.5 text-[#8B949E]">{f.metadata?.file || "–"}</td>
+                  <td className="px-3.5 py-2.5 text-[#6E7681]">{f.metadata?.line ?? "–"}</td>
                   <td className="px-3.5 py-2.5">
                     {f.metadata?.file && (
                       <Button
@@ -450,7 +450,7 @@ function VariablesView({ data, onOpenFile }) {
           <option value="module">module</option>
         </select>
       </Toolbar>
-      <div className="mb-2.5 text-xs text-[#8295A2]">
+      <div className="mb-2.5 text-xs text-[#6E7681]">
         {filtered.length.toLocaleString()} of {variables.length.toLocaleString()} variables
       </div>
       {filtered.length === 0 ? (
@@ -465,19 +465,19 @@ function VariablesView({ data, onOpenFile }) {
                 <Th label="Scope" k="scope" sort={sort} sortKey={key} dir={dir} width="100px" />
                 <Th label="Source file" k="file" sort={sort} sortKey={key} dir={dir} />
                 <Th label="Line" k="line" sort={sort} sortKey={key} dir={dir} width="70px" />
-                <th className="border-b border-[#344956] bg-[#071721]/80 px-3.5 py-2.5 text-left text-[11px] font-bold tracking-wider text-[#A9B8C2] uppercase">
+                <th className="border-b border-[#232D3A] bg-[#0B0F14]/80 px-3.5 py-2.5 text-left text-[11px] font-bold tracking-wider text-[#8B949E] uppercase">
                   Actions
                 </th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-[#344956]/55 text-xs text-[#FFF3E5]">
+            <tbody className="divide-y divide-[#232D3A]/55 text-xs text-[#E6EDF3]">
               {sorted.map((v) => (
                 <tr key={v.id}>
                   <td className="mo-code px-3.5 py-2.5 font-semibold">{v.label}</td>
-                  <td className="mo-code px-3.5 py-2.5 text-[#A9B8C2]">{v.metadata?.type || "–"}</td>
-                  <td className="px-3.5 py-2.5 text-[#8295A2]">{v.metadata?.scope || "module"}</td>
-                  <td className="mo-code px-3.5 py-2.5 text-[#A9B8C2]">{v.metadata?.file || "–"}</td>
-                  <td className="px-3.5 py-2.5 text-[#8295A2]">{v.metadata?.line ?? "–"}</td>
+                  <td className="mo-code px-3.5 py-2.5 text-[#8B949E]">{v.metadata?.type || "–"}</td>
+                  <td className="px-3.5 py-2.5 text-[#6E7681]">{v.metadata?.scope || "module"}</td>
+                  <td className="mo-code px-3.5 py-2.5 text-[#8B949E]">{v.metadata?.file || "–"}</td>
+                  <td className="px-3.5 py-2.5 text-[#6E7681]">{v.metadata?.line ?? "–"}</td>
                   <td className="px-3.5 py-2.5">
                     {v.metadata?.file && (
                       <Button
@@ -549,14 +549,14 @@ function ImportsView({ data, onOpenFile, onNavigate }) {
           <option value="external">External (file → package)</option>
         </select>
       </Toolbar>
-      <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2 text-xs text-[#8295A2]">
+      <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2 text-xs text-[#6E7681]">
         <span>
           {filtered.length.toLocaleString()} of {rows.length.toLocaleString()} import relationships
         </span>
         <button
           type="button"
           onClick={() => onNavigate("dependencies")}
-          className="cursor-pointer font-semibold text-[#FFF3E5] hover:underline"
+          className="cursor-pointer font-semibold text-[#E6EDF3] hover:underline"
         >
           Open Dependency Graph →
         </button>
@@ -569,17 +569,17 @@ function ImportsView({ data, onOpenFile, onNavigate }) {
             <thead>
               <tr>
                 <Th label="Source file" k="source" sort={sort} sortKey={key} dir={dir} />
-                <th className="border-b border-[#344956] bg-[#071721]/80 px-3.5 py-2.5 text-left text-[11px] font-bold tracking-wider text-[#A9B8C2] uppercase">
+                <th className="border-b border-[#232D3A] bg-[#0B0F14]/80 px-3.5 py-2.5 text-left text-[11px] font-bold tracking-wider text-[#8B949E] uppercase">
                   Type
                 </th>
                 <Th label="Imports" k="target" sort={sort} sortKey={key} dir={dir} />
                 <Th label="Weight" k="weight" sort={sort} sortKey={key} dir={dir} width="80px" />
-                <th className="border-b border-[#344956] bg-[#071721]/80 px-3.5 py-2.5 text-left text-[11px] font-bold tracking-wider text-[#A9B8C2] uppercase">
+                <th className="border-b border-[#232D3A] bg-[#0B0F14]/80 px-3.5 py-2.5 text-left text-[11px] font-bold tracking-wider text-[#8B949E] uppercase">
                   Actions
                 </th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-[#344956]/55 text-xs text-[#FFF3E5]">
+            <tbody className="divide-y divide-[#232D3A]/55 text-xs text-[#E6EDF3]">
               {sorted.map((r) => (
                 <tr key={r.key}>
                   <td className="mo-code px-3.5 py-2.5 font-semibold">
@@ -596,20 +596,20 @@ function ImportsView({ data, onOpenFile, onNavigate }) {
                       {r.isPackage ? "package" : "internal"}
                     </Badge>
                   </td>
-                  <td className="mo-code px-3.5 py-2.5 text-[#A9B8C2]">
+                  <td className="mo-code px-3.5 py-2.5 text-[#8B949E]">
                     {r.isPackage ? (
                       r.packageName
                     ) : (
                       <button
                         type="button"
                         onClick={() => onOpenFile(r.target)}
-                        className="cursor-pointer font-medium text-[#FFF3E5] hover:underline"
+                        className="cursor-pointer font-medium text-[#E6EDF3] hover:underline"
                       >
                         {r.targetLabel}
                       </button>
                     )}
                   </td>
-                  <td className="px-3.5 py-2.5 text-[#8295A2]">{r.weight}×</td>
+                  <td className="px-3.5 py-2.5 text-[#6E7681]">{r.weight}×</td>
                   <td className="px-3.5 py-2.5">
                     <Button size="sm" variant="primary" onClick={() => onOpenFile(r.source)}>
                       View
@@ -660,7 +660,7 @@ function ArchNodesView({ data, onNavigate, onSelectDir }) {
   return (
     <>
       <Toolbar search={search} setSearch={setSearch} placeholder="Search directories or layers…" />
-      <div className="mb-2.5 text-xs text-[#8295A2]">
+      <div className="mb-2.5 text-xs text-[#6E7681]">
         {filtered.length.toLocaleString()} architecture nodes (directories)
       </div>
       {filtered.length === 0 ? (
@@ -675,12 +675,12 @@ function ArchNodesView({ data, onNavigate, onSelectDir }) {
                 <Th label="Files (subtree)" k="fileCount" sort={sort} sortKey={key} dir={dir} width="130px" />
                 <Th label="Deps in" k="inDeg" sort={sort} sortKey={key} dir={dir} width="90px" />
                 <Th label="Deps out" k="outDeg" sort={sort} sortKey={key} dir={dir} width="90px" />
-                <th className="border-b border-[#344956] bg-[#071721]/80 px-3.5 py-2.5 text-left text-[11px] font-bold tracking-wider text-[#A9B8C2] uppercase">
+                <th className="border-b border-[#232D3A] bg-[#0B0F14]/80 px-3.5 py-2.5 text-left text-[11px] font-bold tracking-wider text-[#8B949E] uppercase">
                   Actions
                 </th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-[#344956]/55 text-xs text-[#FFF3E5]">
+            <tbody className="divide-y divide-[#232D3A]/55 text-xs text-[#E6EDF3]">
               {sorted.map((n) => (
                 <tr key={n.id}>
                   <td className="mo-code px-3.5 py-2.5 font-semibold">
@@ -690,9 +690,9 @@ function ArchNodesView({ data, onNavigate, onSelectDir }) {
                   <td className="px-3.5 py-2.5">
                     <Badge tone="ui">{n.layer}</Badge>
                   </td>
-                  <td className="px-3.5 py-2.5 text-[#A9B8C2]">{n.fileCount.toLocaleString()}</td>
-                  <td className="px-3.5 py-2.5 text-[#A9B8C2]">{n.inDeg}</td>
-                  <td className="px-3.5 py-2.5 text-[#A9B8C2]">{n.outDeg}</td>
+                  <td className="px-3.5 py-2.5 text-[#8B949E]">{n.fileCount.toLocaleString()}</td>
+                  <td className="px-3.5 py-2.5 text-[#8B949E]">{n.inDeg}</td>
+                  <td className="px-3.5 py-2.5 text-[#8B949E]">{n.outDeg}</td>
                   <td className="flex gap-2 px-3.5 py-2.5">
                     <Button size="sm" variant="primary" onClick={() => onSelectDir(n.id)}>
                       Browse
@@ -760,7 +760,7 @@ function DepEdgesView({ data, onOpenFile }) {
           <option value="fp">File → package</option>
         </select>
       </Toolbar>
-      <div className="mb-2.5 text-xs text-[#8295A2]">
+      <div className="mb-2.5 text-xs text-[#6E7681]">
         {filtered.length.toLocaleString()} of {edges.length.toLocaleString()} dependency edges
       </div>
       {filtered.length === 0 ? (
@@ -771,17 +771,17 @@ function DepEdgesView({ data, onOpenFile }) {
             <thead>
               <tr>
                 <Th label="Source" k="source" sort={sort} sortKey={key} dir={dir} />
-                <th className="border-b border-[#344956] bg-[#071721]/80 px-3.5 py-2.5 text-left text-[11px] font-bold tracking-wider text-[#A9B8C2] uppercase">
+                <th className="border-b border-[#232D3A] bg-[#0B0F14]/80 px-3.5 py-2.5 text-left text-[11px] font-bold tracking-wider text-[#8B949E] uppercase">
                   Type
                 </th>
                 <Th label="Target" k="target" sort={sort} sortKey={key} dir={dir} />
                 <Th label="Weight" k="weight" sort={sort} sortKey={key} dir={dir} width="80px" />
-                <th className="border-b border-[#344956] bg-[#071721]/80 px-3.5 py-2.5 text-left text-[11px] font-bold tracking-wider text-[#A9B8C2] uppercase">
+                <th className="border-b border-[#232D3A] bg-[#0B0F14]/80 px-3.5 py-2.5 text-left text-[11px] font-bold tracking-wider text-[#8B949E] uppercase">
                   Actions
                 </th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-[#344956]/55 text-xs text-[#FFF3E5]">
+            <tbody className="divide-y divide-[#232D3A]/55 text-xs text-[#E6EDF3]">
               {sorted.map((e) => (
                 <tr key={e.key}>
                   <td className="mo-code px-3.5 py-2.5 font-semibold">
@@ -796,16 +796,16 @@ function DepEdgesView({ data, onOpenFile }) {
                   <td className="px-3.5 py-2.5">
                     <Badge tone={e.kind === "file→file" ? "ui" : "amber"}>{e.kind}</Badge>
                   </td>
-                  <td className="mo-code px-3.5 py-2.5 text-[#A9B8C2]">
+                  <td className="mo-code px-3.5 py-2.5 text-[#8B949E]">
                     <button
                       type="button"
                       onClick={() => e.targetFile && onOpenFile(e.targetFile)}
-                      className={e.targetFile ? "cursor-pointer text-[#FFF3E5] hover:underline" : "cursor-default"}
+                      className={e.targetFile ? "cursor-pointer text-[#E6EDF3] hover:underline" : "cursor-default"}
                     >
                       {e.targetLabel}
                     </button>
                   </td>
-                  <td className="px-3.5 py-2.5 text-[#8295A2]">{e.weight}×</td>
+                  <td className="px-3.5 py-2.5 text-[#6E7681]">{e.weight}×</td>
                   <td className="px-3.5 py-2.5">
                     {e.sourceFile && (
                       <Button size="sm" variant="primary" onClick={() => onOpenFile(e.sourceFile)}>

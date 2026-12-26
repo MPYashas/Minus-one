@@ -90,7 +90,7 @@ export default function ProgressiveGraph({
         .attr("orient", "auto")
         .append("path")
         .attr("d", "M0,-4L9,0L0,4")
-        .attr("fill", "#A9B8C2")
+        .attr("fill", "#8B949E")
         .attr("fill-opacity", 0.78);
 
       const simulation = d3
@@ -136,7 +136,7 @@ export default function ProgressiveGraph({
 
       const colorOf = (d) => {
         if (d.type === "module_group") {
-          return d.metadata?.external_bridge ? "#8295A2" : "#6EA8C7";
+          return d.metadata?.external_bridge ? "#6E7681" : "#6EA8C7";
         }
         if (d.metadata?.is_focus) return "#84B59A";
         if (d.metadata?.is_entry_point) return COLORS.entry;
@@ -163,7 +163,7 @@ export default function ProgressiveGraph({
         .attr("class", "mo-prog-halo")
         .attr("r", (d) => radiusOf(d) + 6)
         .attr("fill", "none")
-        .attr("stroke", "#FFF3E5")
+        .attr("stroke", "#E6EDF3")
         .attr("stroke-width", 1.5)
         .attr("stroke-opacity", (d) =>
           d.id === selectedNodeIdRef.current ? 0.92 : isImportant(d) ? 0.38 : 0
@@ -199,14 +199,14 @@ export default function ProgressiveGraph({
             .attr("font-family", "Inter, sans-serif")
             .attr("font-size", "10.5px")
             .attr("font-weight", "700")
-            .attr("fill", "#FFF3E5")
+            .attr("fill", "#E6EDF3")
             .style("pointer-events", "none");
         } else {
           el.append("circle")
             .attr("r", r)
             .attr("fill", colorOf(d))
             .attr("fill-opacity", 0.92)
-            .attr("stroke", "#071721")
+            .attr("stroke", "#0B0F14")
             .attr("stroke-width", 1.8);
         }
       });
@@ -216,12 +216,12 @@ export default function ProgressiveGraph({
         .text((d) => (d.label.length > 24 ? `${d.label.slice(0, 22)}…` : d.label))
         .attr("dy", (d) => radiusOf(d) + 15)
         .attr("text-anchor", "middle")
-        .attr("fill", "#FFF3E5")
+        .attr("fill", "#E6EDF3")
         .attr("font-family", "Inter, sans-serif")
         .attr("font-size", (d) => (d.type === "module_group" ? "11.5px" : "10.5px"))
         .attr("font-weight", (d) => (d.type === "module_group" || d.metadata?.is_focus ? "600" : "500"))
         .style("paint-order", "stroke")
-        .style("stroke", "#071721")
+        .style("stroke", "#0B0F14")
         .style("stroke-width", "3.4px")
         .style("stroke-linejoin", "round")
         .style("pointer-events", "none");
@@ -358,10 +358,10 @@ export default function ProgressiveGraph({
     return (
       <div className="mo-graph-canvas flex h-full items-center justify-center p-6">
         <div className="mo-glass-l2 max-w-sm px-6 py-8 text-center">
-          <div className="text-sm font-semibold text-[#FFF3E5]">
+          <div className="text-sm font-semibold text-[#E6EDF3]">
             No components visible under current simplification filters
           </div>
-          <p className="mt-1 text-xs text-[#A9B8C2]">
+          <p className="mt-1 text-xs text-[#8B949E]">
             Adjust the importance, dependency, or external-package filters to reveal more components.
           </p>
         </div>
@@ -376,7 +376,7 @@ export default function ProgressiveGraph({
           <button
             type="button"
             onClick={() => controlsRef.current?.zoomIn()}
-            className="cursor-pointer rounded-[8px] p-1.5 text-[#A9B8C2] transition-colors hover:bg-[#263744] hover:text-[#FFF3E5]"
+            className="cursor-pointer rounded-[8px] p-1.5 text-[#8B949E] transition-colors hover:bg-[#171E27] hover:text-[#E6EDF3]"
             title="Zoom in"
             aria-label="Zoom in"
           >
@@ -385,7 +385,7 @@ export default function ProgressiveGraph({
           <button
             type="button"
             onClick={() => controlsRef.current?.zoomOut()}
-            className="cursor-pointer rounded-[8px] p-1.5 text-[#A9B8C2] transition-colors hover:bg-[#263744] hover:text-[#FFF3E5]"
+            className="cursor-pointer rounded-[8px] p-1.5 text-[#8B949E] transition-colors hover:bg-[#171E27] hover:text-[#E6EDF3]"
             title="Zoom out"
             aria-label="Zoom out"
           >
@@ -394,7 +394,7 @@ export default function ProgressiveGraph({
           <button
             type="button"
             onClick={() => controlsRef.current?.fit()}
-            className="cursor-pointer rounded-[8px] p-1.5 text-[#A9B8C2] transition-colors hover:bg-[#263744] hover:text-[#FFF3E5]"
+            className="cursor-pointer rounded-[8px] p-1.5 text-[#8B949E] transition-colors hover:bg-[#171E27] hover:text-[#E6EDF3]"
             title="Fit to view"
             aria-label="Fit to view"
           >
@@ -403,7 +403,7 @@ export default function ProgressiveGraph({
           <button
             type="button"
             onClick={() => controlsRef.current?.reheat()}
-            className="cursor-pointer rounded-[8px] p-1.5 text-[#A9B8C2] transition-colors hover:bg-[#263744] hover:text-[#FFF3E5]"
+            className="cursor-pointer rounded-[8px] p-1.5 text-[#8B949E] transition-colors hover:bg-[#171E27] hover:text-[#E6EDF3]"
             title="Re-layout graph"
             aria-label="Re-layout graph"
           >
@@ -424,7 +424,7 @@ export default function ProgressiveGraph({
         </div>
       </div>
 
-      <div className="pointer-events-none absolute right-3.5 bottom-3.5 z-10 hidden rounded-[10px] border border-[#344956] bg-[#0C1E2A]/85 px-3 py-1.5 text-[11px] text-[#8295A2] backdrop-blur-sm sm:block">
+      <div className="pointer-events-none absolute right-3.5 bottom-3.5 z-10 hidden rounded-[10px] border border-[#232D3A] bg-[#11161D]/85 px-3 py-1.5 text-[11px] text-[#6E7681] sm:block">
         Click to inspect · Double-click group/file/function to drill down
       </div>
 

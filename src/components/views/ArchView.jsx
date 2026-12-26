@@ -16,7 +16,7 @@ const DataFlowExplorer = lazy(() => import("./DataFlowExplorer"));
 
 function ModeFallback() {
   return (
-    <div className="flex h-full w-full flex-col gap-4 bg-[#071721] p-6">
+    <div className="flex h-full w-full flex-col gap-4 bg-[#0B0F14] p-6">
       <Skeleton className="h-9 w-56" />
       <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
         <Skeleton className="h-28 w-full" />
@@ -144,7 +144,7 @@ export default function ArchView({
   return (
     <div className="mo-view-enter flex h-full w-full flex-col overflow-hidden bg-transparent">
       {/* Sub-header toolbar */}
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#A9B8C2]/18 bg-[#0C1E2A]/55 px-4 py-2.5 backdrop-blur-2xl sm:px-6">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#8B949E]/18 bg-[#11161D]/55 px-4 py-2.5 sm:px-6">
         <div className="flex items-center gap-2">
           <SegmentedPillControl
             options={TABS}
@@ -168,7 +168,7 @@ export default function ArchView({
           )}
         </div>
 
-        <div className="hidden items-center gap-3 text-[11px] text-[#8295A2] md:flex">
+        <div className="hidden items-center gap-3 text-[11px] text-[#6E7681] md:flex">
           {activeTab === "simplified" && (
             <span>
               5-level progressive drill-down · Application → Code
@@ -280,7 +280,7 @@ export default function ArchView({
           activeTab !== "simplified" &&
           activeTab !== "workflows" &&
           activeTab !== "dataflow" && (
-          <aside className="mo-spring-panel absolute inset-y-0 right-0 z-20 w-80 max-w-full border-l border-[#344956] shadow-2xl md:static md:w-80 md:shrink-0">
+          <aside className="mo-spring-panel absolute inset-y-0 right-0 z-20 w-80 max-w-full border-l border-[#232D3A] shadow-2xl md:static md:w-80 md:shrink-0">
             <NodeDetail
               node={selectedNode}
               symbolContext={activeSymbolContext}
