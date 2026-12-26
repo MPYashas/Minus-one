@@ -151,12 +151,12 @@ export default function ExportMenu({
         ariaLabel={`Export ${visualizationName}`}
         className="absolute right-0 z-[70] mt-2 w-68 overflow-hidden p-2"
       >
-          <div className="flex items-center justify-between border-b border-[#344956]/70 px-2.5 py-1.5">
+          <div className="flex items-center justify-between border-b border-[#232D3A] px-2.5 py-1.5">
             <div className="min-w-0">
-              <div className="text-[10.5px] font-bold tracking-wider text-[#8295A2] uppercase">
+              <div className="text-[10.5px] font-bold tracking-wider text-[#6E7681] uppercase">
                 Export Visualization
               </div>
-              <div className="truncate text-xs font-semibold text-[#FFF3E5]">
+              <div className="truncate text-xs font-semibold text-[#E6EDF3]">
                 {visualizationName}
                 {detailName ? ` · ${detailName}` : ""}
               </div>
@@ -169,46 +169,46 @@ export default function ExportMenu({
               type="button"
               disabled={Boolean(busyFormat)}
               onClick={() => handleExport("svg")}
-              className="flex w-full cursor-pointer items-center gap-2.5 rounded-[8px] px-2.5 py-2 text-left transition-colors hover:bg-[#263744] disabled:opacity-50"
+              className="flex w-full cursor-pointer items-center gap-2.5 rounded-[8px] px-2.5 py-2 text-left transition-colors hover:bg-[#171E27] disabled:opacity-50"
             >
               <FileCode className="h-4 w-4 shrink-0 text-[#6EA8C7]" />
               <div className="min-w-0 flex-1">
-                <div className="text-xs font-semibold text-[#FFF3E5]">SVG Vector</div>
-                <div className="text-[10.5px] text-[#8295A2]">Scalable lossless vector</div>
+                <div className="text-xs font-semibold text-[#E6EDF3]">SVG Vector</div>
+                <div className="text-[10.5px] text-[#6E7681]">Scalable lossless vector</div>
               </div>
-              <span className="mo-code text-[10px] text-[#A9B8C2]">.svg</span>
+              <span className="mo-code text-[10px] text-[#8B949E]">.svg</span>
             </button>
 
             <button
               type="button"
               disabled={Boolean(busyFormat)}
               onClick={() => handleExport("png")}
-              className="flex w-full cursor-pointer items-center gap-2.5 rounded-[8px] px-2.5 py-2 text-left transition-colors hover:bg-[#263744] disabled:opacity-50"
+              className="flex w-full cursor-pointer items-center gap-2.5 rounded-[8px] px-2.5 py-2 text-left transition-colors hover:bg-[#171E27] disabled:opacity-50"
             >
               <ImageIcon className="h-4 w-4 shrink-0 text-[#84B59A]" />
               <div className="min-w-0 flex-1">
-                <div className="text-xs font-semibold text-[#FFF3E5]">PNG Image (2×)</div>
-                <div className="text-[10.5px] text-[#8295A2]">High-resolution raster</div>
+                <div className="text-xs font-semibold text-[#E6EDF3]">PNG Image (2×)</div>
+                <div className="text-[10.5px] text-[#6E7681]">High-resolution raster</div>
               </div>
-              <span className="mo-code text-[10px] text-[#A9B8C2]">.png</span>
+              <span className="mo-code text-[10px] text-[#8B949E]">.png</span>
             </button>
 
             <button
               type="button"
               disabled={Boolean(busyFormat)}
               onClick={() => handleExport("html")}
-              className="flex w-full cursor-pointer items-center gap-2.5 rounded-[8px] px-2.5 py-2 text-left transition-colors hover:bg-[#263744] disabled:opacity-50"
+              className="flex w-full cursor-pointer items-center gap-2.5 rounded-[8px] px-2.5 py-2 text-left transition-colors hover:bg-[#171E27] disabled:opacity-50"
             >
               <Globe className="h-4 w-4 shrink-0 text-[#C9B28A]" />
               <div className="min-w-0 flex-1">
-                <div className="text-xs font-semibold text-[#FFF3E5]">Interactive HTML</div>
-                <div className="text-[10.5px] text-[#8295A2]">Standalone pan, zoom &amp; inspect</div>
+                <div className="text-xs font-semibold text-[#E6EDF3]">Interactive HTML</div>
+                <div className="text-[10.5px] text-[#6E7681]">Standalone pan, zoom &amp; inspect</div>
               </div>
-              <span className="mo-code text-[10px] text-[#A9B8C2]">.html</span>
+              <span className="mo-code text-[10px] text-[#8B949E]">.html</span>
             </button>
           </div>
 
-          <div className="mt-1.5 border-t border-[#344956]/70 px-2.5 pt-2 pb-1">
+          <div className="mt-1.5 border-t border-[#232D3A] px-2.5 pt-2 pb-1">
             <ToggleSwitch
               checked={transparentPng}
               onChange={setTransparentPng}

@@ -1,9 +1,11 @@
-import React, { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import gsap from "gsap";
+import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   LayoutDashboard,
   FolderTree,
-  Network,
+  Workflow,
+  Route,
+  GitFork,
+  ArrowRightLeft,
   Sparkles,
   Zap,
   HeartPulse,
@@ -22,6 +24,7 @@ import {
   FolderGit2,
 } from "lucide-react";
 import Overview from "./views/Overview";
+import RepoExplorer from "./views/RepoExplorer";
 import minusOneLogo from "../animation-lab/minusone-logo.png";
 import { Badge, Button, Skeleton } from "./ui/Primitives";
 import { CrossfadeIcon, OriginMenu, SegmentedPillControl } from "./ui/MotionPrimitives";
@@ -33,8 +36,9 @@ import {
   pushNavigationHistory,
 } from "../utils/symbolNavigation";
 
-const RepoExplorer = lazy(() => import("./views/RepoExplorer"));
 const ArchView = lazy(() => import("./views/ArchView"));
+const WorkflowExplorer = lazy(() => import("./views/WorkflowExplorer"));
+const DataFlowExplorer = lazy(() => import("./views/DataFlowExplorer"));
 const AIAssistant = lazy(() => import("./views/AIAssistant"));
 const ChangeImpact = lazy(() => import("./views/ChangeImpact"));
 const CodeHealth = lazy(() => import("./views/CodeHealth"));
@@ -58,41 +62,31 @@ function WorkspaceFallback() {
 const NAV_ITEMS = [
   { id: "overview", icon: LayoutDashboard, label: "Repository Overview" },
   { id: "explorer", icon: FolderTree, label: "Project Explorer" },
-  { id: "visuals", icon: Network, label: "Visual Intelligence" },
+  { id: "functions", icon: Workflow, label: "Function Map" },
+  { id: "workflows", icon: Route, label: "Workflow Explorer" },
+  { id: "dataflow", icon: ArrowRightLeft, label: "Data Flow" },
+  { id: "dependencies", icon: GitFork, label: "Dependency Graph" },
   { id: "ai", icon: Sparkles, label: "AI Assistant" },
   { id: "impact", icon: Zap, label: "Change Impact" },
   { id: "health", icon: HeartPulse, label: "Code Health" },
 ];
 
-const VISUAL_TAB_BY_VIEW = {
-  visuals: null,
-  simplified: "simplified",
-  functions: "knowledge",
-  knowledge: "knowledge",
-  dependencies: "dependencies",
-  graph: "architecture",
-  architecture: "architecture",
-  workflows: "workflows",
-  dataflow: "dataflow",
-};
-
 const VIEW_TITLES = {
   overview: "Repository Overview",
   explorer: "Project Explorer",
-  visuals: "Visual Intelligence",
-  simplified: "Visual Intelligence",
-  functions: "Visual Intelligence",
-  workflows: "Visual Intelligence",
-  dataflow: "Visual Intelligence",
-  dependencies: "Visual Intelligence",
-  graph: "Visual Intelligence",
+  simplified: "Simplified Map",
+  functions: "Function Map",
+  workflows: "Workflow Explorer",
+  dataflow: "Data Flow Visualization",
+  dependencies: "Dependency Graph",
+  graph: "Dependency Graph",
   ai: "AI Assistant",
   impact: "Change Impact",
   health: "Code Health",
   detail: "Analysis Breakdown",
 };
 
-const GRAPH_VIEWS = new Set(["visuals", "simplified", "functions", "workflows", "dataflow", "dependencies", "graph"]);
+const GRAPH_VIEWS = new Set(["simplified", "functions", "workflows", "dataflow", "dependencies", "graph"]);
 
 export default function MainLayout({
   data,
@@ -105,16 +99,9 @@ export default function MainLayout({
   onMeshModeChange,
 }) {
   const [activeView, setActiveView] = useState("overview");
-  const [visualTab, setVisualTab] = useState("knowledge");
   const [viewParams, setViewParams] = useState({});
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
-  const navRef = useRef(null);
-  const navItemRefs = useRef({});
-  const activeIndicatorRef = useRef(null);
-  const indicatorInitializedRef = useRef(false);
-  const pageContainerRef = useRef(null);
-  const pageFirstRenderRef = useRef(true);
   const [selectedDir, setSelectedDir] = useState("");
   const [selectedFile, setSelectedFile] = useState(null);
   const [fileIndex, setFileIndex] = useState(() => preloadedData?.fileIndex || null);
@@ -125,119 +112,30 @@ export default function MainLayout({
   const [focusRequest, setFocusRequest] = useState(null);
   const [navHistory, setNavHistory] = useState({ entries: [], index: -1 });
 
-  // Topbar expandable Quick Jump search state
+  // Topbar search popover state with smooth enter/exit & keyboard navigation
   const [searchOpen, setSearchOpen] = useState(false);
+  const [searchClosing, setSearchClosing] = useState(false);
   const [quickQuery, setQuickQuery] = useState("");
   const [quickActiveIdx, setQuickActiveIdx] = useState(0);
   const searchWrapRef = useRef(null);
-  const searchBarRef = useRef(null);
   const searchTriggerRef = useRef(null);
-  const searchInputRef = useRef(null);
-  const searchFirstRenderRef = useRef(true);
 
   // Motion intensity popover state
   const [motionMenuOpen, setMotionMenuOpen] = useState(false);
   const [motionMenuClosing, setMotionMenuClosing] = useState(false);
   const motionWrapRef = useRef(null);
   const motionTriggerRef = useRef(null);
-  const { intensity, setIntensity, tier: searchTier, track: trackSearch, prefersReducedMotion, getDuration } = useMotion("quick_jump");
-
-  const activeSidebarId = GRAPH_VIEWS.has(activeView) ? "visuals" : activeView;
-
-  useLayoutEffect(() => {
-    const indicator = activeIndicatorRef.current;
-    const navEl = navRef.current;
-    const targetBtn = navItemRefs.current[activeSidebarId];
-    if (!indicator || !navEl || !targetBtn) {
-      if (indicator) gsap.set(indicator, { opacity: 0 });
-      return;
-    }
-    const y = targetBtn.offsetTop;
-    const height = targetBtn.offsetHeight;
-    if (!indicatorInitializedRef.current || prefersReducedMotion || intensity === "minimal") {
-      indicatorInitializedRef.current = true;
-      gsap.set(indicator, { y, height, opacity: 1 });
-      return;
-    }
-    const dur = Math.max(0.16, Math.min(0.24, getDuration(210) / 1000));
-    const tween = gsap.to(indicator, {
-      y,
-      height,
-      opacity: 1,
-      duration: dur,
-      ease: "power3.out",
-    });
-    return () => tween.kill();
-  }, [activeSidebarId, collapsed, prefersReducedMotion, intensity, getDuration]);
-
-  useLayoutEffect(() => {
-    const el = pageContainerRef.current;
-    if (!el) return;
-    if (pageFirstRenderRef.current) {
-      pageFirstRenderRef.current = false;
-      return;
-    }
-    if (prefersReducedMotion || intensity === "minimal") {
-      gsap.set(el, { autoAlpha: 1, x: 0 });
-      return;
-    }
-    const dur = Math.max(0.16, Math.min(0.24, getDuration(210) / 1000));
-    const tween = gsap.fromTo(
-      el,
-      { autoAlpha: 0, x: 8 },
-      {
-        autoAlpha: 1,
-        x: 0,
-        duration: dur,
-        ease: "power2.out",
-        clearProps: "transform,opacity,visibility",
-      }
-    );
-    return () => tween.kill();
-  }, [activeView, viewParams.type, prefersReducedMotion, intensity, getDuration]);
-
-  const openSearch = useCallback(() => {
-    trackSearch();
-    setQuickActiveIdx(0);
-    setSearchOpen(true);
-  }, [trackSearch]);
+  const { intensity, setIntensity, tier: searchTier, track: trackSearch } = useMotion("quick_jump");
 
   const closeSearch = useCallback((restoreFocus = false) => {
-    setSearchOpen(false);
-    if (restoreFocus) {
-      window.requestAnimationFrame(() => searchTriggerRef.current?.focus());
-    }
-  }, []);
-
-  useLayoutEffect(() => {
-    const bar = searchBarRef.current;
-    if (!bar) return;
-    const targetWidth = searchOpen
-      ? typeof window !== "undefined" && window.innerWidth < 640
-        ? Math.min(200, Math.max(140, window.innerWidth - 210))
-        : 276
-      : 34;
-
-    if (searchFirstRenderRef.current || prefersReducedMotion || intensity === "minimal") {
-      searchFirstRenderRef.current = false;
-      gsap.set(bar, { width: targetWidth });
-      if (searchOpen) {
-        window.requestAnimationFrame(() => searchInputRef.current?.focus());
-      }
-      return;
-    }
-
-    const dur = Math.max(0.16, Math.min(0.24, getDuration(210) / 1000));
-    const tween = gsap.to(bar, {
-      width: targetWidth,
-      duration: dur,
-      ease: "power2.out",
-      onComplete: () => {
-        if (searchOpen) searchInputRef.current?.focus();
-      },
-    });
-    return () => tween.kill();
-  }, [searchOpen, prefersReducedMotion, intensity, getDuration]);
+    if (!searchOpen || searchClosing) return;
+    setSearchClosing(true);
+    window.setTimeout(() => {
+      setSearchOpen(false);
+      setSearchClosing(false);
+      if (restoreFocus) searchTriggerRef.current?.focus();
+    }, 160);
+  }, [searchOpen, searchClosing]);
 
   const closeMotionMenu = useCallback((restoreFocus = false) => {
     if (!motionMenuOpen || motionMenuClosing) return;
@@ -261,11 +159,10 @@ export default function MainLayout({
     const onKey = (e) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
-        if (searchOpen) {
-          searchInputRef.current?.focus();
-        } else {
-          openSearch();
-        }
+        trackSearch();
+        setSearchClosing(false);
+        setQuickActiveIdx(0);
+        setSearchOpen(true);
       } else if (e.key === "Escape") {
         if (searchOpen) closeSearch(true);
         if (motionMenuOpen) closeMotionMenu(true);
@@ -277,7 +174,7 @@ export default function MainLayout({
       document.removeEventListener("mousedown", onDocClick);
       window.removeEventListener("keydown", onKey);
     };
-  }, [searchOpen, openSearch, closeSearch, motionMenuOpen, closeMotionMenu]);
+  }, [searchOpen, closeSearch, motionMenuOpen, closeMotionMenu, trackSearch]);
 
   useEffect(() => {
     if (preloadedData?.fileIndex) {
@@ -324,25 +221,18 @@ export default function MainLayout({
       if (!skipHistory) {
         recordHistory({
           view: activeView,
-          viewParams: activeView === "visuals" ? { ...viewParams, tab: visualTab } : viewParams,
+          viewParams,
           symbolId: activeSymbolContext?.symbol?.id || null,
           viewerPath: viewer?.path || null,
           viewerLine: viewer?.line || null,
         });
       }
-      if (Object.prototype.hasOwnProperty.call(VISUAL_TAB_BY_VIEW, view)) {
-        const mappedTab = params.tab || VISUAL_TAB_BY_VIEW[view];
-        if (mappedTab) setVisualTab(mappedTab);
-        setActiveView("visuals");
-        setViewParams(params);
-      } else {
-        setActiveView(view);
-        setViewParams(params);
-      }
+      setActiveView(view);
+      setViewParams(params);
       setSidebarOpen(false);
       if (view === "explorer" && params.dir != null) setSelectedDir(params.dir);
     },
-    [activeView, visualTab, viewParams, activeSymbolContext, viewer, recordHistory]
+    [activeView, viewParams, activeSymbolContext, viewer, recordHistory]
   );
 
   useEffect(() => {
@@ -448,8 +338,7 @@ export default function MainLayout({
 
       if (destView === "workflows") {
         const wfRep = resolved?.representations?.workflow_explorer;
-        setVisualTab("workflows");
-        setActiveView("visuals");
+        setActiveView("workflows");
         setViewParams({
           workflowTarget: {
             workflowId: wfRep?.workflow_id || undefined,
@@ -461,11 +350,6 @@ export default function MainLayout({
             ts,
           },
         });
-      } else if (Object.prototype.hasOwnProperty.call(VISUAL_TAB_BY_VIEW, destView)) {
-        const mappedTab = VISUAL_TAB_BY_VIEW[destView];
-        if (mappedTab) setVisualTab(mappedTab);
-        setActiveView("visuals");
-        setViewParams({});
       } else {
         setActiveView(destView);
         setViewParams({});
@@ -495,8 +379,7 @@ export default function MainLayout({
         viewerPath: viewer?.path || null,
         viewerLine: viewer?.line || null,
       });
-      setVisualTab("workflows");
-      setActiveView("visuals");
+      setActiveView("workflows");
       setViewParams({ workflowTarget: { ...target, ts: Date.now() } });
       setSidebarOpen(false);
     },
@@ -506,13 +389,7 @@ export default function MainLayout({
   const applyHistoryEntry = useCallback(
     (entry) => {
       if (!entry) return;
-      if (Object.prototype.hasOwnProperty.call(VISUAL_TAB_BY_VIEW, entry.view)) {
-        const mappedTab = entry.viewParams?.tab || VISUAL_TAB_BY_VIEW[entry.view];
-        if (mappedTab) setVisualTab(mappedTab);
-        setActiveView("visuals");
-      } else {
-        setActiveView(entry.view);
-      }
+      setActiveView(entry.view);
       setViewParams(entry.viewParams || {});
       if (entry.viewerPath) {
         setViewer({
@@ -633,11 +510,11 @@ export default function MainLayout({
   };
 
   return (
-    <div className="flex h-screen w-full overflow-hidden bg-transparent text-[#FFF3E5]">
+    <div className="flex h-screen w-full overflow-hidden bg-transparent text-[#E6EDF3]">
       {/* Mobile backdrop */}
       {sidebarOpen && (
         <div
-          className="fixed inset-0 z-40 bg-[#040D13]/70 backdrop-blur-xs lg:hidden"
+          className="fixed inset-0 z-40 bg-[#040D13]/70 lg:hidden"
           onClick={() => setSidebarOpen(false)}
         />
       )}
@@ -649,20 +526,14 @@ export default function MainLayout({
         } ${collapsed ? "w-[74px]" : "w-[250px]"}`}
       >
         {/* Brand Header */}
-        <div className="flex h-14 items-center justify-between border-b border-[#344956]/60 px-3">
-          <button
-            type="button"
-            onClick={onReset}
-            title="Return to MinusOne home"
-            aria-label="Return to MinusOne home"
-            className="group flex min-w-0 cursor-pointer items-center gap-2.5 rounded-[8px] px-1.5 py-1 text-left transition-colors duration-150 hover:bg-[#263744]/55 focus-visible:ring-2 focus-visible:ring-cyan-300/75 focus-visible:outline-none"
-          >
+        <div className="flex h-14 items-center justify-between border-b border-[#232D3A] px-4">
+          <div className="flex min-w-0 items-center gap-2.5">
             {collapsed ? (
               <img
                 src={minusOneLogo}
                 alt="MinusOne"
                 draggable={false}
-                className="mx-auto block h-3.5 w-auto bg-transparent object-contain transition-opacity duration-150 group-hover:opacity-90"
+                className="mx-auto block h-3.5 w-auto bg-transparent object-contain"
               />
             ) : (
               <div className="min-w-0">
@@ -670,20 +541,20 @@ export default function MainLayout({
                   src={minusOneLogo}
                   alt="MinusOne"
                   draggable={false}
-                  className="block h-5 w-auto bg-transparent object-contain transition-opacity duration-150 group-hover:opacity-90"
+                  className="block h-5 w-auto bg-transparent object-contain"
                 />
-                <div className="mt-0.5 truncate text-[10.5px] text-[#8295A2] transition-colors duration-150 group-hover:text-[#A9B8C2]">
+                <div className="mt-0.5 truncate text-[10.5px] text-[#6E7681]">
                   Code Intelligence
                 </div>
               </div>
             )}
-          </button>
+          </div>
 
           <button
             type="button"
             onClick={() => setCollapsed((v) => !v)}
             aria-expanded={!collapsed}
-            className="hidden cursor-pointer rounded-[8px] p-1.5 text-[#A9B8C2] transition-all duration-150 hover:bg-[#263744] hover:text-[#FFF3E5] lg:inline-flex"
+            className="hidden cursor-pointer rounded-[8px] p-1.5 text-[#8B949E] transition-all duration-150 hover:bg-[#171E27] hover:text-[#E6EDF3] lg:inline-flex"
             title={collapsed ? "Expand sidebar" : "Collapse sidebar"}
             aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
           >
@@ -699,7 +570,7 @@ export default function MainLayout({
           <button
             type="button"
             onClick={() => setSidebarOpen(false)}
-            className="inline-flex cursor-pointer rounded-[8px] p-1.5 text-[#A9B8C2] hover:bg-[#263744] hover:text-[#FFF3E5] lg:hidden"
+            className="inline-flex cursor-pointer rounded-[8px] p-1.5 text-[#8B949E] hover:bg-[#171E27] hover:text-[#E6EDF3] lg:hidden"
             aria-label="Close sidebar"
           >
             <X className="h-4 w-4" />
@@ -707,41 +578,33 @@ export default function MainLayout({
         </div>
 
         {/* Navigation Links */}
-        <nav ref={navRef} className="relative flex-1 space-y-1.5 overflow-y-auto px-2.5 py-3.5">
-          <div
-            ref={activeIndicatorRef}
-            aria-hidden="true"
-            style={{ opacity: 0 }}
-            className="pointer-events-none absolute top-0 right-2.5 left-2.5 z-0 rounded-[10px] bg-[#344956] shadow-[0_6px_20px_rgba(2,8,14,0.38),0_0_14px_rgba(52,73,86,0.4)]"
-          >
-            <span className="absolute top-2 bottom-2 left-0 w-[3px] rounded-r-full bg-[#FFF3E5]" />
-          </div>
-
+        <nav className="flex-1 space-y-1.5 overflow-y-auto px-2.5 py-3.5">
           {NAV_ITEMS.map((item) => {
             const Icon = item.icon;
-            const active = activeSidebarId === item.id;
+            const active =
+              activeView === item.id ||
+              (item.id === "dependencies" && activeView === "graph");
             return (
-              <div
-                key={item.id}
-                ref={(el) => {
-                  if (el) navItemRefs.current[item.id] = el;
-                }}
-                className="group relative z-10"
-              >
+              <div key={item.id} className="group relative">
                 <button
                   type="button"
                   onClick={() => navigate(item.id)}
                   title={collapsed ? item.label : undefined}
-                  className={`relative flex w-full cursor-pointer items-center gap-3 rounded-[10px] px-3 py-2.5 text-left text-[13px] transition-colors duration-200 ${
+                  className={`relative flex w-full cursor-pointer items-center gap-3 rounded-[10px] px-3 py-2.5 text-left text-[13px] transition-all duration-200 ${
                     collapsed ? "justify-center px-0" : ""
                   } ${
                     active
-                      ? "font-semibold text-[#FFF3E5]"
-                      : "font-medium text-[#A9B8C2] hover:bg-[#263744]/85 hover:text-[#FFF3E5]"
+                      ? "bg-[#171E27] font-semibold text-[#E6EDF3]"
+                      : "font-medium text-[#8B949E] hover:bg-[#171E27] hover:text-[#E6EDF3]"
                   }`}
                 >
+                  <span
+                    className={`absolute top-2 bottom-2 left-0 w-[3px] rounded-r-full bg-[#2EA09E] transition-all duration-200 ${
+                      active ? "scale-y-100 opacity-100" : "scale-y-0 opacity-0"
+                    }`}
+                  />
                   <Icon
-                    className="h-4 w-4 shrink-0"
+                    className="h-4 w-4 shrink-0 transition-transform duration-200 group-hover:scale-105"
                     strokeWidth={active ? 2.1 : 1.75}
                   />
                   {!collapsed && (
@@ -752,7 +615,7 @@ export default function MainLayout({
                 </button>
 
                 {collapsed && (
-                  <div className="mo-glass-l3 pointer-events-none absolute top-1/2 left-full z-[80] ml-2.5 -translate-y-1/2 translate-x-1 px-2.5 py-1 text-xs font-semibold whitespace-nowrap text-[#FFF3E5] opacity-0 transition-all duration-150 group-hover:translate-x-0 group-hover:opacity-100">
+                  <div className="mo-glass-l3 pointer-events-none absolute top-1/2 left-full z-[80] ml-2.5 -translate-y-1/2 translate-x-1 px-2.5 py-1 text-xs font-semibold whitespace-nowrap text-[#E6EDF3] opacity-0 transition-all duration-150 group-hover:translate-x-0 group-hover:opacity-100">
                     {item.label}
                   </div>
                 )}
@@ -762,12 +625,12 @@ export default function MainLayout({
         </nav>
 
         {/* Sidebar Footer */}
-        <div className="border-t border-[#344956]/60 p-3">
+        <div className="border-t border-[#232D3A] p-3">
           <button
             type="button"
             onClick={onReset}
             title={collapsed ? "Analyze Another Repo" : undefined}
-            className={`flex w-full cursor-pointer items-center gap-2 rounded-[10px] border border-[#344956]/80 bg-[#071721]/60 px-3 py-2 text-xs font-semibold text-[#A9B8C2] transition-all duration-200 hover:border-[#A9B8C2]/45 hover:bg-[#263744] hover:text-[#FFF3E5] ${
+            className={`flex w-full cursor-pointer items-center gap-2 rounded-[10px] bg-[#171E27] px-3 py-2 text-xs font-semibold text-[#8B949E] transition-colors duration-150 hover:bg-[#1F2935] hover:text-[#E6EDF3] ${
               collapsed ? "justify-center px-0" : ""
             }`}
           >
@@ -780,26 +643,26 @@ export default function MainLayout({
       {/* Main Column */}
       <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
         {/* Consistent Glassmorphic Top Navigation Bar */}
-        <header className="relative z-30 flex h-14 shrink-0 items-center justify-between gap-3 border-b border-[#A9B8C2]/20 bg-[#0C1E2A]/58 px-4 backdrop-blur-2xl sm:px-6">
+        <header className="relative z-30 flex h-14 shrink-0 items-center justify-between gap-3 border-b border-[#232D3A] bg-[#11161D] px-4 sm:px-6">
           <div className="flex min-w-0 items-center gap-3">
             <button
               type="button"
               onClick={() => setSidebarOpen(true)}
-              className="inline-flex cursor-pointer rounded-[8px] border border-[#344956] bg-[#071721]/70 p-1.5 text-[#A9B8C2] hover:bg-[#263744] hover:text-[#FFF3E5] lg:hidden"
+              className="inline-flex cursor-pointer rounded-[8px] border border-[#232D3A] bg-[#0B0F14] p-1.5 text-[#8B949E] hover:bg-[#171E27] hover:text-[#E6EDF3] lg:hidden"
               aria-label="Open navigation"
             >
               <Menu className="h-4 w-4" />
             </button>
-            <div className="truncate text-sm font-semibold text-[#FFF3E5]">
+            <div className="truncate text-sm font-semibold text-[#E6EDF3]">
               {VIEW_TITLES[activeView] || "Minus One"}
             </div>
             {repoName && (
               <div
-                className="flex min-w-0 items-center gap-1.5 rounded-[8px] border border-cyan-300/30 bg-[#0D1A2F]/85 px-2.5 py-1 text-xs font-semibold text-[#FFF3E5] shadow-[0_0_12px_rgba(34,211,238,0.08)]"
+                className="flex min-w-0 items-center gap-1.5 rounded-[8px] bg-[#171E27] px-2.5 py-1 text-xs font-semibold text-[#E6EDF3]"
                 title={repoFullLabel && repoFullLabel !== repoName ? `${repoName} (${repoFullLabel})` : repoName}
                 data-testid="topbar-repo-identity"
               >
-                <FolderGit2 className="h-3.5 w-3.5 shrink-0 text-cyan-300" strokeWidth={1.9} />
+                <FolderGit2 className="h-3.5 w-3.5 shrink-0 text-[#2EA09E]" strokeWidth={1.9} />
                 <span className="mo-code max-w-[120px] truncate sm:max-w-[180px] lg:max-w-[220px] xl:max-w-[260px]">
                   {repoName}
                 </span>
@@ -813,7 +676,7 @@ export default function MainLayout({
                   disabled={!canGoBack}
                   title="Navigate back"
                   aria-label="Navigate back"
-                  className="cursor-pointer rounded-[8px] border border-[#344956] bg-[#071721]/65 p-1 text-[#A9B8C2] transition-colors hover:bg-[#263744] hover:text-[#FFF3E5] disabled:pointer-events-none disabled:opacity-35"
+                  className="cursor-pointer rounded-[8px] border border-[#232D3A] bg-[#0B0F14] p-1 text-[#8B949E] transition-colors hover:bg-[#171E27] hover:text-[#E6EDF3] disabled:pointer-events-none disabled:opacity-35"
                 >
                   <ArrowLeft className="h-3.5 w-3.5" />
                 </button>
@@ -823,7 +686,7 @@ export default function MainLayout({
                   disabled={!canGoForward}
                   title="Navigate forward"
                   aria-label="Navigate forward"
-                  className="cursor-pointer rounded-[8px] border border-[#344956] bg-[#071721]/65 p-1 text-[#A9B8C2] transition-colors hover:bg-[#263744] hover:text-[#FFF3E5] disabled:pointer-events-none disabled:opacity-35"
+                  className="cursor-pointer rounded-[8px] border border-[#232D3A] bg-[#0B0F14] p-1 text-[#8B949E] transition-colors hover:bg-[#171E27] hover:text-[#E6EDF3] disabled:pointer-events-none disabled:opacity-35"
                 >
                   <ArrowRight className="h-3.5 w-3.5" />
                 </button>
@@ -839,7 +702,7 @@ export default function MainLayout({
                   }
                 }}
                 title="Synchronized active component — click to open source"
-                className="hidden cursor-pointer items-center gap-1.5 rounded-[8px] border border-[#496373]/75 bg-[#344956]/45 px-2 py-0.5 text-[11px] font-medium text-[#FFF3E5] transition-colors hover:bg-[#344956] 2xl:inline-flex"
+                className="hidden cursor-pointer items-center gap-1.5 rounded-[8px] border border-[#232D3A] bg-[#232D3A]/45 px-2 py-0.5 text-[11px] font-medium text-[#E6EDF3] transition-colors hover:bg-[#232D3A] 2xl:inline-flex"
               >
                 <Code2 className="h-3 w-3 text-[#6EA8C7]" />
                 <span className="mo-code max-w-[140px] truncate">
@@ -859,154 +722,135 @@ export default function MainLayout({
           </div>
 
           <div className="flex items-center gap-2">
-            {/* Expandable Quick Jump Search Bar */}
+            {/* Expanding Quick Search Popover */}
             <div ref={searchWrapRef} className="relative">
-              <div
-                ref={searchBarRef}
-                style={{ width: 34 }}
-                className={`flex h-8 items-center overflow-hidden rounded-[10px] border transition-colors duration-150 ${
-                  searchOpen
-                    ? "border-cyan-300/55 bg-[#071721]/95 shadow-[0_0_16px_rgba(34,211,238,0.12)]"
-                    : "border-[#344956] bg-[#071721]/65 hover:border-cyan-300/45 hover:bg-[#263744]"
-                }`}
-              >
-                <button
-                  ref={searchTriggerRef}
-                  type="button"
-                  aria-expanded={searchOpen}
-                  aria-label={searchOpen ? "Focus Quick Jump search" : "Open Quick Jump search"}
-                  title="Quick Jump (Ctrl+K)"
-                  onClick={() => {
-                    if (!searchOpen) {
-                      openSearch();
-                    } else {
-                      searchInputRef.current?.focus();
-                    }
-                  }}
-                  className="flex h-8 w-[32px] shrink-0 cursor-pointer items-center justify-center text-[#A9B8C2] transition-colors hover:text-[#FFF3E5] focus-visible:outline-none"
-                >
-                  <Search className={`h-3.5 w-3.5 ${searchOpen ? "text-cyan-200" : ""}`} />
-                </button>
-
-                <input
-                  ref={searchInputRef}
-                  type="text"
-                  tabIndex={searchOpen ? 0 : -1}
-                  value={quickQuery}
-                  onChange={(e) => {
-                    setQuickQuery(e.target.value);
-                    setQuickActiveIdx(0);
-                  }}
-                  onBlur={(e) => {
-                    if (!quickQuery.trim() && !searchWrapRef.current?.contains(e.relatedTarget)) {
-                      closeSearch();
-                    }
-                  }}
-                  onKeyDown={(e) => {
-                    if (e.key === "ArrowDown") {
-                      e.preventDefault();
-                      setQuickActiveIdx((i) => Math.min(quickResults.length - 1, i + 1));
-                    } else if (e.key === "ArrowUp") {
-                      e.preventDefault();
-                      setQuickActiveIdx((i) => Math.max(0, i - 1));
-                    } else if (e.key === "Enter" && quickResults[quickActiveIdx]) {
-                      e.preventDefault();
-                      const item = quickResults[quickActiveIdx];
-                      closeSearch();
-                      setQuickQuery("");
-                      if (item.path) openFileAndExplore(item.path, item.line);
-                      else if (item.id) navigate("impact", { nodeId: item.id });
-                    } else if (e.key === "Escape") {
-                      e.preventDefault();
-                      e.stopPropagation();
-                      closeSearch(true);
-                    }
-                  }}
-                  placeholder="Jump to file or symbol…"
-                  aria-label="Jump to file or symbol"
-                  className={`min-w-0 flex-1 bg-transparent pr-1.5 text-xs text-[#FFF3E5] placeholder:text-[#8295A2] focus:outline-none ${
-                    searchOpen ? "opacity-100" : "pointer-events-none opacity-0"
-                  }`}
-                />
-
-                {searchOpen && (
-                  <button
-                    type="button"
-                    aria-label={quickQuery ? "Clear search" : "Close Quick Jump search"}
-                    onClick={() => {
-                      if (quickQuery) {
-                        setQuickQuery("");
-                        searchInputRef.current?.focus();
-                      } else {
-                        closeSearch(true);
-                      }
-                    }}
-                    className="mr-1 flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center rounded-[6px] text-[#8295A2] transition-colors hover:bg-[#263744] hover:text-[#FFF3E5]"
-                  >
-                    <X className="h-3 w-3" />
-                  </button>
-                )}
-              </div>
-
-              {searchOpen && (
+              {searchOpen && !searchClosing && (
                 <div
-                  role="listbox"
-                  aria-label="Quick Jump Results"
-                  className="mo-glass-l4 fixed inset-x-3 top-14 z-50 overflow-hidden p-2 shadow-2xl sm:absolute sm:inset-x-auto sm:top-auto sm:right-0 sm:mt-1.5 sm:w-[360px]"
-                >
-                  <div className="max-h-72 space-y-1 overflow-y-auto">
-                    {quickResults.length === 0 ? (
-                      <div className="px-3 py-4 text-center text-xs text-[#8295A2]">
-                        No matching files or symbols.
-                      </div>
-                    ) : (
-                      quickResults.map((item, idx) => {
-                        const Icon =
-                          item.kind === "file"
-                            ? FileCode2
-                            : item.kind === "class"
-                            ? Box
-                            : Code2;
-                        const isSelected = idx === quickActiveIdx;
-                        return (
-                          <button
-                            key={`${item.kind}-${item.sub}-${item.label}-${idx}`}
-                            type="button"
-                            onMouseEnter={() => setQuickActiveIdx(idx)}
-                            onClick={() => {
-                              closeSearch();
-                              setQuickQuery("");
-                              if (item.path) {
-                                openFileAndExplore(item.path, item.line);
-                              } else if (item.id) {
-                                navigate("impact", { nodeId: item.id });
-                              }
-                            }}
-                            className={`flex w-full cursor-pointer items-center gap-2.5 rounded-[8px] px-2.5 py-2 text-left transition-colors ${
-                              isSelected ? "bg-[#263744] ring-1 ring-cyan-300/30" : "hover:bg-[#263744]"
-                            }`}
-                          >
-                            <Icon className="h-3.5 w-3.5 shrink-0 text-[#A9B8C2]" />
-                            <div className="min-w-0 flex-1">
-                              <div className="mo-code truncate text-xs font-semibold text-[#FFF3E5]">
-                                {item.label}
-                              </div>
-                              <div className="mo-code truncate text-[10.5px] text-[#8295A2]">
-                                {item.sub}
-                              </div>
-                            </div>
-                            <Badge tone="neutral">{item.kind}</Badge>
-                          </button>
-                        );
-                      })
-                    )}
-                  </div>
-                  <div className="mt-1.5 flex items-center justify-between border-t border-[#344956]/60 px-1 pt-1.5 text-[10px] text-[#8295A2]">
-                    <span>↑↓ navigate · Enter open · Esc close</span>
-                    <span className="capitalize">Motion: {searchTier}</span>
-                  </div>
-                </div>
+                  aria-hidden="true"
+                  className="mo-glass-l5-backdrop fixed inset-0 z-40 transition-opacity duration-200"
+                  onClick={closeSearch}
+                />
               )}
+              <button
+                ref={searchTriggerRef}
+                type="button"
+                aria-expanded={searchOpen}
+                aria-haspopup="dialog"
+                onClick={() => {
+                  if (searchOpen) closeSearch();
+                  else {
+                    trackSearch();
+                    setSearchClosing(false);
+                    setQuickActiveIdx(0);
+                    setSearchOpen(true);
+                  }
+                }}
+                className={`relative z-50 inline-flex cursor-pointer items-center gap-2 rounded-[10px] bg-[#171E27] px-3 py-1.5 text-xs text-[#8B949E] transition-colors duration-150 hover:bg-[#1F2935] hover:text-[#E6EDF3] ${
+                  searchOpen ? "text-[#E6EDF3]" : ""
+                }`}
+                title="Quick jump to file or symbol (Ctrl+K)"
+              >
+                <CrossfadeIcon stateKey={searchOpen ? "close" : "search"}>
+                  {searchOpen ? <X className="h-3.5 w-3.5 text-cyan-200" /> : <Search className="h-3.5 w-3.5" />}
+                </CrossfadeIcon>
+                <span className="hidden sm:inline">Quick Jump…</span>
+                <kbd className="hidden rounded border border-[#232D3A] bg-[#11161D] px-1.5 py-0.5 text-[10px] text-[#6E7681] md:inline">
+                  Ctrl K
+                </kbd>
+              </button>
+
+              <OriginMenu
+                open={searchOpen}
+                closing={searchClosing}
+                origin="top right"
+                role="dialog"
+                ariaLabel="Quick Jump Search"
+                className="mo-glass-l4 absolute right-0 z-50 mt-2 w-80 overflow-hidden p-2.5 sm:w-[420px]"
+              >
+                <div className="flex items-center gap-1.5 border-b border-[#232D3A] pb-2">
+                  <div className="relative flex flex-1 items-center">
+                    <Search className="pointer-events-none absolute left-2.5 h-3.5 w-3.5 text-cyan-200/80" />
+                    <input
+                      autoFocus
+                      value={quickQuery}
+                      onChange={(e) => {
+                        setQuickQuery(e.target.value);
+                        setQuickActiveIdx(0);
+                      }}
+                      onKeyDown={(e) => {
+                        if (e.key === "ArrowDown") {
+                          e.preventDefault();
+                          setQuickActiveIdx((i) => Math.min(quickResults.length - 1, i + 1));
+                        } else if (e.key === "ArrowUp") {
+                          e.preventDefault();
+                          setQuickActiveIdx((i) => Math.max(0, i - 1));
+                        } else if (e.key === "Enter" && quickResults[quickActiveIdx]) {
+                          e.preventDefault();
+                          const item = quickResults[quickActiveIdx];
+                          closeSearch();
+                          setQuickQuery("");
+                          if (item.path) openFileAndExplore(item.path, item.line);
+                          else if (item.id) navigate("impact", { nodeId: item.id });
+                        }
+                      }}
+                      placeholder="Jump to file, class, or function…"
+                      className="w-full rounded-[8px] bg-[#0B0F14] py-2 pr-3 pl-8 text-xs text-[#E6EDF3] placeholder:text-[#6E7681] focus:ring-1 focus:ring-cyan-300/45 focus:outline-none"
+                    />
+                  </div>
+                  <InfoButton helpId="action-quick-jump" />
+                </div>
+                <div className="mt-2 max-h-72 space-y-1 overflow-y-auto">
+                  {quickResults.length === 0 ? (
+                    <div className="px-3 py-4 text-center text-xs text-[#6E7681]">
+                      No matching files or symbols.
+                    </div>
+                  ) : (
+                    quickResults.map((item, idx) => {
+                      const Icon =
+                        item.kind === "file"
+                          ? FileCode2
+                          : item.kind === "class"
+                          ? Box
+                          : Code2;
+                      const isSelected = idx === quickActiveIdx;
+                      return (
+                        <button
+                          key={`${item.kind}-${item.sub}-${item.label}-${idx}`}
+                          type="button"
+                          onMouseEnter={() => setQuickActiveIdx(idx)}
+                          onClick={() => {
+                            closeSearch();
+                            setQuickQuery("");
+                            if (item.path) {
+                              openFileAndExplore(item.path, item.line);
+                            } else if (item.id) {
+                              navigate("impact", { nodeId: item.id });
+                            }
+                          }}
+                          className={`flex w-full cursor-pointer items-center gap-2.5 rounded-[8px] px-2.5 py-2 text-left transition-colors ${
+                            isSelected ? "bg-[#171E27] ring-1 ring-cyan-300/30" : "hover:bg-[#171E27]"
+                          }`}
+                        >
+                          <Icon className="h-3.5 w-3.5 shrink-0 text-[#8B949E]" />
+                          <div className="min-w-0 flex-1">
+                            <div className="mo-code truncate text-xs font-semibold text-[#E6EDF3]">
+                              {item.label}
+                            </div>
+                            <div className="mo-code truncate text-[10.5px] text-[#6E7681]">
+                              {item.sub}
+                            </div>
+                          </div>
+                          <Badge tone="neutral">{item.kind}</Badge>
+                        </button>
+                      );
+                    })
+                  )}
+                </div>
+                <div className="mt-2 flex items-center justify-between border-t border-[#232D3A] px-1 pt-1.5 text-[10px] text-[#6E7681]">
+                  <span>↑↓ navigate · Enter open · Esc close</span>
+                  <span className="capitalize">Motion: {searchTier}</span>
+                </div>
+              </OriginMenu>
             </div>
 
             {/* Adaptive Motion Intensity Control */}
@@ -1025,7 +869,7 @@ export default function MainLayout({
                 }}
                 title="Motion & animation intensity"
                 aria-label="Motion settings"
-                className="inline-flex cursor-pointer items-center gap-1.5 rounded-[10px] border border-[#344956] bg-[#071721]/65 p-1.5 text-xs text-[#A9B8C2] transition-colors hover:border-cyan-300/45 hover:bg-[#263744] hover:text-[#FFF3E5]"
+                className="inline-flex cursor-pointer items-center gap-1.5 rounded-[10px] border border-[#232D3A] bg-[#0B0F14] p-1.5 text-xs text-[#8B949E] transition-colors hover:border-cyan-300/45 hover:bg-[#171E27] hover:text-[#E6EDF3]"
               >
                 <Gauge className="h-3.5 w-3.5" />
               </button>
@@ -1037,10 +881,10 @@ export default function MainLayout({
                 ariaLabel="Motion Intensity Settings"
                 className="absolute right-0 z-50 mt-2 w-72 p-3"
               >
-                <div className="text-[11px] font-bold tracking-wider text-[#8295A2] uppercase">
+                <div className="text-[11px] font-bold tracking-wider text-[#6E7681] uppercase">
                   Adaptive Motion
                 </div>
-                <p className="mt-1 text-[11px] leading-relaxed text-[#A9B8C2]">
+                <p className="mt-1 text-[11px] leading-relaxed text-[#8B949E]">
                   In Auto mode, familiar interactions become faster and quieter over time.
                 </p>
                 <div className="mt-2.5">
@@ -1073,53 +917,104 @@ export default function MainLayout({
           </div>
         </header>
 
-        {/* Active View (GSAP smooth transition) */}
+        {/* Active View (keyed for smooth page transition) */}
         <main className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-transparent">
           <div
-            ref={pageContainerRef}
-            className="flex min-h-0 flex-1 flex-col overflow-hidden"
+            key={`${activeView}-${viewParams.type || ""}`}
+            className="mo-view-enter flex min-h-0 flex-1 flex-col overflow-hidden"
           >
             <Suspense fallback={<WorkspaceFallback />}>
               {activeView === "overview" && <Overview {...viewProps} />}
-              {activeView === "explorer" && (
-                <RepoExplorer
-                  {...viewProps}
-                  selectedFile={selectedFile}
-                  setSelectedFile={setSelectedFile}
-                />
-              )}
-              {activeView === "visuals" && (
-                <ArchView
-                  {...viewProps}
-                  preloadedData={preloadedData}
-                  defaultTab={visualTab}
-                  activeTab={visualTab}
-                  onTabChange={setVisualTab}
-                  activeSymbolContext={activeSymbolContext}
-                  symbolLoading={symbolLoading}
-                  focusRequest={focusRequest}
-                  simplificationScope={viewParams.simplificationScope}
-                  workflowTarget={viewParams.workflowTarget}
-                  onSelectDiagramNode={handleSelectDiagramNode}
-                  onSelectSymbolId={(symId, node) => syncSymbolById(symId, node)}
-                  onClearSelection={() => setActiveSymbolContext(null)}
-                  onSelectRelatedSymbol={handleSelectRelatedSymbol}
-                />
-              )}
-              {activeView === "ai" && <AIAssistant {...viewProps} />}
-              {activeView === "impact" && (
-                <ChangeImpact {...viewProps} initialNodeId={viewParams.nodeId} />
-              )}
-              {activeView === "health" && (
-                <CodeHealth {...viewProps} preloadedHealth={preloadedData?.healthReport} />
-              )}
-              {activeView === "detail" && (
-                <DetailView
-                  {...viewProps}
-                  type={viewParams.type || "files"}
-                  onSelectDir={(dir) => navigate("explorer", { dir })}
-                />
-              )}
+            {activeView === "explorer" && (
+              <RepoExplorer
+                {...viewProps}
+                selectedFile={selectedFile}
+                setSelectedFile={setSelectedFile}
+              />
+            )}
+            {activeView === "simplified" && (
+              <ArchView
+                {...viewProps}
+                defaultTab="simplified"
+                activeSymbolContext={activeSymbolContext}
+                symbolLoading={symbolLoading}
+                focusRequest={focusRequest}
+                simplificationScope={viewParams.simplificationScope}
+                onSelectDiagramNode={handleSelectDiagramNode}
+                onSelectSymbolId={(symId, node) => syncSymbolById(symId, node)}
+                onClearSelection={() => setActiveSymbolContext(null)}
+                onSelectRelatedSymbol={handleSelectRelatedSymbol}
+              />
+            )}
+            {activeView === "functions" && (
+              <ArchView
+                {...viewProps}
+                defaultTab="knowledge"
+                activeSymbolContext={activeSymbolContext}
+                symbolLoading={symbolLoading}
+                focusRequest={focusRequest}
+                onSelectDiagramNode={handleSelectDiagramNode}
+                onSelectSymbolId={(symId, node) => syncSymbolById(symId, node)}
+                onClearSelection={() => setActiveSymbolContext(null)}
+                onSelectRelatedSymbol={handleSelectRelatedSymbol}
+              />
+            )}
+            {activeView === "workflows" && (
+              <WorkflowExplorer
+                {...viewProps}
+                preloadedWorkflows={preloadedData?.workflowsPayload}
+                initialTarget={viewParams.workflowTarget}
+                activeSymbolContext={activeSymbolContext}
+                onSelectSymbolId={(symId, node) => syncSymbolById(symId, node)}
+              />
+            )}
+            {activeView === "dataflow" && (
+              <DataFlowExplorer
+                {...viewProps}
+                preloadedDataflow={preloadedData?.dataflowSummary}
+                activeSymbolContext={activeSymbolContext}
+              />
+            )}
+            {activeView === "dependencies" && (
+              <ArchView
+                {...viewProps}
+                defaultTab="dependencies"
+                activeSymbolContext={activeSymbolContext}
+                symbolLoading={symbolLoading}
+                focusRequest={focusRequest}
+                onSelectDiagramNode={handleSelectDiagramNode}
+                onSelectSymbolId={(symId, node) => syncSymbolById(symId, node)}
+                onClearSelection={() => setActiveSymbolContext(null)}
+                onSelectRelatedSymbol={handleSelectRelatedSymbol}
+              />
+            )}
+            {activeView === "graph" && (
+              <ArchView
+                {...viewProps}
+                defaultTab="architecture"
+                activeSymbolContext={activeSymbolContext}
+                symbolLoading={symbolLoading}
+                focusRequest={focusRequest}
+                onSelectDiagramNode={handleSelectDiagramNode}
+                onSelectSymbolId={(symId, node) => syncSymbolById(symId, node)}
+                onClearSelection={() => setActiveSymbolContext(null)}
+                onSelectRelatedSymbol={handleSelectRelatedSymbol}
+              />
+            )}
+            {activeView === "ai" && <AIAssistant {...viewProps} />}
+            {activeView === "impact" && (
+              <ChangeImpact {...viewProps} initialNodeId={viewParams.nodeId} />
+            )}
+            {activeView === "health" && (
+              <CodeHealth {...viewProps} preloadedHealth={preloadedData?.healthReport} />
+            )}
+            {activeView === "detail" && (
+              <DetailView
+                {...viewProps}
+                type={viewParams.type || "files"}
+                onSelectDir={(dir) => navigate("explorer", { dir })}
+              />
+            )}
             </Suspense>
           </div>
         </main>

@@ -85,7 +85,7 @@ function CodeLine({ line, search, active }) {
           <mark
             key={idx}
             className={active ? "mo-search-active" : "mo-search-hit"}
-            style={{ color: "#FFF3E5", padding: 0 }}
+            style={{ color: "#E6EDF3", padding: 0 }}
           >
             {p.text}
           </mark>
@@ -374,7 +374,7 @@ export default function SourceViewer({
     >
       <div className="mo-modal-panel mo-glass-l4 flex h-[min(90vh,920px)] w-[min(1220px,100%)] flex-col overflow-hidden shadow-2xl">
         {/* Header */}
-        <div className="flex flex-wrap items-center gap-2.5 border-b border-[#A9B8C2]/20 bg-[#0C1E2A]/55 px-5 py-3.5">
+        <div className="flex flex-wrap items-center gap-2.5 border-b border-[#232D3A] bg-[#11161D] px-5 py-3.5">
           {canGoBack && onBack && (
             <Button
               size="sm"
@@ -386,10 +386,10 @@ export default function SourceViewer({
               Back
             </Button>
           )}
-          <div className="flex h-8 w-8 items-center justify-center rounded-[10px] border border-[#344956] bg-[#071721] text-[#FFF3E5]">
+          <div className="flex h-8 w-8 items-center justify-center rounded-[10px] border border-[#232D3A] bg-[#0B0F14] text-[#E6EDF3]">
             <FileCode2 className="h-4 w-4" />
           </div>
-          <span className="text-sm font-bold text-[#FFF3E5]">
+          <span className="text-sm font-bold text-[#E6EDF3]">
             {fileMeta?.name || path.split("/").pop()}
           </span>
           {fileMeta && (
@@ -415,11 +415,11 @@ export default function SourceViewer({
             <X className="h-3.5 w-3.5" />
             Close
           </Button>
-          <div className="mo-code w-full text-xs break-all text-[#8295A2]">{path}</div>
+          <div className="mo-code w-full text-xs break-all text-[#6E7681]">{path}</div>
         </div>
 
         {/* Toolbar */}
-        <div className="flex flex-wrap items-center gap-2 border-b border-[#344956] bg-[#071721]/55 px-5 py-2.5">
+        <div className="flex flex-wrap items-center gap-2 border-b border-[#232D3A] bg-[#0B0F14] px-5 py-2.5">
           {fileSymbols.length > 0 && (
             <Button
               size="sm"
@@ -434,9 +434,9 @@ export default function SourceViewer({
 
           <div className="flex min-w-[200px] flex-1 items-center gap-1.5">
             <div className="relative flex-1">
-              <Search className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-[#8295A2]" />
+              <Search className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-[#6E7681]" />
               <input
-                className="w-full rounded-[10px] border border-[#344956] bg-[#071721] py-1.5 pr-3 pl-8 text-xs text-[#FFF3E5] placeholder:text-[#8295A2] focus:border-[#A9B8C2]/60 focus:outline-none"
+                className="w-full rounded-[10px] border border-[#232D3A] bg-[#0B0F14] py-1.5 pr-3 pl-8 text-xs text-[#E6EDF3] placeholder:text-[#6E7681] focus:border-[#232D3A] focus:outline-none"
                 placeholder="Search in file…"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
@@ -449,7 +449,7 @@ export default function SourceViewer({
             </div>
             {search && (
               <>
-                <span className="px-1.5 text-xs font-medium whitespace-nowrap text-[#A9B8C2]">
+                <span className="px-1.5 text-xs font-medium whitespace-nowrap text-[#8B949E]">
                   {matchLines.length ? `${matchIdx + 1} / ${matchLines.length}` : "no matches"}
                 </span>
                 <Button size="sm" variant="secondary" onClick={prevMatch} title="Previous match">
@@ -483,15 +483,15 @@ export default function SourceViewer({
 
         {/* Selected Symbol Synchronization Bar */}
         {activeSym && (
-          <div className="flex flex-wrap items-center justify-between gap-2.5 border-b border-[#344956]/75 bg-[#0C1E2A]/85 px-5 py-2 text-xs">
+          <div className="flex flex-wrap items-center justify-between gap-2.5 border-b border-[#232D3A] bg-[#11161D] px-5 py-2 text-xs">
             <div className="flex flex-wrap items-center gap-2 min-w-0">
-              <span className="text-[11px] font-semibold tracking-wider text-[#8295A2] uppercase">
+              <span className="text-[11px] font-semibold tracking-wider text-[#6E7681] uppercase">
                 Selected
               </span>
-              <span className="mo-code font-bold text-[#FFF3E5]">{activeSym.name}</span>
+              <span className="mo-code font-bold text-[#E6EDF3]">{activeSym.name}</span>
               <Badge tone="neutral">{activeSym.type}</Badge>
               {activeSym.line_start != null && (
-                <span className="mo-code text-[11px] text-[#8295A2]">
+                <span className="mo-code text-[11px] text-[#6E7681]">
                   L{activeSym.line_start}
                   {activeSym.line_end && activeSym.line_end !== activeSym.line_start
                     ? `–${activeSym.line_end}`
@@ -499,16 +499,16 @@ export default function SourceViewer({
                 </span>
               )}
               {rels.callers?.length > 0 && (
-                <span className="text-[11px] text-[#A9B8C2]">
+                <span className="text-[11px] text-[#8B949E]">
                   · {rels.callers.length} caller{rels.callers.length === 1 ? "" : "s"}
                 </span>
               )}
               {rels.callees?.length > 0 && (
-                <span className="text-[11px] text-[#A9B8C2]">
+                <span className="text-[11px] text-[#8B949E]">
                   · {rels.callees.length} call{rels.callees.length === 1 ? "" : "s"}
                 </span>
               )}
-              {symbolLoading && <span className="text-[11px] text-[#8295A2]">Resolving…</span>}
+              {symbolLoading && <span className="text-[11px] text-[#6E7681]">Resolving…</span>}
             </div>
 
             <div className="flex flex-wrap items-center gap-1.5">
@@ -568,7 +568,7 @@ export default function SourceViewer({
                 !reps.function_map?.available &&
                 !reps.dependency_graph?.available &&
                 !reps.workflow_explorer?.available && (
-                  <span className="text-[11px] text-[#8295A2]">
+                  <span className="text-[11px] text-[#6E7681]">
                     No visualization node mapped for this line
                   </span>
                 )}
@@ -586,8 +586,8 @@ export default function SourceViewer({
         {/* Main Body: Optional Symbol Outline + Virtualized Code Body */}
         <div className="flex min-h-0 flex-1 overflow-hidden">
           {showOutline && fileSymbols.length > 0 && (
-            <aside className="hidden w-64 shrink-0 flex-col overflow-y-auto border-r border-[#344956] bg-[#071721]/65 p-2.5 md:flex">
-              <div className="mb-2 px-2 text-[10.5px] font-bold tracking-wider text-[#8295A2] uppercase">
+            <aside className="hidden w-64 shrink-0 flex-col overflow-y-auto border-r border-[#232D3A] bg-[#0B0F14] p-2.5 md:flex">
+              <div className="mb-2 px-2 text-[10.5px] font-bold tracking-wider text-[#6E7681] uppercase">
                 File Symbols
               </div>
               <div className="space-y-1">
@@ -601,8 +601,8 @@ export default function SourceViewer({
                       onClick={() => handleSelectOutlineSymbol(sym)}
                       className={`flex w-full cursor-pointer items-center gap-2 rounded-[8px] px-2.5 py-1.5 text-left text-xs transition-colors ${
                         isActive
-                          ? "bg-[#344956] text-[#FFF3E5]"
-                          : "text-[#A9B8C2] hover:bg-[#263744]/80 hover:text-[#FFF3E5]"
+                          ? "bg-[#232D3A] text-[#E6EDF3]"
+                          : "text-[#8B949E] hover:bg-[#171E27] hover:text-[#E6EDF3]"
                       }`}
                     >
                       <Icon className="h-3.5 w-3.5 shrink-0 text-[#6EA8C7]" />
@@ -610,7 +610,7 @@ export default function SourceViewer({
                         {sym.name}
                       </span>
                       {sym.line_start != null && (
-                        <span className="mo-code shrink-0 text-[10px] text-[#8295A2]">
+                        <span className="mo-code shrink-0 text-[10px] text-[#6E7681]">
                           L{sym.line_start}
                         </span>
                       )}
@@ -624,7 +624,7 @@ export default function SourceViewer({
           {/* Code Body */}
           <div
             ref={scrollRef}
-            className="relative flex-1 overflow-auto bg-[#071721]"
+            className="relative flex-1 overflow-auto bg-[#0B0F14]"
             onScroll={(e) => {
               setScrollTop(e.currentTarget.scrollTop);
               setViewH(e.currentTarget.clientHeight);
@@ -639,7 +639,7 @@ export default function SourceViewer({
             )}
 
             {state.status === "error" && (
-              <div className="flex h-full flex-col items-center justify-center gap-3 p-10 text-center text-[#FFF3E5]">
+              <div className="flex h-full flex-col items-center justify-center gap-3 p-10 text-center text-[#E6EDF3]">
                 <AlertTriangle className="h-8 w-8 text-amber-300" />
                 <div className="text-sm font-medium">
                   {state.message || "Failed to load source file."}
@@ -663,7 +663,7 @@ export default function SourceViewer({
                 >
                   Retry
                 </Button>
-                <div className="text-xs text-[#8295A2]">
+                <div className="text-xs text-[#6E7681]">
                   The session may have expired, or this file type is not retained for viewing.
                 </div>
               </div>
@@ -672,7 +672,7 @@ export default function SourceViewer({
             {state.status === "ok" && (
               <div className="relative flex" style={{ minHeight: total * LINE_HEIGHT }}>
                 <div
-                  className="sticky left-0 shrink-0 border-r border-[#344956]/55 bg-[#071721] px-3.5 text-right text-[#8295A2]/55 select-none"
+                  className="sticky left-0 shrink-0 border-r border-[#232D3A] bg-[#0B0F14] px-3.5 text-right text-[#6E7681]/55 select-none"
                   style={{
                     minWidth: `${Math.max(3, String(total).length)}ch`,
                     paddingTop: start * LINE_HEIGHT,
@@ -700,7 +700,7 @@ export default function SourceViewer({
                             : inHighlight
                             ? "#6EA8C7"
                             : isMatch
-                            ? "#FFF3E5"
+                            ? "#E6EDF3"
                             : undefined,
                           fontWeight: isActive || inHighlight ? 700 : undefined,
                         }}
@@ -728,7 +728,7 @@ export default function SourceViewer({
                       <div
                         key={`${lineNo}-${inHighlight ? pulseNonce : 0}`}
                         onClick={() => handleSelectLine(oneBased)}
-                        className={`cursor-pointer text-[13px] whitespace-pre text-[#FFF3E5]/90 ${
+                        className={`cursor-pointer text-[13px] whitespace-pre text-[#E6EDF3]/90 ${
                           inHighlight ? "mo-line-emphasis" : ""
                         }`}
                         style={{
@@ -755,10 +755,10 @@ export default function SourceViewer({
 
         {/* Related files */}
         {related?.list?.length > 0 && (
-          <div className="flex flex-wrap items-center gap-2 border-t border-[#344956] bg-[#0C1E2A] px-5 py-2.5 text-xs text-[#A9B8C2]">
+          <div className="flex flex-wrap items-center gap-2 border-t border-[#232D3A] bg-[#11161D] px-5 py-2.5 text-xs text-[#8B949E]">
             <span>
               Also in{" "}
-              <code className="mo-code font-semibold text-[#FFF3E5]">
+              <code className="mo-code font-semibold text-[#E6EDF3]">
                 {related.list[0].dir || "root"}
               </code>
               :
@@ -773,8 +773,8 @@ export default function SourceViewer({
                   onClick={() => onOpenRelated?.(f.path)}
                   className={`max-w-[200px] cursor-pointer truncate rounded-[8px] border px-2.5 py-1 text-[11.5px] font-medium transition-colors ${
                     active
-                      ? "border-[#496373] bg-[#344956] text-[#FFF3E5]"
-                      : "border-[#344956] bg-[#071721] text-[#A9B8C2] hover:bg-[#263744] hover:text-[#FFF3E5]"
+                      ? "border-[#232D3A] bg-[#232D3A] text-[#E6EDF3]"
+                      : "border-[#232D3A] bg-[#0B0F14] text-[#8B949E] hover:bg-[#171E27] hover:text-[#E6EDF3]"
                   }`}
                 >
                   {f.name}

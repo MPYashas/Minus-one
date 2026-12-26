@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import * as d3 from "d3";
-import { Search, ZoomIn, ZoomOut, Maximize2, RotateCcw, X, Crosshair, Filter } from "lucide-react";
+import { Search, ZoomIn, ZoomOut, Maximize2, RotateCcw, X, Crosshair } from "lucide-react";
 import {
   COLORS,
   addZoom,
@@ -18,8 +18,7 @@ import {
   simplifyGraphData,
 } from "../utils/graphSimplification";
 import ExportMenu from "./ExportMenu";
-import { ToggleSwitch } from "./ui/MotionPrimitives";
-import SmartDropdown from "./ui/SmartDropdown";
+import { SegmentedPillControl, ToggleSwitch } from "./ui/MotionPrimitives";
 
 const FILTER_MODES = [
   { id: "all", label: "All Symbols" },
@@ -166,7 +165,7 @@ export default function KnowledgeGraph({
         .attr("orient", "auto")
         .append("path")
         .attr("d", "M0,-4L9,0L0,4")
-        .attr("fill", "#FFF3E5")
+        .attr("fill", "#E6EDF3")
         .attr("fill-opacity", 0.82);
 
       defs
@@ -198,9 +197,9 @@ export default function KnowledgeGraph({
         .force("collision", d3.forceCollide().radius((d) => (d.type === "class" ? 26 : 19)));
 
       const edgeStyles = {
-        defines: { dash: "none", color: "#263744", opacity: 0.55, width: 1 },
+        defines: { dash: "none", color: "#171E27", opacity: 0.55, width: 1 },
         inherits: { dash: "6,4", color: COLORS.inherits, opacity: 0.72, width: 1.5, marker: "url(#kg-arrow-inherit)" },
-        calls: { dash: "none", color: "#FFF3E5", opacity: 0.58, width: 1.45, marker: "url(#kg-arrow-call)" },
+        calls: { dash: "none", color: "#E6EDF3", opacity: 0.58, width: 1.45, marker: "url(#kg-arrow-call)" },
         imports: { dash: "3,3", color: "#4F6878", opacity: 0.45, width: 1.1 },
       };
 
@@ -260,7 +259,7 @@ export default function KnowledgeGraph({
         .attr("class", (d) => `mo-kg-halo ${animateNodes && isImportant(d) ? "mo-node-pulse" : ""}`)
         .attr("r", (d) => radiusOf(d) + 5.5)
         .attr("fill", "none")
-        .attr("stroke", "#FFF3E5")
+        .attr("stroke", "#E6EDF3")
         .attr("stroke-width", 1.4)
         .attr("stroke-opacity", (d) => (d.id === selectedNodeIdRef.current ? 0.9 : isImportant(d) ? 0.4 : 0))
         .style("pointer-events", "none");
@@ -276,7 +275,7 @@ export default function KnowledgeGraph({
         .attr("r", radiusOf)
         .attr("fill", (d) => COLORS[d.type] || COLORS.file)
         .attr("fill-opacity", 0.92)
-        .attr("stroke", "#071721")
+        .attr("stroke", "#0B0F14")
         .attr("stroke-width", 1.8);
 
       inner
@@ -285,12 +284,12 @@ export default function KnowledgeGraph({
         .text((d) => (d.label.length > 22 ? d.label.slice(0, 20) + "…" : d.label))
         .attr("dy", (d) => radiusOf(d) + 14)
         .attr("text-anchor", "middle")
-        .attr("fill", (d) => (d.type === "class" ? "#FFF3E5" : "#A9B8C2"))
+        .attr("fill", (d) => (d.type === "class" ? "#E6EDF3" : "#8B949E"))
         .attr("font-family", "Inter, sans-serif")
         .attr("font-size", (d) => (d.type === "class" ? "11.5px" : "10.5px"))
         .attr("font-weight", (d) => (d.type === "class" ? "600" : "500"))
         .style("paint-order", "stroke")
-        .style("stroke", "#071721")
+        .style("stroke", "#0B0F14")
         .style("stroke-width", "3.4px")
         .style("stroke-linejoin", "round")
         .style("pointer-events", "none");
@@ -307,18 +306,18 @@ export default function KnowledgeGraph({
 
       node
         .on("mouseover", function (event, d) {
-          let html = `<b>${escapeHtml(d.label)}</b><br><span style="color:#A9B8C2">Type:</span> ${escapeHtml(d.type)}`;
+          let html = `<b>${escapeHtml(d.label)}</b><br><span style="color:#8B949E">Type:</span> ${escapeHtml(d.type)}`;
           if (d.type === "class") {
             const bases = d.metadata?.bases || [];
             const rawMethods = d.metadata?.methods || [];
             const methodNames = rawMethods
               .slice(0, 6)
               .map((m) => (typeof m === "string" ? m : m?.name || ""));
-            if (bases.length) html += `<br><span style="color:#A9B8C2">Extends:</span> ${bases.slice(0, 4).map(escapeHtml).join(", ")}`;
-            if (methodNames.length) html += `<br><span style="color:#A9B8C2">Methods:</span> ${methodNames.map(escapeHtml).join(", ")}${rawMethods.length > 6 ? "…" : ""}`;
+            if (bases.length) html += `<br><span style="color:#8B949E">Extends:</span> ${bases.slice(0, 4).map(escapeHtml).join(", ")}`;
+            if (methodNames.length) html += `<br><span style="color:#8B949E">Methods:</span> ${methodNames.map(escapeHtml).join(", ")}${rawMethods.length > 6 ? "…" : ""}`;
           } else if (d.type === "function") {
             const params = d.metadata?.params || [];
-            if (params.length) html += `<br><span style="color:#A9B8C2">Params:</span> ${params.slice(0, 8).map(escapeHtml).join(", ")}`;
+            if (params.length) html += `<br><span style="color:#8B949E">Params:</span> ${params.slice(0, 8).map(escapeHtml).join(", ")}`;
             if (d.metadata?.is_async) html += `<br><b>async</b>`;
           }
           const conn = computeFallbackConnectivity(d, edges);
@@ -466,8 +465,8 @@ export default function KnowledgeGraph({
     return (
       <div className="mo-graph-canvas flex h-full items-center justify-center p-6">
         <div className="mo-glass-l2 max-w-sm px-6 py-8 text-center">
-          <div className="text-sm font-semibold text-[#FFF3E5]">No code symbols detected</div>
-          <p className="mt-1 text-xs text-[#A9B8C2]">
+          <div className="text-sm font-semibold text-[#E6EDF3]">No code symbols detected</div>
+          <p className="mt-1 text-xs text-[#8B949E]">
             Upload a Python, JavaScript/TypeScript, Java, C, C++, Go, Rust, or C# repository to explore its Function Map.
           </p>
         </div>
@@ -480,16 +479,14 @@ export default function KnowledgeGraph({
       {/* Top floating controls */}
       <div className="pointer-events-none absolute top-4 right-4 left-4 z-10 flex flex-wrap items-center justify-between gap-3">
         <div className="mo-glass-l3 pointer-events-auto flex flex-wrap items-center gap-2 px-2 py-1">
-          <SmartDropdown
-            label="View"
-            icon={Filter}
+          <SegmentedPillControl
+            options={FILTER_MODES}
             value={mode}
             onChange={setMode}
-            options={FILTER_MODES}
-            minWidth={175}
+            interactionKey="kg_mode_filter"
           />
-          <span className="hidden h-4 w-px bg-[#344956] 2xl:inline-block" />
-          <span className="hidden px-1.5 text-[11px] font-medium text-[#8295A2] 2xl:inline-block">
+          <span className="hidden h-4 w-px bg-[#232D3A] 2xl:inline-block" />
+          <span className="hidden px-1.5 text-[11px] font-medium text-[#6E7681] 2xl:inline-block">
             {stats.functions} fn · {stats.classes} cls · {stats.edges} edges
           </span>
         </div>
@@ -500,7 +497,7 @@ export default function KnowledgeGraph({
               value={importanceFilter}
               onChange={(e) => setImportanceFilter(e.target.value)}
               aria-label="Filter by connectivity"
-              className="cursor-pointer rounded-[6px] bg-[#071721]/80 px-2 py-1 text-[11px] font-medium text-[#FFF3E5] focus:outline-none"
+              className="cursor-pointer rounded-[6px] bg-[#0B0F14] px-2 py-1 text-[11px] font-medium text-[#E6EDF3] focus:outline-none"
             >
               <option value="all">All Importance</option>
               <option value="moderate_plus">Moderate+ Conn.</option>
@@ -511,7 +508,7 @@ export default function KnowledgeGraph({
               value={relationshipFilter}
               onChange={(e) => setRelationshipFilter(e.target.value)}
               aria-label="Filter by relationship"
-              className="cursor-pointer rounded-[6px] bg-[#071721]/80 px-2 py-1 text-[11px] font-medium text-[#FFF3E5] focus:outline-none"
+              className="cursor-pointer rounded-[6px] bg-[#0B0F14] px-2 py-1 text-[11px] font-medium text-[#E6EDF3] focus:outline-none"
             >
               <option value="all">All Links</option>
               <option value="calls">Function Calls</option>
@@ -533,19 +530,19 @@ export default function KnowledgeGraph({
           </div>
 
           <div className="mo-glass-l3 relative flex items-center">
-            <Search className="pointer-events-none absolute left-3 h-3.5 w-3.5 text-[#8295A2]" />
+            <Search className="pointer-events-none absolute left-3 h-3.5 w-3.5 text-[#6E7681]" />
             <input
               type="text"
               value={filter}
               onChange={(e) => setFilter(e.target.value)}
               placeholder="Filter symbols…"
-              className="w-36 rounded-[10px] bg-transparent py-1.5 pr-7 pl-8 text-xs text-[#FFF3E5] placeholder:text-[#8295A2] focus:outline-none sm:w-44"
+              className="w-36 rounded-[10px] bg-transparent py-1.5 pr-7 pl-8 text-xs text-[#E6EDF3] placeholder:text-[#6E7681] focus:outline-none sm:w-44"
             />
             {filter && (
               <button
                 type="button"
                 onClick={() => setFilter("")}
-                className="absolute right-2 cursor-pointer rounded p-0.5 text-[#8295A2] hover:text-[#FFF3E5]"
+                className="absolute right-2 cursor-pointer rounded p-0.5 text-[#6E7681] hover:text-[#E6EDF3]"
                 aria-label="Clear symbol filter"
               >
                 <X className="h-3.5 w-3.5" />
@@ -557,7 +554,7 @@ export default function KnowledgeGraph({
             <button
               type="button"
               onClick={() => controlsRef.current?.zoomIn()}
-              className="cursor-pointer rounded-[8px] p-1.5 text-[#A9B8C2] transition-colors hover:bg-[#263744] hover:text-[#FFF3E5]"
+              className="cursor-pointer rounded-[8px] p-1.5 text-[#8B949E] transition-colors hover:bg-[#171E27] hover:text-[#E6EDF3]"
               title="Zoom in"
               aria-label="Zoom in"
             >
@@ -566,7 +563,7 @@ export default function KnowledgeGraph({
             <button
               type="button"
               onClick={() => controlsRef.current?.zoomOut()}
-              className="cursor-pointer rounded-[8px] p-1.5 text-[#A9B8C2] transition-colors hover:bg-[#263744] hover:text-[#FFF3E5]"
+              className="cursor-pointer rounded-[8px] p-1.5 text-[#8B949E] transition-colors hover:bg-[#171E27] hover:text-[#E6EDF3]"
               title="Zoom out"
               aria-label="Zoom out"
             >
@@ -575,7 +572,7 @@ export default function KnowledgeGraph({
             <button
               type="button"
               onClick={() => controlsRef.current?.fit()}
-              className="cursor-pointer rounded-[8px] p-1.5 text-[#A9B8C2] transition-colors hover:bg-[#263744] hover:text-[#FFF3E5]"
+              className="cursor-pointer rounded-[8px] p-1.5 text-[#8B949E] transition-colors hover:bg-[#171E27] hover:text-[#E6EDF3]"
               title="Fit to view"
               aria-label="Fit to view"
             >
@@ -584,7 +581,7 @@ export default function KnowledgeGraph({
             <button
               type="button"
               onClick={() => controlsRef.current?.reheat()}
-              className="cursor-pointer rounded-[8px] p-1.5 text-[#A9B8C2] transition-colors hover:bg-[#263744] hover:text-[#FFF3E5]"
+              className="cursor-pointer rounded-[8px] p-1.5 text-[#8B949E] transition-colors hover:bg-[#171E27] hover:text-[#E6EDF3]"
               title="Re-layout graph"
               aria-label="Re-layout graph"
             >
@@ -607,7 +604,7 @@ export default function KnowledgeGraph({
       {filteredNodes.length === 0 && (
         <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center">
           <div className="mo-glass-l2 pointer-events-auto px-5 py-4 text-center">
-            <div className="text-xs font-semibold text-[#FFF3E5]">
+            <div className="text-xs font-semibold text-[#E6EDF3]">
               No matching symbols for current filter
             </div>
             <button
@@ -616,7 +613,7 @@ export default function KnowledgeGraph({
                 setFilter("");
                 setMode("all");
               }}
-              className="mt-2 cursor-pointer text-xs font-semibold text-[#A9B8C2] underline hover:text-[#FFF3E5]"
+              className="mt-2 cursor-pointer text-xs font-semibold text-[#8B949E] underline hover:text-[#E6EDF3]"
             >
               Reset filters
             </button>
@@ -624,7 +621,7 @@ export default function KnowledgeGraph({
         </div>
       )}
 
-      <div className="pointer-events-none absolute right-4 bottom-4 z-10 hidden rounded-[10px] border border-[#344956] bg-[#0C1E2A]/85 px-3 py-1.5 text-[11px] text-[#8295A2] backdrop-blur-sm sm:block">
+      <div className="pointer-events-none absolute right-4 bottom-4 z-10 hidden rounded-[10px] border border-[#232D3A] bg-[#11161D] px-3 py-1.5 text-[11px] text-[#6E7681] sm:block">
         Scroll to zoom · Drag nodes · Hover to trace calls
       </div>
 

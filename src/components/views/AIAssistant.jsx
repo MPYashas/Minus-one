@@ -22,7 +22,7 @@ function renderInline(text) {
       return (
         <code
           key={i}
-          className="mo-code rounded-[6px] border border-[#344956] bg-[#0C1E2A] px-1.5 py-0.5 text-[12px] font-medium text-[#FFF3E5]"
+          className="mo-code rounded-[6px] border border-[#232D3A] bg-[#11161D] px-1.5 py-0.5 text-[12px] font-medium text-[#E6EDF3]"
         >
           {tok.slice(1, -1)}
         </code>
@@ -30,7 +30,7 @@ function renderInline(text) {
     }
     if (tok.startsWith("**") && tok.endsWith("**") && tok.length >= 4) {
       return (
-        <strong key={i} className="font-semibold text-[#FFF3E5]">
+        <strong key={i} className="font-semibold text-[#E6EDF3]">
           {tok.slice(2, -2)}
         </strong>
       );
@@ -52,7 +52,7 @@ function renderMarkdown(text) {
       parts.push(
         <pre
           key={keyCount++}
-          className="mo-code my-2.5 overflow-x-auto rounded-[10px] border border-[#344956] bg-[#071721] px-3.5 py-3 text-xs leading-relaxed text-[#FFF3E5]"
+          className="mo-code my-2.5 overflow-x-auto rounded-[10px] border border-[#232D3A] bg-[#0B0F14] px-3.5 py-3 text-xs leading-relaxed text-[#E6EDF3]"
         >
           {codeLines.join("\n")}
         </pre>
@@ -77,15 +77,15 @@ function renderMarkdown(text) {
     }
     if (line.startsWith("- ") || line.startsWith("* ")) {
       parts.push(
-        <div key={keyCount++} className="ml-3 flex gap-2 py-0.5 text-[13px] leading-relaxed text-[#A9B8C2]">
-          <span className="mt-2 h-1 w-1 shrink-0 rounded-full bg-[#FFF3E5]" />
+        <div key={keyCount++} className="ml-3 flex gap-2 py-0.5 text-[13px] leading-relaxed text-[#8B949E]">
+          <span className="mt-2 h-1 w-1 shrink-0 rounded-full bg-[#E6EDF3]" />
           <span>{renderInline(line.slice(2))}</span>
         </div>
       );
     } else if (line.startsWith("### ") || line.startsWith("## ") || line.startsWith("# ")) {
       const clean = line.replace(/^#{1,3}\s+/, "");
       parts.push(
-        <div key={keyCount++} className="mt-2.5 mb-1 text-sm font-bold text-[#FFF3E5]">
+        <div key={keyCount++} className="mt-2.5 mb-1 text-sm font-bold text-[#E6EDF3]">
           {renderInline(clean)}
         </div>
       );
@@ -93,7 +93,7 @@ function renderMarkdown(text) {
       parts.push(<div key={keyCount++} className="h-2" />);
     } else {
       parts.push(
-        <p key={keyCount++} className="text-[13px] leading-relaxed text-[#A9B8C2]">
+        <p key={keyCount++} className="text-[13px] leading-relaxed text-[#8B949E]">
           {renderInline(line)}
         </p>
       );
@@ -228,13 +228,13 @@ export default function AIAssistant({ sessionId, onOpenFile }) {
           <div className="flex-1 space-y-4 overflow-y-auto p-5 sm:p-6">
             {messages.length === 0 && !aiUnavailable && (
               <div className="flex h-full flex-col items-center justify-center py-10 text-center">
-                <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-[12px] border border-[#344956] bg-[#071721] text-[#FFF3E5]">
+                <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-[12px] border border-[#232D3A] bg-[#0B0F14] text-[#E6EDF3]">
                   <Sparkles className="h-5 w-5" />
                 </div>
-                <h3 className="text-sm font-bold text-[#FFF3E5]">
+                <h3 className="text-sm font-bold text-[#E6EDF3]">
                   Explore your codebase conversationally
                 </h3>
-                <p className="mt-1 max-w-md text-xs leading-relaxed text-[#A9B8C2]">
+                <p className="mt-1 max-w-md text-xs leading-relaxed text-[#8B949E]">
                   Ask about architecture, entry points, class hierarchies, or key modules. Choose a starter prompt below or type your own.
                 </p>
 
@@ -244,7 +244,7 @@ export default function AIAssistant({ sessionId, onOpenFile }) {
                       key={q}
                       type="button"
                       onClick={() => sendMessage(q)}
-                      className="cursor-pointer rounded-[10px] border border-[#344956] bg-[#071721] px-3.5 py-2 text-xs font-medium text-[#A9B8C2] transition-all hover:-translate-y-0.5 hover:border-[#A9B8C2]/50 hover:bg-[#263744] hover:text-[#FFF3E5]"
+                      className="cursor-pointer rounded-[10px] border border-[#232D3A] bg-[#0B0F14] px-3.5 py-2 text-xs font-medium text-[#8B949E] transition-all hover:-translate-y-0.5 hover:border-[#232D3A] hover:bg-[#171E27] hover:text-[#E6EDF3]"
                     >
                       {q}
                     </button>
@@ -257,10 +257,10 @@ export default function AIAssistant({ sessionId, onOpenFile }) {
               if (msg.role === "user") {
                 return (
                   <div key={i} className="mo-view-enter flex flex-col items-end">
-                    <span className="mb-1 text-[10.5px] font-semibold tracking-wider text-[#8295A2] uppercase">
+                    <span className="mb-1 text-[10.5px] font-semibold tracking-wider text-[#6E7681] uppercase">
                       You
                     </span>
-                    <div className="max-w-[80%] rounded-[12px] rounded-br-[4px] border border-[#496373] bg-[#344956] px-4 py-3 text-[13px] leading-relaxed text-[#FFF3E5] shadow-sm">
+                    <div className="max-w-[80%] rounded-[12px] rounded-br-[4px] border border-[#232D3A] bg-[#232D3A] px-4 py-3 text-[13px] leading-relaxed text-[#E6EDF3] shadow-sm">
                       {msg.content}
                     </div>
                   </div>
@@ -282,16 +282,16 @@ export default function AIAssistant({ sessionId, onOpenFile }) {
               return (
                 <div key={i} className="mo-view-enter flex flex-col items-start">
                   <div className="mb-1 flex items-center gap-2">
-                    <span className="text-[10.5px] font-semibold tracking-wider text-[#8295A2] uppercase">
+                    <span className="text-[10.5px] font-semibold tracking-wider text-[#6E7681] uppercase">
                       Minus One AI
                     </span>
                     {msg.model && <Badge tone="neutral">{msg.model}</Badge>}
                   </div>
-                  <MaskReveal className="group relative max-w-[88%] rounded-[12px] rounded-bl-[4px] border border-[#344956] bg-[#071721]/85 px-4 py-3.5 pr-10">
+                  <MaskReveal className="group relative max-w-[88%] rounded-[12px] rounded-bl-[4px] border border-[#232D3A] bg-[#0B0F14] px-4 py-3.5 pr-10">
                     {renderMarkdown(msg.content)}
                     {msg.references?.length > 0 && (
-                      <div className="mt-3 border-t border-[#344956]/65 pt-2.5">
-                        <div className="mb-1.5 text-[10px] font-bold tracking-wider text-[#8295A2] uppercase">
+                      <div className="mt-3 border-t border-[#232D3A] pt-2.5">
+                        <div className="mb-1.5 text-[10px] font-bold tracking-wider text-[#6E7681] uppercase">
                           Retrieved Source References
                         </div>
                         <div className="flex flex-wrap gap-1.5">
@@ -301,11 +301,11 @@ export default function AIAssistant({ sessionId, onOpenFile }) {
                               type="button"
                               onClick={() => onOpenFile?.(ref.file, ref.line_start, ref.line_end)}
                               title={ref.reason || `Open ${ref.file}:${ref.line_start}`}
-                              className="mo-code inline-flex cursor-pointer items-center gap-1.5 rounded-[8px] border border-[#344956] bg-[#0C1E2A]/90 px-2.5 py-1 text-[11px] font-medium text-[#A9B8C2] transition-colors hover:border-cyan-300/45 hover:bg-[#263744] hover:text-[#FFF3E5]"
+                              className="mo-code inline-flex cursor-pointer items-center gap-1.5 rounded-[8px] border border-[#232D3A] bg-[#11161D] px-2.5 py-1 text-[11px] font-medium text-[#8B949E] transition-colors hover:border-cyan-300/45 hover:bg-[#171E27] hover:text-[#E6EDF3]"
                             >
                               <FileCode2 className="h-3 w-3 shrink-0 text-cyan-300" />
                               <span className="max-w-[200px] truncate">{ref.file}</span>
-                              <span className="text-[#8295A2]">
+                              <span className="text-[#6E7681]">
                                 :{ref.line_start}
                                 {ref.line_end && ref.line_end !== ref.line_start ? `-${ref.line_end}` : ""}
                               </span>
@@ -317,7 +317,7 @@ export default function AIAssistant({ sessionId, onOpenFile }) {
                     <button
                       type="button"
                       onClick={() => copyAnswer(msg.content, i)}
-                      className="absolute top-2.5 right-2.5 cursor-pointer rounded-[8px] border border-transparent p-1.5 text-[#8295A2] opacity-75 transition-all hover:border-[#344956] hover:bg-[#263744] hover:text-[#FFF3E5] hover:opacity-100"
+                      className="absolute top-2.5 right-2.5 cursor-pointer rounded-[8px] border border-transparent p-1.5 text-[#6E7681] opacity-75 transition-all hover:border-[#232D3A] hover:bg-[#171E27] hover:text-[#E6EDF3] hover:opacity-100"
                       title="Copy response"
                       aria-label="Copy response"
                     >
@@ -336,10 +336,10 @@ export default function AIAssistant({ sessionId, onOpenFile }) {
 
             {loading && (
               <div className="flex flex-col items-start">
-                <span className="mb-1 text-[10.5px] font-semibold tracking-wider text-[#8295A2] uppercase">
+                <span className="mb-1 text-[10.5px] font-semibold tracking-wider text-[#6E7681] uppercase">
                   Minus One AI
                 </span>
-                <div className="w-72 space-y-2 rounded-[12px] border border-[#344956] bg-[#071721]/85 p-4">
+                <div className="w-72 space-y-2 rounded-[12px] border border-[#232D3A] bg-[#0B0F14] p-4">
                   <Skeleton className="h-3 w-4/5" />
                   <Skeleton className="h-3 w-full" />
                   <Skeleton className="h-3 w-3/5" />
@@ -351,7 +351,7 @@ export default function AIAssistant({ sessionId, onOpenFile }) {
           </div>
 
           {/* Input Bar */}
-          <div className="flex items-end gap-2.5 border-t border-[#344956]/70 bg-[#071721]/60 px-4 py-3.5 sm:px-5">
+          <div className="flex items-end gap-2.5 border-t border-[#232D3A] bg-[#0B0F14] px-4 py-3.5 sm:px-5">
             <textarea
               value={input}
               onChange={(e) => setInput(e.target.value)}
@@ -363,7 +363,7 @@ export default function AIAssistant({ sessionId, onOpenFile }) {
               }}
               rows={1}
               placeholder="Ask about this repository… (Enter to send, Shift+Enter for newline)"
-              className="max-h-32 min-h-[42px] flex-1 resize-none rounded-[10px] border border-[#344956] bg-[#0C1E2A] px-3.5 py-2.5 text-xs text-[#FFF3E5] placeholder:text-[#8295A2] focus:border-[#A9B8C2]/65 focus:outline-none"
+              className="max-h-32 min-h-[42px] flex-1 resize-none rounded-[10px] border border-[#232D3A] bg-[#11161D] px-3.5 py-2.5 text-xs text-[#E6EDF3] placeholder:text-[#6E7681] focus:border-[#232D3A] focus:outline-none"
             />
             <Button
               size="md"

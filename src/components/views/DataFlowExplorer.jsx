@@ -1,5 +1,4 @@
-import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import gsap from "gsap";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
   ArrowRightLeft,
   Search,
@@ -10,18 +9,14 @@ import {
   ArrowRight,
   Workflow,
   Route,
-  PanelLeftClose,
-  PanelLeftOpen,
-  Layers,
+  PanelLeft,
   X,
 } from "lucide-react";
 import { getDataflowGraph, getDataflowJourney, getDataflowSummary } from "../../api";
 import DataFlowCanvas from "../DataFlowCanvas";
 import { Badge, Button, Card, EmptyState, Skeleton } from "../ui/Primitives";
 import { InfoButton } from "../ui/ContextualHelp";
-import { CrossfadeIcon, MaskReveal } from "../ui/MotionPrimitives";
-import SmartDropdown from "../ui/SmartDropdown";
-import { useMotion } from "../../utils/motionSystem";
+import { CrossfadeIcon, MaskReveal, SegmentedPillControl } from "../ui/MotionPrimitives";
 import { filterDataflowGraph } from "../../utils/dataflowLayout";
 
 const SCOPE_TABS = [
@@ -72,31 +67,6 @@ export default function DataFlowExplorer({
   const [journeyDetail, setJourneyDetail] = useState(null);
   const [journeyLoading, setJourneyLoading] = useState(false);
   const [focusRequest, setFocusRequest] = useState(null);
-  const listPanelRef = useRef(null);
-  const panelFirstRenderRef = useRef(true);
-  const { prefersReducedMotion, intensity, getDuration } = useMotion("dataflow_panel");
-
-  useLayoutEffect(() => {
-    const panel = listPanelRef.current;
-    if (!panel) return;
-    const isVisible = showListPanel && scope !== "cross_function" && scope !== "cross_file";
-    if (panelFirstRenderRef.current || prefersReducedMotion || intensity === "minimal") {
-      panelFirstRenderRef.current = false;
-      gsap.set(panel, {
-        width: isVisible ? 304 : 0,
-        opacity: isVisible ? 1 : 0,
-      });
-      return;
-    }
-    const dur = Math.max(0.2, Math.min(0.28, getDuration(250) / 1000));
-    const tween = gsap.to(panel, {
-      width: isVisible ? 304 : 0,
-      opacity: isVisible ? 1 : 0,
-      duration: dur,
-      ease: "power2.out",
-    });
-    return () => tween.kill();
-  }, [showListPanel, scope, prefersReducedMotion, intensity, getDuration]);
 
   // Load summary once per session (use preloaded summary immediately when available)
   useEffect(() => {
@@ -279,20 +249,23 @@ export default function DataFlowExplorer({
   return (
     <div className="mo-view-enter flex h-full min-h-0 w-full flex-col overflow-hidden bg-transparent">
       {/* Header */}
-      <div className="border-b border-[#A9B8C2]/18 bg-[#0C1E2A]/62 px-4 py-3.5 backdrop-blur-2xl sm:px-6">
+      <div className="border-b border-[#232D3A] bg-[#11161D] px-4 py-3.5 sm:px-6">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="flex items-start gap-3">
-            <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] border border-[#344956] bg-[#071721] text-[#FFF3E5]">
+            <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] border border-[#232D3A] bg-[#0B0F14] text-[#E6EDF3]">
               <ArrowRightLeft className="h-4 w-4" />
             </div>
             <div>
               <div className="flex items-center gap-2">
-                <h1 className="text-lg font-bold tracking-tight text-[#FFF3E5]">
+                <h1 className="text-lg font-bold tracking-tight text-[#E6EDF3]">
                   Data Flow Visualization
                 </h1>
                 <InfoButton helpId="dataflow-feature" size="sm" />
+                <InfoButton helpId="metric-data-lineage" />
+                <InfoButton helpId="metric-confidence-levels" />
+                <InfoButton helpId="action-trace-journey" />
               </div>
-              <p className="mt-0.5 text-xs text-[#A9B8C2]">
+              <p className="mt-0.5 text-xs text-[#8B949E]">
                 Trace how inputs originate, transform through variables and functions, and reach return values.
               </p>
             </div>
@@ -312,44 +285,56 @@ export default function DataFlowExplorer({
 
         {/* Scope & Filter Toolbar */}
         {summaryState.status === "ok" && (summary?.functions?.length > 0 || summary?.cross_function_edges > 0) && (
-          <div className="mt-3 flex flex-wrap items-center justify-between gap-2.5 border-t border-[#344956]/60 pt-3">
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-2.5 border-t border-[#232D3A] pt-3">
             <div className="flex flex-wrap items-center gap-2">
-              <SmartDropdown
-                label="View Mode"
-                icon={Layers}
+              {scope !== "cross_function" && scope !== "cross_file" && (
+                <button
+                  type="button"
+                  aria-expanded={showListPanel}
+                  onClick={() => setShowListPanel((v) => !v)}
+                  className={`inline-flex cursor-pointer items-center gap-1.5 rounded-[8px] border px-2.5 py-1 text-xs font-semibold transition-colors ${
+                    showListPanel
+                      ? "border-[#232D3A] bg-[#232D3A] text-[#E6EDF3]"
+                      : "border-[#232D3A] bg-[#0B0F14] text-[#8B949E] hover:bg-[#171E27] hover:text-[#E6EDF3]"
+                  }`}
+                >
+                  <PanelLeft className="h-3.5 w-3.5" />
+                  {scope === "file" ? "Files" : "Functions"} ({filteredList.length})
+                </button>
+              )}
+
+              <SegmentedPillControl
+                options={SCOPE_TABS}
                 value={scope}
                 onChange={(nextScope) => {
                   setScope(nextScope);
                   setSelectedNode(null);
                 }}
-                options={SCOPE_TABS}
-                minWidth={190}
+                interactionKey="dataflow_scope"
               />
 
-              <SmartDropdown
-                label="Node Type"
-                icon={Filter}
+              <SegmentedPillControl
+                options={NODE_TYPE_FILTERS}
                 value={nodeTypeFilter}
                 onChange={setNodeTypeFilter}
-                options={NODE_TYPE_FILTERS}
-                minWidth={190}
+                interactionKey="dataflow_node_filter"
               />
             </div>
 
             <div className="relative">
-              <Search className="pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-[#8295A2]" />
+              <Search className="pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-[#6E7681]" />
               <input
                 type="text"
                 value={nodeSearch}
                 onChange={(e) => setNodeSearch(e.target.value)}
                 placeholder="Find variable or transform…"
-                className="w-44 rounded-[8px] border border-[#344956] bg-[#071721]/75 py-1 pr-7 pl-8 text-xs text-[#FFF3E5] placeholder:text-[#8295A2] focus:border-[#A9B8C2]/55 focus:outline-none sm:w-52"
+                className="w-44 rounded-[8px] border border-[#232D3A] bg-[#0B0F14] py-1 pr-7 pl-8 text-xs text-[#E6EDF3] placeholder:text-[#6E7681] focus:border-[#232D3A] focus:outline-none sm:w-52"
               />
               {nodeSearch && (
                 <button
                   type="button"
                   onClick={() => setNodeSearch("")}
-                  className="absolute right-2 top-1/2 -translate-y-1/2 cursor-pointer text-[#8295A2] hover:text-[#FFF3E5]"
+                  className="absolute right-2 top-1/2 -translate-y-1/2 cursor-pointer text-[#6E7681] hover:text-[#E6EDF3]"
                   aria-label="Clear search"
                 >
                   <X className="h-3 w-3" />
@@ -369,7 +354,7 @@ export default function DataFlowExplorer({
             ))}
           </Card>
           <Card className="flex items-center justify-center p-8">
-            <div className="text-xs text-[#A9B8C2]">
+            <div className="text-xs text-[#8B949E]">
               Building AST data-flow graphs and variable version chains…
             </div>
           </Card>
@@ -404,42 +389,18 @@ export default function DataFlowExplorer({
       {summaryState.status === "ok" &&
         (summary?.functions?.length > 0 || summary?.cross_function_edges > 0) && (
           <div className="relative flex min-h-0 flex-1 overflow-hidden">
-            {/* Left Scope Selector (kept mounted for smooth GSAP width collapse & canvas preservation) */}
-            <aside
-              ref={listPanelRef}
-              aria-hidden={!showListPanel || scope === "cross_function" || scope === "cross_file"}
-              className={`flex min-h-0 shrink-0 flex-col overflow-hidden bg-[#0C1E2A]/62 ${
-                showListPanel && scope !== "cross_function" && scope !== "cross_file"
-                  ? "border-r border-[#344956]"
-                  : "pointer-events-none border-r-0"
-              }`}
-              style={{ width: showListPanel && scope !== "cross_function" && scope !== "cross_file" ? 304 : 0 }}
-            >
-              <div className="flex w-[304px] min-h-0 flex-1 flex-col">
-                <div className="flex items-center justify-between gap-2 border-b border-[#344956]/70 px-3 py-2.5">
-                  <span className="text-[11px] font-bold tracking-wider text-[#A9B8C2] uppercase">
-                    {scope === "file" ? "Files" : "Functions"} ({filteredList.length})
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => setShowListPanel(false)}
-                    title={scope === "file" ? "Collapse file list" : "Collapse function list"}
-                    aria-label={scope === "file" ? "Collapse file list" : "Collapse function list"}
-                    className="inline-flex cursor-pointer rounded-[8px] p-1 text-[#A9B8C2] transition-colors hover:bg-[#263744] hover:text-[#FFF3E5]"
-                  >
-                    <PanelLeftClose className="h-4 w-4" />
-                  </button>
-                </div>
-
-                <div className="border-b border-[#344956]/70 p-2.5">
+            {/* Left Scope Selector */}
+            {showListPanel && scope !== "cross_function" && scope !== "cross_file" && (
+              <aside className="absolute inset-y-0 left-0 z-20 flex w-76 max-w-[85vw] flex-col border-r border-[#232D3A] bg-[#11161D] lg:static lg:w-76 lg:shrink-0 lg:bg-[#11161D]">
+                <div className="border-b border-[#232D3A] p-3">
                   <div className="relative">
-                    <Search className="pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-[#8295A2]" />
+                    <Search className="pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-[#6E7681]" />
                     <input
                       type="text"
                       value={listSearch}
                       onChange={(e) => setListSearch(e.target.value)}
                       placeholder={scope === "file" ? "Filter files…" : "Filter functions…"}
-                      className="w-full rounded-[8px] border border-[#344956] bg-[#071721]/80 py-1.5 pr-3 pl-8 text-xs text-[#FFF3E5] placeholder:text-[#8295A2] focus:border-[#A9B8C2]/55 focus:outline-none"
+                      className="w-full rounded-[8px] border border-[#232D3A] bg-[#0B0F14] py-1.5 pr-3 pl-8 text-xs text-[#E6EDF3] placeholder:text-[#6E7681] focus:border-[#232D3A] focus:outline-none"
                     />
                   </div>
                 </div>
@@ -460,17 +421,17 @@ export default function DataFlowExplorer({
                         }}
                         className={`w-full cursor-pointer rounded-[10px] border p-2.5 text-left transition-colors ${
                           active
-                            ? "border-[#496373] bg-[#344956]/75 shadow-sm"
-                            : "border-transparent bg-[#071721]/45 hover:border-[#344956] hover:bg-[#263744]/65"
+                            ? "border-[#232D3A] bg-[#232D3A]/75 shadow-sm"
+                            : "border-transparent bg-[#0B0F14] hover:border-[#232D3A] hover:bg-[#171E27]"
                         }`}
                       >
-                        <div className="mo-code truncate text-xs font-bold text-[#FFF3E5]">
+                        <div className="mo-code truncate text-xs font-bold text-[#E6EDF3]">
                           {isFile ? item.file.split("/").pop() : item.name}
                         </div>
-                        <div className="mo-code mt-0.5 truncate text-[10.5px] text-[#8295A2]">
+                        <div className="mo-code mt-0.5 truncate text-[10.5px] text-[#6E7681]">
                           {isFile ? item.file : `${item.file}:L${item.line_start}`}
                         </div>
-                        <div className="mt-1.5 flex items-center gap-2 text-[10.5px] text-[#A9B8C2]">
+                        <div className="mt-1.5 flex items-center gap-2 text-[10.5px] text-[#8B949E]">
                           <span>{item.node_count} nodes</span>
                           <span>· {item.edge_count} edges</span>
                         </div>
@@ -478,36 +439,24 @@ export default function DataFlowExplorer({
                     );
                   })}
                   {filteredList.length === 0 && (
-                    <div className="py-6 text-center text-xs text-[#8295A2]">
+                    <div className="py-6 text-center text-xs text-[#6E7681]">
                       No matching {scope === "file" ? "files" : "functions"}.
                     </div>
                   )}
                 </div>
 
                 {summary?.diagnostics?.length > 0 && (
-                  <div className="border-t border-[#344956]/70 bg-[#071721]/60 px-3 py-2 text-[11px] text-amber-200/90">
+                  <div className="border-t border-[#232D3A] bg-[#0B0F14] px-3 py-2 text-[11px] text-amber-200/90">
                     {summary.diagnostics.length} file(s) skipped due to syntax warnings
                   </div>
                 )}
-              </div>
-            </aside>
+              </aside>
+            )}
 
             {/* Center Canvas */}
             <div className="relative min-h-0 min-w-0 flex-1 overflow-hidden">
-              {!showListPanel && scope !== "cross_function" && scope !== "cross_file" && (
-                <button
-                  type="button"
-                  onClick={() => setShowListPanel(true)}
-                  title={scope === "file" ? "Expand file list" : "Expand function list"}
-                  aria-label={scope === "file" ? "Expand file list" : "Expand function list"}
-                  className="absolute top-3 left-3 z-20 inline-flex cursor-pointer items-center gap-1.5 rounded-[9px] border border-[#344956] bg-[#0C1E2A]/90 px-2.5 py-1.5 text-xs font-semibold text-[#FFF3E5] shadow-lg backdrop-blur-xl transition-colors hover:border-[#496373] hover:bg-[#263744]"
-                >
-                  <PanelLeftOpen className="h-3.5 w-3.5 text-cyan-300" />
-                  <span>{scope === "file" ? "Files" : "Functions"}</span>
-                </button>
-              )}
               {graphState.status === "loading" && (
-                <div className="flex h-full items-center justify-center p-6 text-xs text-[#A9B8C2]">
+                <div className="flex h-full items-center justify-center p-6 text-xs text-[#8B949E]">
                   Loading data-flow graph…
                 </div>
               )}
@@ -525,10 +474,10 @@ export default function DataFlowExplorer({
               {graphState.status === "ok" && filteredGraph.nodes.length === 0 && (
                 <div className="mo-graph-canvas flex h-full items-center justify-center p-6">
                   <div className="mo-glass-l2 max-w-sm px-6 py-6 text-center">
-                    <div className="text-sm font-semibold text-[#FFF3E5]">
+                    <div className="text-sm font-semibold text-[#E6EDF3]">
                       No data-flow nodes for this selection
                     </div>
-                    <p className="mt-1 text-xs text-[#A9B8C2]">
+                    <p className="mt-1 text-xs text-[#8B949E]">
                       {nodeTypeFilter !== "all"
                         ? "Try resetting the node-type filter to All Types."
                         : "This scope has no tracked assignments, parameters, or inter-function data flows."}
@@ -584,8 +533,8 @@ export default function DataFlowExplorer({
 
             {/* Right Inspector: Journey + Exact Source Location */}
             {selectedNode && (
-              <aside className="mo-spring-panel absolute inset-y-0 right-0 z-20 flex w-88 max-w-[92vw] flex-col border-l border-[#344956] bg-[#0C1E2A]/92 backdrop-blur-2xl shadow-2xl md:static md:w-96 md:shrink-0 md:bg-[#0C1E2A]/70">
-                <div className="flex items-start justify-between gap-2 border-b border-[#344956]/75 px-4 py-3">
+              <aside className="mo-spring-panel absolute inset-y-0 right-0 z-20 flex w-88 max-w-[92vw] flex-col border-l border-[#232D3A] bg-[#11161D] shadow-2xl md:static md:w-96 md:shrink-0 md:bg-[#11161D]">
+                <div className="flex items-start justify-between gap-2 border-b border-[#232D3A] px-4 py-3">
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-1.5">
                       <Badge tone="ui">{selectedNode.type}</Badge>
@@ -602,14 +551,14 @@ export default function DataFlowExplorer({
                         <Badge tone="sky">{selectedNode.transform_kind}</Badge>
                       )}
                     </div>
-                    <div className="mo-code mt-1.5 truncate text-sm font-bold text-[#FFF3E5]">
+                    <div className="mo-code mt-1.5 truncate text-sm font-bold text-[#E6EDF3]">
                       {selectedNode.label}
                     </div>
                   </div>
                   <button
                     type="button"
                     onClick={() => setSelectedNode(null)}
-                    className="cursor-pointer rounded-[8px] p-1 text-[#8295A2] hover:bg-[#263744] hover:text-[#FFF3E5]"
+                    className="cursor-pointer rounded-[8px] p-1 text-[#6E7681] hover:bg-[#171E27] hover:text-[#E6EDF3]"
                     aria-label="Close data-flow inspector"
                   >
                     <X className="h-4 w-4" />
@@ -619,25 +568,25 @@ export default function DataFlowExplorer({
                 <div className="flex-1 space-y-4 overflow-y-auto p-4 text-xs">
                   {selectedNode.operation && (
                     <div className="space-y-1">
-                      <div className="text-[10.5px] font-bold tracking-wider text-[#8295A2] uppercase">
+                      <div className="text-[10.5px] font-bold tracking-wider text-[#6E7681] uppercase">
                         Expression / Operation
                       </div>
-                      <pre className="mo-code overflow-x-auto rounded-[10px] border border-[#344956] bg-[#071721]/75 p-2.5 text-[11.5px] text-[#FFF3E5]">
+                      <pre className="mo-code overflow-x-auto rounded-[10px] border border-[#232D3A] bg-[#0B0F14] p-2.5 text-[11.5px] text-[#E6EDF3]">
                         {selectedNode.operation}
                       </pre>
                     </div>
                   )}
 
                   {selectedNode.file && (
-                    <div className="rounded-[10px] border border-[#344956] bg-[#071721]/75 p-3">
-                      <div className="text-[10.5px] font-bold tracking-wider text-[#8295A2] uppercase">
+                    <div className="rounded-[10px] border border-[#232D3A] bg-[#0B0F14] p-3">
+                      <div className="text-[10.5px] font-bold tracking-wider text-[#6E7681] uppercase">
                         Source Location
                       </div>
-                      <div className="mo-code mt-1 break-all font-semibold text-[#FFF3E5]">
+                      <div className="mo-code mt-1 break-all font-semibold text-[#E6EDF3]">
                         {selectedNode.file}
                       </div>
                       {selectedNode.line_start != null && (
-                        <div className="mt-1 text-[11px] text-[#8295A2]">
+                        <div className="mt-1 text-[11px] text-[#6E7681]">
                           Line {selectedNode.line_start}
                           {selectedNode.col_start != null ? `, Col ${selectedNode.col_start}` : ""}
                           {selectedNode.line_end && selectedNode.line_end !== selectedNode.line_start
@@ -654,18 +603,18 @@ export default function DataFlowExplorer({
                     <>
                       {journeyDetail?.snippet?.length > 0 && (
                         <div className="space-y-1.5">
-                          <div className="text-[10.5px] font-bold tracking-wider text-[#8295A2] uppercase">
+                          <div className="text-[10.5px] font-bold tracking-wider text-[#6E7681] uppercase">
                             Source Context
                           </div>
-                          <div className="overflow-x-auto rounded-[10px] border border-[#344956] bg-[#071721] py-2">
+                          <div className="overflow-x-auto rounded-[10px] border border-[#232D3A] bg-[#0B0F14] py-2">
                             {journeyDetail.snippet.map((ln) => (
                               <div
                                 key={ln.line}
                                 className={`mo-code flex px-3 py-0.5 text-[11.5px] leading-5 ${
-                                  ln.highlighted ? "bg-[#344956]/45 text-[#FFF3E5]" : "text-[#A9B8C2]/80"
+                                  ln.highlighted ? "bg-[#232D3A]/45 text-[#E6EDF3]" : "text-[#8B949E]/80"
                                 }`}
                               >
-                                <span className="w-8 shrink-0 pr-2.5 text-right text-[#8295A2]/60 select-none">
+                                <span className="w-8 shrink-0 pr-2.5 text-right text-[#6E7681]/60 select-none">
                                   {ln.line}
                                 </span>
                                 <span className="whitespace-pre">{ln.text}</span>
@@ -677,7 +626,7 @@ export default function DataFlowExplorer({
 
                       {journeyDetail?.upstream_ids?.length > 0 && (
                         <div className="space-y-1.5">
-                          <div className="text-[10.5px] font-bold tracking-wider text-[#8295A2] uppercase">
+                          <div className="text-[10.5px] font-bold tracking-wider text-[#6E7681] uppercase">
                             Upstream Origins ({journeyDetail.upstream_ids.length})
                           </div>
                           <div className="space-y-1">
@@ -688,14 +637,14 @@ export default function DataFlowExplorer({
                                   key={uid}
                                   type="button"
                                   onClick={() => selectAndFocus(uid)}
-                                  className="flex w-full cursor-pointer items-center gap-2 rounded-[8px] border border-[#344956] bg-[#071721]/65 px-2.5 py-1.5 text-left hover:bg-[#263744]"
+                                  className="flex w-full cursor-pointer items-center gap-2 rounded-[8px] border border-[#232D3A] bg-[#0B0F14] px-2.5 py-1.5 text-left hover:bg-[#171E27]"
                                 >
                                   <ArrowLeft className="h-3 w-3 shrink-0 text-[#84B59A]" />
-                                  <span className="mo-code truncate font-medium text-[#FFF3E5]">
+                                  <span className="mo-code truncate font-medium text-[#E6EDF3]">
                                     {n?.label || uid}
                                   </span>
                                   {n?.line_start && (
-                                    <span className="mo-code ml-auto text-[10px] text-[#8295A2]">
+                                    <span className="mo-code ml-auto text-[10px] text-[#6E7681]">
                                       L{n.line_start}
                                     </span>
                                   )}
@@ -708,7 +657,7 @@ export default function DataFlowExplorer({
 
                       {journeyDetail?.downstream_ids?.length > 0 && (
                         <div className="space-y-1.5">
-                          <div className="text-[10.5px] font-bold tracking-wider text-[#8295A2] uppercase">
+                          <div className="text-[10.5px] font-bold tracking-wider text-[#6E7681] uppercase">
                             Downstream Destinations ({journeyDetail.downstream_ids.length})
                           </div>
                           <div className="space-y-1">
@@ -719,14 +668,14 @@ export default function DataFlowExplorer({
                                   key={did}
                                   type="button"
                                   onClick={() => selectAndFocus(did)}
-                                  className="flex w-full cursor-pointer items-center gap-2 rounded-[8px] border border-[#344956] bg-[#071721]/65 px-2.5 py-1.5 text-left hover:bg-[#263744]"
+                                  className="flex w-full cursor-pointer items-center gap-2 rounded-[8px] border border-[#232D3A] bg-[#0B0F14] px-2.5 py-1.5 text-left hover:bg-[#171E27]"
                                 >
                                   <ArrowRight className="h-3 w-3 shrink-0 text-[#E8B482]" />
-                                  <span className="mo-code truncate font-medium text-[#FFF3E5]">
+                                  <span className="mo-code truncate font-medium text-[#E6EDF3]">
                                     {n?.label || did}
                                   </span>
                                   {n?.line_start && (
-                                    <span className="mo-code ml-auto text-[10px] text-[#8295A2]">
+                                    <span className="mo-code ml-auto text-[10px] text-[#6E7681]">
                                       L{n.line_start}
                                     </span>
                                   )}
@@ -740,7 +689,7 @@ export default function DataFlowExplorer({
                   )}
                 </div>
 
-                <div className="flex flex-col gap-2 border-t border-[#344956]/75 bg-[#071721]/55 p-3.5">
+                <div className="flex flex-col gap-2 border-t border-[#232D3A] bg-[#0B0F14] p-3.5">
                   {selectedNode.file && (
                     <Button
                       size="sm"

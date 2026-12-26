@@ -81,7 +81,7 @@ export default function ArchitectureMap({
         .attr("orient", "auto")
         .append("path")
         .attr("d", "M0,-4L9,0L0,4")
-        .attr("fill", "#A9B8C2")
+        .attr("fill", "#8B949E")
         .attr("fill-opacity", 0.78);
 
       const animateEdges = edges.length <= 180;
@@ -132,7 +132,7 @@ export default function ArchitectureMap({
           .attr("class", `mo-arch-halo ${animateNodes && important ? "mo-node-pulse" : ""}`)
           .attr("r", r + 5.5)
           .attr("fill", "none")
-          .attr("stroke", "#FFF3E5")
+          .attr("stroke", "#E6EDF3")
           .attr("stroke-width", 1.4)
           .attr("stroke-opacity", d.id === selectedNodeIdRef.current ? 0.9 : important ? 0.42 : 0)
           .style("pointer-events", "none");
@@ -142,14 +142,14 @@ export default function ArchitectureMap({
             .attr("points", `0,${-r} ${r},0 0,${r} ${-r},0`)
             .attr("fill", color)
             .attr("fill-opacity", 0.92)
-            .attr("stroke", "#071721")
+            .attr("stroke", "#0B0F14")
             .attr("stroke-width", 2);
         } else {
           el.append("circle")
             .attr("r", r)
             .attr("fill", color)
             .attr("fill-opacity", 0.9)
-            .attr("stroke", "#071721")
+            .attr("stroke", "#0B0F14")
             .attr("stroke-width", 1.8);
         }
 
@@ -157,13 +157,13 @@ export default function ArchitectureMap({
           .text(d.label)
           .attr("dy", r + 15)
           .attr("text-anchor", "middle")
-          .attr("fill", "#FFF3E5")
+          .attr("fill", "#E6EDF3")
           .attr("fill-opacity", 0.92)
           .attr("font-family", "Inter, sans-serif")
           .attr("font-size", "11px")
           .attr("font-weight", "500")
           .style("paint-order", "stroke")
-          .style("stroke", "#071721")
+          .style("stroke", "#0B0F14")
           .style("stroke-width", "3.4px")
           .style("stroke-linejoin", "round")
           .style("pointer-events", "none");
@@ -183,13 +183,13 @@ export default function ArchitectureMap({
           showTooltip(
             tooltip,
             event,
-            `<b>${escapeHtml(d.label)}</b><br><span style="color:#A9B8C2">Layer:</span> ${layer}<br><span style="color:#A9B8C2">Files:</span> ${files}${d.metadata?.has_entry_point ? "<br><b>Entry Point</b>" : ""}`
+            `<b>${escapeHtml(d.label)}</b><br><span style="color:#8B949E">Layer:</span> ${layer}<br><span style="color:#8B949E">Files:</span> ${files}${d.metadata?.has_entry_point ? "<br><b>Entry Point</b>" : ""}`
           );
           d3.select(this).select(".mo-arch-halo").attr("stroke-opacity", 0.95);
           link
             .classed("mo-edge-flow", (l) => l.source.id === d.id || l.target.id === d.id)
             .attr("stroke-opacity", (l) => (l.source.id === d.id || l.target.id === d.id ? 0.95 : 0.12))
-            .attr("stroke", (l) => (l.source.id === d.id || l.target.id === d.id ? "#FFF3E5" : COLORS.depends_on));
+            .attr("stroke", (l) => (l.source.id === d.id || l.target.id === d.id ? "#E6EDF3" : COLORS.depends_on));
         })
         .on("click", (_event, d) => {
           onNodeSelectRef.current?.(d);
@@ -307,7 +307,7 @@ export default function ArchitectureMap({
     return (
       <div className="mo-graph-canvas flex h-full items-center justify-center p-6">
         <div className="mo-glass-l2 max-w-sm px-6 py-8 text-center">
-          <div className="text-sm font-semibold text-[#FFF3E5]">No module structure detected</div>
+          <div className="text-sm font-semibold text-[#E6EDF3]">No module structure detected</div>
         </div>
       </div>
     );
@@ -320,7 +320,7 @@ export default function ArchitectureMap({
           <button
             type="button"
             onClick={() => controlsRef.current?.zoomIn()}
-            className="cursor-pointer rounded-[8px] p-1.5 text-[#A9B8C2] transition-colors hover:bg-[#263744] hover:text-[#FFF3E5]"
+            className="cursor-pointer rounded-[8px] p-1.5 text-[#8B949E] transition-colors hover:bg-[#171E27] hover:text-[#E6EDF3]"
             title="Zoom in"
             aria-label="Zoom in"
           >
@@ -329,7 +329,7 @@ export default function ArchitectureMap({
           <button
             type="button"
             onClick={() => controlsRef.current?.zoomOut()}
-            className="cursor-pointer rounded-[8px] p-1.5 text-[#A9B8C2] transition-colors hover:bg-[#263744] hover:text-[#FFF3E5]"
+            className="cursor-pointer rounded-[8px] p-1.5 text-[#8B949E] transition-colors hover:bg-[#171E27] hover:text-[#E6EDF3]"
             title="Zoom out"
             aria-label="Zoom out"
           >
@@ -338,7 +338,7 @@ export default function ArchitectureMap({
           <button
             type="button"
             onClick={() => controlsRef.current?.fit()}
-            className="cursor-pointer rounded-[8px] p-1.5 text-[#A9B8C2] transition-colors hover:bg-[#263744] hover:text-[#FFF3E5]"
+            className="cursor-pointer rounded-[8px] p-1.5 text-[#8B949E] transition-colors hover:bg-[#171E27] hover:text-[#E6EDF3]"
             title="Fit to view"
             aria-label="Fit to view"
           >
@@ -347,7 +347,7 @@ export default function ArchitectureMap({
           <button
             type="button"
             onClick={() => controlsRef.current?.reheat()}
-            className="cursor-pointer rounded-[8px] p-1.5 text-[#A9B8C2] transition-colors hover:bg-[#263744] hover:text-[#FFF3E5]"
+            className="cursor-pointer rounded-[8px] p-1.5 text-[#8B949E] transition-colors hover:bg-[#171E27] hover:text-[#E6EDF3]"
             title="Re-layout graph"
             aria-label="Re-layout graph"
           >
