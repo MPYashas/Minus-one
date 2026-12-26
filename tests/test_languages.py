@@ -37,8 +37,8 @@ class LanguageExtensibilityTests(unittest.TestCase):
 
         for ext in (".cob", ".cbl", ".cpy"):
             det = reg.detect_language(Path(f"PROG{ext}"))
-            self.assertFalse(det["supported"])
-            self.assertEqual(det["category"], "planned_unsupported")
+            self.assertTrue(det["supported"])
+            self.assertEqual(det["category"], "supported")
             self.assertEqual(det["language_id"], COBOL_EXTENSION_SPEC.language_id)
 
         for ext in (".f", ".f90", ".f95"):
@@ -269,8 +269,8 @@ public class OrderController {
         self.assertTrue(breakdown["java"]["supported"])
         self.assertTrue(breakdown["go"]["supported"])
         self.assertEqual(breakdown["go"]["status"], "supported")
-        self.assertFalse(breakdown["cobol"]["supported"])
-        self.assertEqual(breakdown["cobol"]["status"], "planned")
+        self.assertTrue(breakdown["cobol"]["supported"])
+        self.assertEqual(breakdown["cobol"]["status"], "supported")
         self.assertNotIn("config", breakdown)
 
 

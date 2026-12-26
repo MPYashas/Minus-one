@@ -24,17 +24,18 @@ class PlannedLanguageExtension:
 COBOL_EXTENSION_SPEC = PlannedLanguageExtension(
     language_id="cobol",
     display_name="COBOL",
-    extensions=(".cob", ".cbl", ".cpy"),
+    extensions=(".cob", ".cbl", ".cpy", ".pco", ".cobol"),
     adapter_class_name="CobolLanguageParser",
     mapping_guide={
         "module": "PROGRAM-ID from IDENTIFICATION DIVISION",
         "imports": "COPY <copybook> statements and dynamic/static CALL '<program>' targets",
         "classes": "Program / Class-ID definitions (OO-COBOL)",
         "functions": "PROCEDURE DIVISION SECTION and PARAGRAPH labels invoked via PERFORM",
-        "variables": "WORKING-STORAGE / LINKAGE SECTION level-01 and level-77 items",
-        "calls": "PERFORM <paragraph> and CALL <subprogram> edges",
+        "variables": "WORKING-STORAGE / LINKAGE SECTION level-01 through level-88 items",
+        "calls": "PERFORM <paragraph>, GO TO <paragraph>, and CALL <subprogram> edges",
         "entry_point": "Main PROGRAM-ID containing STOP RUN / GOBACK without LINKAGE parameters",
     },
+    status="supported",
 )
 
 FORTRAN_EXTENSION_SPEC = PlannedLanguageExtension(
@@ -54,6 +55,5 @@ FORTRAN_EXTENSION_SPEC = PlannedLanguageExtension(
 )
 
 PLANNED_EXTENSIONS: tuple[PlannedLanguageExtension, ...] = (
-    COBOL_EXTENSION_SPEC,
     FORTRAN_EXTENSION_SPEC,
 )

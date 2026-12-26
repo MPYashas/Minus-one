@@ -195,10 +195,67 @@ def _resolve_csproj_dir_edges(
     return edges
 
 
+def _build_cobol_lookup(file_infos: list[dict]) -> dict[str, Any]:
+    by_name: dict[str, str] = {}
+    by_stem: dict[str, list[str]] = {}
+    by_prog: dict[str, str] = {}
+    for info in file_infos:
+        if info.get("language_id") != "cobol":
+            continue
+        rel = info["file"]
+        p = PurePosixPath(rel)
+        by_name.setdefault(p.name.upper(), rel)
+        by_stem.setdefault(p.stem.upper(), []).append(rel)
+        if info.get("module"):
+            by_prog.setdefault(str(info["module"]).upper(), rel)
+        for cls in info.get("classes", []):
+            if cls.get("name"):
+                by_prog.setdefault(str(cls["name"]).upper(), rel)
+    return {"by_name": by_name, "by_stem": by_stem, "by_prog": by_prog}
+
+
+def _resolve_cobol_import_to_file(
+    imported: dict[str, Any],
+    cobol_lookup: dict[str, Any],
+) -> str | None:
+    target = str(imported.get("module") or "").strip().upper()
+    if not target:
+        return None
+    kind = imported.get("kind")
+    by_name = cobol_lookup["by_name"]
+    by_stem = cobol_lookup["by_stem"]
+    by_prog = cobol_lookup["by_prog"]
+
+    if kind == "copybook":
+        if target in by_name:
+            return by_name[target]
+        for ext in (".CPY", ".CBL", ".COB", ".PCO", ".COBOL"):
+            if f"{target}{ext}" in by_name:
+                return by_name[f"{target}{ext}"]
+        candidates = by_stem.get(target, [])
+        return candidates[0] if candidates else None
+
+    if kind == "call":
+        if imported.get("is_dynamic"):
+            return by_prog.get(target)
+        if target in by_prog:
+            return by_prog[target]
+        if target in by_name:
+            return by_name[target]
+        for ext in (".CBL", ".COB", ".PCO", ".COBOL", ".CPY"):
+            if f"{target}{ext}" in by_name:
+                return by_name[f"{target}{ext}"]
+        candidates = by_stem.get(target, [])
+        return candidates[0] if candidates else None
+
+    return None
+
+
 def _build_architecture_map(
     file_infos: list[dict],
     project_metadata: dict | None = None,
 ) -> Graph:
+    cobol_lookup = _build_cobol_lookup(file_infos)
     nodes_map: dict[str, Node] = {}
     edges_set: set[tuple[str, str]] = set()
 
@@ -237,6 +294,7 @@ def _build_architecture_map(
     basename_to_files: dict[str, list[str]] = {}
     dir_to_go_files: dict[str, list[str]] = {}
     go_prefixes = _go_module_prefixes(project_metadata)
+    cobol_lookup = _build_cobol_lookup(file_infos)
     for info in file_infos:
         rel = info["file"]
         path = PurePosixPath(rel)
@@ -264,7 +322,11 @@ def _build_architecture_map(
             mod = imported["module"]
             itype = imported.get("type")
             target_dirs: list[str] = []
-            if itype == "include":
+            if info.get("language_id") == "cobol" and imported.get("kind") in ("copybook", "call"):
+                cf = _resolve_cobol_import_to_file(imported, cobol_lookup)
+                if cf and cf in file_to_dir:
+                    target_dirs.append(file_to_dir[cf])
+            elif itype == "include":
                 inc_file = _resolve_include_to_file(
                     source_file, mod, imported.get("include_kind"), file_set, basename_to_files
                 )
@@ -323,6 +385,7 @@ def _build_dependency_graph(
     basename_to_files: dict[str, list[str]] = {}
     dir_to_go_files: dict[str, list[str]] = {}
     go_prefixes = _go_module_prefixes(project_metadata)
+    cobol_lookup = _build_cobol_lookup(file_infos)
 
     for info in file_infos:
         if len(nodes_map) >= MAX_GRAPH_NODES:
@@ -361,7 +424,11 @@ def _build_dependency_graph(
             module = imported["module"]
             itype = imported.get("type")
             target_files: list[str] = []
-            if itype == "include":
+            if info.get("language_id") == "cobol" and imported.get("kind") in ("copybook", "call"):
+                cf = _resolve_cobol_import_to_file(imported, cobol_lookup)
+                if cf:
+                    target_files.append(cf)
+            elif itype == "include":
                 inc_file = _resolve_include_to_file(
                     source_file, module, imported.get("include_kind"), file_set, basename_to_files
                 )
@@ -447,6 +514,7 @@ def _build_knowledge_graph(file_infos: list[dict]) -> Graph:
     nodes_map: dict[str, Node] = {}
     edge_keys: set[tuple[str, str, str]] = set()
     all_symbols: dict[str, str] = {}
+    local_symbols: dict[tuple[str, str], str] = {}
 
     def add_node(node: Node) -> bool:
         if node.id in nodes_map:
@@ -512,7 +580,8 @@ def _build_knowledge_graph(file_infos: list[dict]) -> Graph:
                 metadata=cls_meta,
             )):
                 break
-            all_symbols[cls["name"][:512]] = fqn
+            all_symbols.setdefault(cls["name"][:512], fqn)
+            local_symbols[(info["file"], cls["name"][:512])] = fqn
             if cls.get("namespace"):
                 all_symbols[f"{cls['namespace']}::{cls['name']}"[:512]] = fqn
             add_edge(file_id, fqn, "defines")
@@ -561,6 +630,7 @@ def _build_knowledge_graph(file_infos: list[dict]) -> Graph:
             # Prefer real definitions over header declarations when indexing symbol targets
             if short_key not in all_symbols or not function.get("is_declaration"):
                 all_symbols[short_key] = fqn
+            local_symbols.setdefault((info["file"], short_key), fqn)
             if function.get("raw_name") and (
                 function["raw_name"][:512] not in all_symbols or not function.get("is_declaration")
             ):
@@ -606,7 +676,11 @@ def _build_knowledge_graph(file_infos: list[dict]) -> Graph:
     resolved_edges = []
     for source, target, edge_type in sorted(edge_keys):
         if target.startswith("ref:"):
-            resolved_target = all_symbols.get(target[4:])
+            ref_name = target[4:]
+            source_file = nodes_map[source].metadata.get("file") if source in nodes_map else None
+            resolved_target = (
+                local_symbols.get((source_file, ref_name)) if source_file else None
+            ) or all_symbols.get(ref_name)
             if resolved_target is None:
                 continue
             target = resolved_target

@@ -7,6 +7,7 @@ from typing import Any
 
 from app.services.parsers.base import BaseLanguageParser
 from app.services.parsers.c_adapter import CLanguageParser
+from app.services.parsers.cobol_adapter import CobolLanguageParser
 from app.services.parsers.cpp_adapter import CppLanguageParser
 from app.services.parsers.csharp_adapter import CSharpLanguageParser
 from app.services.parsers.extensions import PLANNED_EXTENSIONS, PlannedLanguageExtension
@@ -156,6 +157,7 @@ def build_default_registry() -> ParserRegistry:
     reg.register(GoLanguageParser())
     reg.register(RustLanguageParser())
     reg.register(CSharpLanguageParser())
+    reg.register(CobolLanguageParser())
     for spec in PLANNED_EXTENSIONS:
         reg.register_planned(spec)
     return reg

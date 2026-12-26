@@ -35,7 +35,89 @@ const JS_STRING =
 
 const NUM = "\\b0x[0-9a-fA-F_]+\\b|\\b\\d[\\d_]*(?:\\.[\\d_]+)?(?:[eE][-+]?\\d+)?\\b";
 
+const COBOL_KEYWORDS =
+  "IDENTIFICATION|ENVIRONMENT|DATA|PROCEDURE|DIVISION|SECTION|PROGRAM-ID|WORKING-STORAGE|LINKAGE|FILE|FD|COPY|REPLACING|PERFORM|THRU|UNTIL|VARYING|CALL|USING|RETURNING|GO|TO|IF|ELSE|END-IF|EVALUATE|WHEN|END-EVALUATE|MOVE|COMPUTE|ADD|SUBTRACT|MULTIPLY|DIVIDE|READ|WRITE|OPEN|CLOSE|STOP|RUN|EXIT|EXEC|SQL|CICS|INCLUDE|END-EXEC|PIC|PICTURE|VALUE|REDEFINES|COMP|USAGE";
+
+const COBOL_EXT_OR_IDS = new Set(["cobol", "cob", "cbl", "cpy", "pco"]);
+
+const COBOL_SOURCE_DIRECTIVE_RE =
+  /^\s*>>\s*SOURCE\s+(?:FORMAT\s+(?:IS\s+)?)?(FREE|FIXED)\b/i;
+
+const COBOL_FREE_HINT_RE =
+  /^(?:\*>|>>|IDENTIFICATION\s+DIVISION|PROGRAM-ID\b|DATA\s+DIVISION|PROCEDURE\s+DIVISION|0[1-9]\s+|77\s+|88\s+|COPY\s+|EXEC\s+)/i;
+
+const COBOL_TOKEN_RE = new RegExp(
+  [
+    `"(?:""|\\\\.|[^"\\n])*"|'(?:''|\\\\.|[^'\\n])*'`,
+    `\\*>[^\\n]*`,
+    `\\b(?:0[1-9]|[1-4][0-9]|66|77|88)\\b|\\b\\d+(?:\\.\\d+)?\\b`,
+    `(?<![A-Za-z0-9_-])(?:${COBOL_KEYWORDS})(?![A-Za-z0-9_-])`,
+  ]
+    .map((src) => `(${src})`)
+    .join("|"),
+  "gi"
+);
+
+function detectCobolFormat(lines) {
+  for (let i = 0; i < Math.min(lines.length, 40); i++) {
+    const line = lines[i];
+    const dir = COBOL_SOURCE_DIRECTIVE_RE.exec(line);
+    if (dir) return dir[1].toUpperCase();
+    if (!line.trim()) continue;
+    if (COBOL_FREE_HINT_RE.test(line)) return "FREE";
+    if (line.length >= 7 && (line[6] === "*" || line[6] === "/" || line[6] === "-" || line[6] === " ")) {
+      return "FIXED";
+    }
+  }
+  return "FIXED";
+}
+
+function highlightCobolLine(line) {
+  const tokens = [];
+  let last = 0;
+  COBOL_TOKEN_RE.lastIndex = 0;
+  let m;
+  while ((m = COBOL_TOKEN_RE.exec(line)) !== null) {
+    if (m[0].length === 0) {
+      COBOL_TOKEN_RE.lastIndex++;
+      continue;
+    }
+    if (m.index > last) {
+      tokens.push({ text: line.slice(last, m.index), cls: null });
+    }
+    let cls = null;
+    if (m[1] !== undefined) cls = "str";
+    else if (m[2] !== undefined) cls = "cmt";
+    else if (m[3] !== undefined) cls = "num";
+    else if (m[4] !== undefined) cls = "kw";
+    tokens.push({ text: m[0], cls });
+    last = COBOL_TOKEN_RE.lastIndex;
+  }
+  if (last < line.length) {
+    tokens.push({ text: line.slice(last), cls: null });
+  }
+  return tokens.length ? tokens : [{ text: line, cls: null }];
+}
+
+function highlightCobol(code) {
+  const rawLines = code.split("\n");
+  let format = detectCobolFormat(rawLines);
+  return rawLines.map((line) => {
+    const dir = COBOL_SOURCE_DIRECTIVE_RE.exec(line);
+    if (dir) {
+      format = dir[1].toUpperCase();
+      return [{ text: line, cls: "dec" }];
+    }
+    if (format === "FIXED" && line.length >= 7 && (line[6] === "*" || line[6] === "/")) {
+      return [{ text: line, cls: "cmt" }];
+    }
+    return highlightCobolLine(line);
+  });
+}
+
 function familyFor(language) {
+  const norm = String(language || "").toLowerCase().replace(/^\./, "");
+  if (COBOL_EXT_OR_IDS.has(norm)) return "cobol";
   switch (language) {
     case "python":
     case "toml":
@@ -253,6 +335,9 @@ function getRegex(language) {
  */
 export function highlightCode(code, language) {
   if (!code) return [];
+  if (familyFor(language) === "cobol") {
+    return highlightCobol(code);
+  }
   const re = getRegex(language);
   const rules = re ? rulesFor(familyFor(language)) : [];
 
@@ -298,5 +383,5 @@ export const HIGHLIGHT_LANGS = new Set([
   "python", "javascript", "jsx", "typescript", "tsx", "java", "c", "cpp",
   "go", "rust", "csharp", "json",
   "css", "scss", "less", "html", "xml", "markdown", "yaml",
-  "ini", "toml", "env", "bash", "batch", "powershell", "sql",
+  "ini", "toml", "env", "bash", "batch", "powershell", "sql", "cobol",
 ]);

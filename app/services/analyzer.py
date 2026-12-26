@@ -73,6 +73,7 @@ EXT_LANGUAGE = {
     ".go": "go", ".mod": "go", ".sum": "text",
     ".rs": "rust",
     ".cs": "csharp", ".csproj": "xml", ".sln": "text",
+    ".cob": "cobol", ".cbl": "cobol", ".cpy": "cobol", ".pco": "cobol", ".cobol": "cobol",
     ".props": "xml", ".targets": "xml",
     ".json": "json", ".css": "css", ".scss": "scss", ".less": "less",
     ".html": "html", ".htm": "html", ".md": "markdown", ".yml": "yaml",
@@ -81,6 +82,15 @@ EXT_LANGUAGE = {
     ".sh": "bash", ".bat": "batch", ".ps1": "powershell",
     ".env": "env", ".txt": "text", ".properties": "ini", ".gradle": "text",
 }
+
+
+def _decode_source_bytes(content: bytes) -> str:
+    for encoding in ("utf-8-sig", "utf-8", "cp1252", "latin-1"):
+        try:
+            return content.decode(encoding)
+        except UnicodeDecodeError:
+            continue
+    return content.decode("utf-8", errors="replace")
 
 
 def _is_viewable(name: str, extension: str) -> bool:
@@ -245,7 +255,7 @@ def analyze_repository(
             try:
                 content = filepath.read_bytes()
                 if b"\x00" not in content:  # skip binary files
-                    text = content.decode("utf-8", errors="replace")
+                    text = _decode_source_bytes(content)
                     source_files[rel_posix] = text
                     view_bytes += len(content)
             except (OSError, ValueError):

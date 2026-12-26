@@ -34,6 +34,11 @@ EXT_TO_LANGUAGE_ID: dict[str, str] = {
     ".cc": "cpp",
     ".cxx": "cpp",
     ".hpp": "cpp",
+    ".cob": "cobol",
+    ".cbl": "cobol",
+    ".cpy": "cobol",
+    ".pco": "cobol",
+    ".cobol": "cobol",
 }
 
 LANGUAGE_CONFIDENCE: dict[str, str] = {
@@ -46,6 +51,7 @@ LANGUAGE_CONFIDENCE: dict[str, str] = {
     "csharp": "approximate",
     "c": "approximate",
     "cpp": "approximate",
+    "cobol": "approximate",
 }
 
 _KEYWORDS: frozenset[str] = frozenset({

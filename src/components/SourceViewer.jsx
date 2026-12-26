@@ -29,6 +29,16 @@ import { highlightCode } from "../utils/highlight";
 import { Badge, Button, Skeleton } from "./ui/Primitives";
 import { useToast } from "./ui/ToastProvider";
 
+const COBOL_EXT_RE = /\.(?:cob|cbl|cpy|pco|cobol)$/i;
+
+function resolveViewerLanguage(path, rawLanguage) {
+  const lang = String(rawLanguage || "").trim();
+  if (COBOL_EXT_RE.test(path || "") || /^(?:cobol|cob|cbl|cpy|pco)$/i.test(lang)) {
+    return { highlightLang: "cobol", displayLabel: "COBOL" };
+  }
+  return { highlightLang: lang, displayLabel: lang };
+}
+
 const LINE_HEIGHT = 22;
 const OVERSCAN = 12;
 
@@ -158,10 +168,11 @@ export default function SourceViewer({
     getSourceFile(sessionId, path)
       .then((file) => {
         if (cancelled) return;
+        const { highlightLang } = resolveViewerLanguage(path, file.language);
         setState({
           status: "ok",
           file,
-          lines: highlightCode(file.content, file.language),
+          lines: highlightCode(file.content, highlightLang),
         });
         if (focusLine != null) {
           if (focusLine < 1 || focusLine > file.line_count) {
@@ -377,7 +388,11 @@ export default function SourceViewer({
           <span className="text-sm font-bold text-[#FFF3E5]">
             {fileMeta?.name || path.split("/").pop()}
           </span>
-          {fileMeta && <Badge tone="ui">{fileMeta.language}</Badge>}
+          {fileMeta && (
+            <Badge tone="ui">
+              {resolveViewerLanguage(path, fileMeta.language).displayLabel}
+            </Badge>
+          )}
           {fileMeta && <Badge tone="neutral">{(state.file?.line_count ?? 0).toLocaleString()} lines</Badge>}
           {fileMeta && <Badge tone="neutral">{fmtSize(state.file.size)}</Badge>}
           {related?.isEntry && <Badge tone="amber">entry point</Badge>}
@@ -631,13 +646,14 @@ export default function SourceViewer({
                   onClick={() => {
                     setState({ status: "loading" });
                     getSourceFile(sessionId, path)
-                      .then((file) =>
+                      .then((file) => {
+                        const { highlightLang } = resolveViewerLanguage(path, file.language);
                         setState({
                           status: "ok",
                           file,
-                          lines: highlightCode(file.content, file.language),
-                        })
-                      )
+                          lines: highlightCode(file.content, highlightLang),
+                        });
+                      })
                       .catch((err) => setState({ status: "error", message: err.message }));
                   }}
                 >
