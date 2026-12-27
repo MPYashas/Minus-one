@@ -8,6 +8,7 @@ import { MotionProvider } from "./utils/motionSystem";
 import { Button, Card } from "./components/ui/Primitives";
 import {
   checkHealth,
+  clearClientToken,
   deleteSavedSession,
   getAnalysis,
   getDataflowSummary,
@@ -200,6 +201,28 @@ function AppShell({ onMeshModeChange, onPhaseChange }) {
     },
     [toast]
   );
+
+  const handleResetBrowserIdentity = useCallback(async () => {
+    clearClientToken();
+    setSessionId(null);
+    setAnalysisData(null);
+    setPreloadedData(null);
+    setRestoringSessionId(null);
+    setSavedSessions([]);
+    try {
+      window.sessionStorage.removeItem("minusone_active_session_id");
+    } catch {
+      // ignore storage errors
+    }
+    try {
+      const res = await listSavedSessions();
+      setSavedSessions(Array.isArray(res?.sessions) ? res.sessions : []);
+      toast.success("Browser identity reset. A new identity is now active.");
+    } catch (err) {
+      toast.error(err?.message || "Browser token cleared, but failed to refresh saved sessions.");
+      throw err;
+    }
+  }, [toast]);
 
   useEffect(() => {
     refreshSavedSessions();
@@ -494,6 +517,7 @@ function AppShell({ onMeshModeChange, onPhaseChange }) {
       restoringSessionId={restoringSessionId}
       onRestoreSession={handleRestoreSession}
       onDeleteSession={handleDeleteSession}
+      onResetBrowserIdentity={handleResetBrowserIdentity}
       onBackToUpload={() => {
         unsubEventsRef.current?.();
         unsubEventsRef.current = null;

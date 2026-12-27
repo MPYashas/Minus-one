@@ -7,12 +7,13 @@ Additional analysis endpoints for MinusOne:
 
 from typing import Any
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
 from app import insights_store, source_store, store
 from app.models.schemas import AnalysisResult
 from app.services.code_health import compute_advanced_health_report
+from app.services.session_auth import require_client_token, verify_session_ownership
 
 router = APIRouter()
 
@@ -35,7 +36,11 @@ def compute_health_report(
 
 
 @router.get("/insights/{session_id}/health")
-def get_health(session_id: str) -> dict[str, Any]:
+def get_health(
+    session_id: str,
+    client_token: str = Depends(require_client_token),
+) -> dict[str, Any]:
+    verify_session_ownership(session_id, client_token)
     cached = insights_store.get_insights(session_id)
     if cached and "health" in cached:
         return cached["health"]
@@ -88,7 +93,12 @@ def build_impact_index(result: AnalysisResult) -> dict[str, Any]:
 
 
 @router.post("/insights/{session_id}/impact")
-def get_impact(session_id: str, request: ImpactRequest) -> dict[str, Any]:
+def get_impact(
+    session_id: str,
+    request: ImpactRequest,
+    client_token: str = Depends(require_client_token),
+) -> dict[str, Any]:
+    verify_session_ownership(session_id, client_token)
     cached = insights_store.get_insights(session_id)
     index = cached.get("impact_index") if cached else None
 
@@ -199,7 +209,11 @@ def _impact_explanation(source: str, target: str, rel_type: str, depth: int) -> 
 # ---------------------------------------------------------------------------
 
 @router.get("/insights/{session_id}/callgraph")
-def get_callgraph(session_id: str) -> dict[str, Any]:
+def get_callgraph(
+    session_id: str,
+    client_token: str = Depends(require_client_token),
+) -> dict[str, Any]:
+    verify_session_ownership(session_id, client_token)
     result: AnalysisResult | None = store.get_session(session_id)
     if result is None:
         raise HTTPException(status_code=404, detail="Session not found or expired.")

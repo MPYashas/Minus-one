@@ -1,6 +1,6 @@
 import shutil
 
-from fastapi import APIRouter, File, HTTPException, UploadFile
+from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
 from starlette.concurrency import run_in_threadpool
 
 from app import store
@@ -8,12 +8,16 @@ from app.models.schemas import GithubUrlRequest, UploadResponse
 from app.services.intelligence_events import create_job
 from app.services.intelligence_orchestrator import run_intelligence_pipeline
 from app.services.repo_loader import cleanup_repository, load_from_github, load_from_zip
+from app.services.session_auth import require_client_token
+from app.services.session_persistence import hash_owner_token
 
 router = APIRouter()
 
 
-async def _analyze_repository(repo_path, repo_name: str | None = None):
+async def _analyze_repository(repo_path, repo_name: str | None = None, *, client_token: str = ""):
     job = create_job(repo_name or "repository")
+    job.owner_token = client_token
+    job.owner_token_hash = hash_owner_token(client_token)
     try:
         await run_in_threadpool(
             run_intelligence_pipeline,
@@ -31,6 +35,7 @@ async def _analyze_repository(repo_path, repo_name: str | None = None):
 async def upload_repo(
     file: UploadFile | None = File(None),
     github_url: str | None = None,
+    client_token: str = Depends(require_client_token),
 ):
     if file is None and not github_url:
         raise HTTPException(status_code=400, detail="Provide a ZIP file or github_url")
@@ -52,7 +57,7 @@ async def upload_repo(
                 .removeprefix("https://github.com/")
                 .removesuffix(".git")
             )
-        return await _analyze_repository(repo_path, repo_label)
+        return await _analyze_repository(repo_path, repo_label, client_token=client_token)
     except HTTPException:
         raise
     except ValueError as exc:
@@ -71,7 +76,10 @@ async def upload_repo(
 
 
 @router.post("/upload/github", response_model=UploadResponse)
-async def upload_github(request: GithubUrlRequest):
+async def upload_github(
+    request: GithubUrlRequest,
+    client_token: str = Depends(require_client_token),
+):
     repo_path = None
     try:
         repo_path = await run_in_threadpool(
@@ -84,7 +92,7 @@ async def upload_github(request: GithubUrlRequest):
             .removeprefix("https://github.com/")
             .removesuffix(".git")
         )
-        return await _analyze_repository(repo_path, repo_label)
+        return await _analyze_repository(repo_path, repo_label, client_token=client_token)
     except HTTPException:
         raise
     except ValueError as exc:
@@ -95,4 +103,6 @@ async def upload_github(request: GithubUrlRequest):
         raise HTTPException(status_code=500, detail="GitHub repository analysis failed.")
     finally:
         if repo_path is not None:
-            shutil.rmtree(cleanup_repository(repo_path), ignore_errors=True)
+            owned_root = cleanup_repository(repo_path)
+            if owned_root is not None:
+                shutil.rmtree(owned_root, ignore_errors=True)

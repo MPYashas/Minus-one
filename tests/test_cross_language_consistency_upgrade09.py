@@ -187,7 +187,7 @@ class CrossLanguageConsistencyUpgrade09Tests(unittest.TestCase):
 
     def test_cobol_honest_unsupported_reporting_and_parsing_preserved(self):
         _request_buckets.clear()
-        client = TestClient(app)
+        client = TestClient(app, headers={"X-MinusOne-Client-Token": "test-upgrade09-token-123456"})
         zbytes = _make_zip({
             "pkg.json": "{}\n",
             "PAYROLL.cbl": (

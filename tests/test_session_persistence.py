@@ -289,12 +289,12 @@ def test_sessions_api_roundtrip_and_unauthorized_rejection(tmp_path: Path):
         assert "languages" in body["workflows"]
         assert "analysis_note" in body["workflows"]
 
-        # Wrong token cannot delete -> 403
+        # Wrong token cannot delete -> 404 (uniform non-disclosure)
         res_forbidden = client.delete(
             f"/api/sessions/{sid}",
             headers={"X-MinusOne-Client-Token": "wrong_owner_token_12345"},
         )
-        assert res_forbidden.status_code == 403
+        assert res_forbidden.status_code == 404
 
         # Owner deletes cleanly
         res_del = client.delete(
@@ -373,6 +373,7 @@ def test_persisted_session_restores_impact_nodes_and_handles_legacy_strings(tmp_
         res_impact = client.post(
             f"/api/insights/{sid}/impact",
             json={"node_id": "validator.validate_tx"},
+            headers={"X-MinusOne-Client-Token": owner},
         )
         assert res_impact.status_code == 200
         imp_body = res_impact.json()
@@ -395,6 +396,7 @@ def test_persisted_session_restores_impact_nodes_and_handles_legacy_strings(tmp_
         res_legacy_impact = client.post(
             f"/api/insights/{sid}/impact",
             json={"node_id": "validator.validate_tx"},
+            headers={"X-MinusOne-Client-Token": owner},
         )
         assert res_legacy_impact.status_code == 200
         assert res_legacy_impact.json()["source"]["label"] == "validate_tx"

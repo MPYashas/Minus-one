@@ -381,6 +381,24 @@ def retrieve_relevant_context(
     }
 
 
+_UNTRUSTED_TAG_RE = re.compile(
+    r"<\s*(/?)\s*(untrusted_repository_data|user_question)\b([^>]*)>",
+    re.IGNORECASE,
+)
+
+
+def _neutralize_delimiters(text: str) -> str:
+    """Prevent repository text from breaking out of untrusted data or code fences."""
+    cleaned = _UNTRUSTED_TAG_RE.sub(r"<\\\1\2\3>", text or "")
+    return cleaned.replace("```", "`\u200b``")
+
+
+def _inline_meta(text: str, limit: int = 240) -> str:
+    """Collapse newlines/control chars in filenames or symbol names used in headers."""
+    single = " ".join((text or "").splitlines()).strip()[:limit]
+    return _neutralize_delimiters(single)
+
+
 def build_grounded_prompt_context(
     session_id: str,
     question: str,
@@ -389,8 +407,8 @@ def build_grounded_prompt_context(
     retrieval: dict[str, Any],
     history: list[dict[str, str]],
 ) -> str:
-    """Assemble bounded, evidence-first repository context for the AI provider."""
-    sections: list[str] = [base_context[:4500]]
+    """Assemble bounded, evidence-first, untrusted-delimited repository context."""
+    sections: list[str] = [_neutralize_delimiters(base_context[:4500])]
 
     ins = insights_store.get_insights(session_id)
     if ins and "health" in ins:
@@ -402,14 +420,21 @@ def build_grounded_prompt_context(
         )
 
     if retrieval.get("relationships"):
-        sections.append("Cross-file & call relationships:\n" + "\n".join(f"- {r}" for r in retrieval["relationships"][:12]))
+        sections.append(
+            "Cross-file & call relationships:\n"
+            + "\n".join(f"- {_inline_meta(r, 320)}" for r in retrieval["relationships"][:12])
+        )
 
     snippets = retrieval.get("snippets") or []
     if snippets:
         snippet_blocks = []
         for item in snippets:
-            header = f"[{item['file']}:{item['line_start']}-{item['line_end']}] ({item['kind']} `{item['symbol']}` — {item['reason']})"
-            snippet_blocks.append(f"{header}\n```\n{item['snippet']}\n```")
+            fpath = _inline_meta(str(item["file"]))
+            sym = _inline_meta(str(item["symbol"]))
+            reason = _inline_meta(str(item["reason"]))
+            header = f"[{fpath}:{item['line_start']}-{item['line_end']}] ({item['kind']} `{sym}` — {reason})"
+            snippet_body = _neutralize_delimiters(str(item["snippet"]))
+            snippet_blocks.append(f"{header}\n```\n{snippet_body}\n```")
         sections.append("Retrieved source code evidence:\n\n" + "\n\n".join(snippet_blocks))
     else:
         sections.append(
@@ -421,7 +446,7 @@ def build_grounded_prompt_context(
         hist_lines = []
         total_h = 0
         for turn in history[-(MAX_HISTORY_TURNS * 2):]:
-            line = f"{turn['role'].upper()}: {turn['content']}"
+            line = f"{turn['role'].upper()}: {_neutralize_delimiters(turn['content'])}"
             if total_h + len(line) > MAX_HISTORY_CHARS:
                 break
             hist_lines.append(line)
@@ -429,5 +454,5 @@ def build_grounded_prompt_context(
         if hist_lines:
             sections.append("Recent conversation history (current session only):\n" + "\n".join(hist_lines))
 
-    combined = "\n\n".join(sections)
-    return combined[:MAX_CONTEXT_CHARS]
+    joined = "\n\n".join(sections)[:MAX_CONTEXT_CHARS]
+    return f"<untrusted_repository_data>\n{joined}\n</untrusted_repository_data>"

@@ -7,7 +7,10 @@ from pathlib import Path
 from app import source_store, store
 from app.main import app
 from app.services.analyzer import analyze
+from app.services.session_persistence import hash_owner_token
 from app.services.workflow_analyzer import analyze_workflows
+
+_TEST_TOKEN = "test-workflows-client-token-1234"
 
 
 def _asgi_get(path: str) -> tuple[int, dict]:
@@ -24,7 +27,7 @@ def _asgi_get(path: str) -> tuple[int, dict]:
             "path": path,
             "raw_path": path.encode("utf-8"),
             "query_string": b"",
-            "headers": [],
+            "headers": [(b"x-minusone-client-token", _TEST_TOKEN.encode("utf-8"))],
             "client": ("127.0.0.1", 12345),
             "server": ("127.0.0.1", 8000),
         }
@@ -112,7 +115,7 @@ def place_order(order):
 
         cls.result, cls.sources, cls.file_index = analyze(cls.repo_dir, repo_name="order_app")
         cls.session_id = "44444444-4444-4444-4444-444444444444"
-        store.save_session(cls.session_id, cls.result)
+        store.save_session(cls.session_id, cls.result, owner_token_hash=hash_owner_token(_TEST_TOKEN))
         source_store.save_sources(cls.session_id, cls.sources, cls.file_index)
 
     def test_detects_entry_workflows_without_promoting_trivial_helpers(self):

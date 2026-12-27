@@ -207,10 +207,12 @@ def test_api_cross_file_scope_roundtrip(tmp_path: Path):
 
     result, sources, file_index = analyze(tmp_path, repo_name="upgrade03-repo")
     session_id = f"test-upgrade03-df-{tmp_path.name}"
-    store.save_session(session_id, result)
+    from app.services.session_persistence import hash_owner_token
+    tok = "test-cross-lang-df-token-1234"
+    store.save_session(session_id, result, owner_token_hash=hash_owner_token(tok))
     source_store.save_sources(session_id, sources, file_index)
 
-    client = TestClient(app)
+    client = TestClient(app, headers={"X-MinusOne-Client-Token": tok})
     res_sum = client.get(f"/api/dataflow/{session_id}")
     assert res_sum.status_code == 200
     assert len(res_sum.json()["functions"]) == 2

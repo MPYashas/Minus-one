@@ -444,7 +444,7 @@ class Phase2IntegrationTests(unittest.TestCase):
         self.assertIsInstance(df_bundle["total_nodes"], int)
 
     def test_upload_zip_api_with_go_rust_csharp(self):
-        client = TestClient(app)
+        client = TestClient(app, headers={"X-MinusOne-Client-Token": "test-go-rust-cs-token-12345"})
         data = _make_zip_bytes({
             "go.mod": "module example.com/app\ngo 1.22\n",
             "main.go": "package main\nfunc main() {}\n",

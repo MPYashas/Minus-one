@@ -6,10 +6,11 @@
 
 from typing import Any
 
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
 from starlette.concurrency import run_in_threadpool
 
 from app import simplification_store, store
+from app.services.session_auth import require_client_token, verify_session_ownership
 from app.models.schemas import AnalysisResult
 from app.services.simplification_service import build_simplification_index, get_abstraction_view
 
@@ -31,7 +32,11 @@ def _get_or_compute_index(session_id: str) -> tuple[AnalysisResult, dict[str, An
 
 
 @router.get("/simplification/{session_id}")
-async def get_simplification_overview(session_id: str) -> dict[str, Any]:
+async def get_simplification_overview(
+    session_id: str,
+    client_token: str = Depends(require_client_token),
+) -> dict[str, Any]:
+    verify_session_ownership(session_id, client_token)
     def _compute():
         result, index = _get_or_compute_index(session_id)
         view = get_abstraction_view(session_id, result, index, level="application")
@@ -57,7 +62,9 @@ async def get_simplification_level(
     file_id: str | None = Query(default=None, max_length=1024),
     function_id: str | None = Query(default=None, max_length=1024),
     expand: str | None = Query(default=None, max_length=4096),
+    client_token: str = Depends(require_client_token),
 ) -> dict[str, Any]:
+    verify_session_ownership(session_id, client_token)
     def _compute():
         result, index = _get_or_compute_index(session_id)
         expand_list = [e.strip() for e in (expand or "").split(",") if e.strip()]

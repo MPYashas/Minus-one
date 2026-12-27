@@ -121,7 +121,7 @@ class IntelligenceEngineTests(unittest.TestCase):
             self.assertNotEqual(bundle1["fingerprint"], bundle3["fingerprint"])
 
     def test_intelligence_upload_and_sse_endpoints(self):
-        client = TestClient(app)
+        client = TestClient(app, headers={"X-MinusOne-Client-Token": "test-intel-engine-token-1234"})
         zip_bytes = _make_zip_bytes()
         resp = client.post(
             "/api/intelligence/upload",

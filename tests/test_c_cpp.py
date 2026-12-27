@@ -303,8 +303,10 @@ class CppParserUnitTests(unittest.TestCase):
             summary={"repo_name": "big_cpp"},
         )
         sid = "c0ffee00-0000-4000-8000-000000000002"
-        store.save_session(sid, result)
-        client = TestClient(app)
+        from app.services.session_persistence import hash_owner_token
+        tok = "test-c-cpp-client-token-12345"
+        store.save_session(sid, result, owner_token_hash=hash_owner_token(tok))
+        client = TestClient(app, headers={"X-MinusOne-Client-Token": tok})
         resp = client.get(f"/api/insights/{sid}/callgraph")
         self.assertEqual(resp.status_code, 200)
         body = resp.json()
@@ -328,7 +330,7 @@ class CppParserUnitTests(unittest.TestCase):
 
 class FullPipelineCCppIntegrationTests(unittest.TestCase):
     def setUp(self):
-        self.client = TestClient(app)
+        self.client = TestClient(app, headers={"X-MinusOne-Client-Token": "test-c-cpp-client-token-12345"})
 
     def test_c_repo_end_to_end_pipeline(self):
         c_files = {

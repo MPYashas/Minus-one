@@ -9,6 +9,9 @@ from app import source_store, store
 from app.main import app
 from app.services.analyzer import analyze
 from app.services.dataflow_analyzer import analyze_dataflow
+from app.services.session_persistence import hash_owner_token
+
+_TEST_TOKEN = "test-dataflow-client-token-1234"
 
 
 def _asgi_get(path: str, query: dict | None = None) -> tuple[int, dict]:
@@ -26,7 +29,7 @@ def _asgi_get(path: str, query: dict | None = None) -> tuple[int, dict]:
             "path": path,
             "raw_path": path.encode("utf-8"),
             "query_string": qs,
-            "headers": [],
+            "headers": [(b"x-minusone-client-token", _TEST_TOKEN.encode("utf-8"))],
             "client": ("127.0.0.1", 12345),
             "server": ("127.0.0.1", 8000),
         }
@@ -92,7 +95,7 @@ def place_order(unit_price, qty, vip=False):
 
         cls.result, cls.sources, cls.file_index = analyze(d, repo_name="billing_repo")
         cls.session_id = "77777777-7777-7777-7777-777777777777"
-        store.save_session(cls.session_id, cls.result)
+        store.save_session(cls.session_id, cls.result, owner_token_hash=hash_owner_token(_TEST_TOKEN))
         source_store.save_sources(cls.session_id, cls.sources, cls.file_index)
 
     def test_exact_calculate_total_data_flow_relationships_and_locations(self):

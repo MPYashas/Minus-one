@@ -6,6 +6,8 @@ import shutil
 import stat
 import subprocess
 import tempfile
+import threading
+import time
 import urllib.error
 import urllib.request
 import zipfile
@@ -51,12 +53,103 @@ def _safe_relative_path(root: Path, member_name: str) -> Path:
     return candidate
 
 
+_TEMP_PREFIX = "codeatlas_"
+_TEMP_ROOT_MARKER = ".codeatlas-root"
+_TEMP_LOCK_FILE = ".codeatlas-lock"
+_active_temp_roots: set[Path] = set()
+_temp_roots_lock = threading.Lock()
+_cleanup_lock = threading.Lock()
+
+
+def _register_temp_root(tmp_dir: Path) -> None:
+    resolved = tmp_dir.resolve()
+    (resolved / _TEMP_ROOT_MARKER).touch()
+    lock_payload = json.dumps({"pid": os.getpid(), "created_at": time.time()})
+    (resolved / _TEMP_LOCK_FILE).write_text(lock_payload, encoding="utf-8")
+    with _temp_roots_lock:
+        _active_temp_roots.add(resolved)
+
+
+def _unregister_temp_root(tmp_dir: Path) -> None:
+    try:
+        resolved = tmp_dir.resolve()
+    except OSError:
+        resolved = tmp_dir
+    with _temp_roots_lock:
+        _active_temp_roots.discard(resolved)
+
+
+def _is_pid_alive(pid: int) -> bool | None:
+    """Return True if process is alive, False if dead, or None if uncertain."""
+    if pid <= 0:
+        return False
+    if os.name == "nt":
+        try:
+            import ctypes
+
+            PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
+            STILL_ACTIVE = 259
+            kernel32 = ctypes.windll.kernel32
+            handle = kernel32.OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, False, pid)
+            if not handle:
+                err = kernel32.GetLastError()
+                if err == 5:  # ERROR_ACCESS_DENIED -> process exists
+                    return True
+                if err == 87:  # ERROR_INVALID_PARAMETER -> no such PID
+                    return False
+                return None
+            try:
+                exit_code = ctypes.c_ulong()
+                if kernel32.GetExitCodeProcess(handle, ctypes.byref(exit_code)):
+                    return exit_code.value == STILL_ACTIVE
+                return None
+            finally:
+                kernel32.CloseHandle(handle)
+        except Exception:
+            return None
+    try:
+        os.kill(pid, 0)
+        return True
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+    except OSError:
+        return None
+
+
+def _has_active_temp_lock(candidate: Path) -> bool:
+    """Return True if candidate is in active use or its lock state is uncertain."""
+    with _temp_roots_lock:
+        if candidate in _active_temp_roots:
+            return True
+
+    lock_file = candidate / _TEMP_LOCK_FILE
+    if not lock_file.exists():
+        return False
+    if lock_file.is_symlink() or not lock_file.is_file():
+        return True
+
+    try:
+        raw = json.loads(lock_file.read_text(encoding="utf-8"))
+        pid = int(raw.get("pid", 0))
+    except Exception:
+        return True
+
+    if pid <= 0:
+        return True
+
+    alive = _is_pid_alive(pid)
+    # Preserve if alive OR uncertain (None)
+    return alive is not False
+
+
 async def load_from_zip(upload_file: UploadFile) -> Path:
     """Stream an upload to disk, then extract it off the event loop."""
-    tmp_dir = Path(tempfile.mkdtemp(prefix="codeatlas_"))
+    tmp_dir = Path(tempfile.mkdtemp(prefix=_TEMP_PREFIX))
     zip_path = tmp_dir / "repo.zip"
     repo_dir = tmp_dir / "repo"
-    (tmp_dir / ".codeatlas-root").touch()
+    _register_temp_root(tmp_dir)
 
     try:
         size = 0
@@ -69,6 +162,7 @@ async def load_from_zip(upload_file: UploadFile) -> Path:
 
         return await run_in_threadpool(_extract_zip_archive, zip_path, repo_dir)
     except Exception:
+        _unregister_temp_root(tmp_dir)
         shutil.rmtree(tmp_dir, ignore_errors=True)
         raise
     finally:
@@ -124,9 +218,11 @@ def _extract_zip_archive(zip_path: Path, repo_dir: Path) -> Path:
 
         return _normalize_repo_root(repo_dir)
     except (zipfile.BadZipFile, EOFError, zlib.error, NotImplementedError) as exc:
+        _unregister_temp_root(tmp_dir)
         shutil.rmtree(tmp_dir, ignore_errors=True)
         raise ValueError("Uploaded file is not a valid supported ZIP archive.") from exc
     except Exception:
+        _unregister_temp_root(tmp_dir)
         shutil.rmtree(tmp_dir, ignore_errors=True)
         raise
 
@@ -206,8 +302,8 @@ def load_from_github(url: str) -> Path:
 
     _check_github_repo_size(owner, repo)
 
-    tmp_dir = Path(tempfile.mkdtemp(prefix="codeatlas_"))
-    (tmp_dir / ".codeatlas-root").touch()
+    tmp_dir = Path(tempfile.mkdtemp(prefix=_TEMP_PREFIX))
+    _register_temp_root(tmp_dir)
     repo_dir = tmp_dir / f"{owner}-{repo}"
     clone_url = f"https://github.com/{owner}/{repo}.git"
 
@@ -242,12 +338,15 @@ def load_from_github(url: str) -> Path:
         )
         return repo_dir
     except subprocess.TimeoutExpired as exc:
+        _unregister_temp_root(tmp_dir)
         shutil.rmtree(tmp_dir, ignore_errors=True)
         raise TimeoutError("GitHub repository clone timed out.") from exc
     except (OSError, subprocess.CalledProcessError) as exc:
+        _unregister_temp_root(tmp_dir)
         shutil.rmtree(tmp_dir, ignore_errors=True)
         raise ValueError("GitHub repository could not be cloned.") from exc
     except Exception:
+        _unregister_temp_root(tmp_dir)
         shutil.rmtree(tmp_dir, ignore_errors=True)
         raise
 
@@ -256,9 +355,73 @@ def cleanup_repository(repo_path: Path) -> Path | None:
     """Return a temporary directory only when its ownership marker is present."""
     path = repo_path.resolve()
     for candidate in (path, *path.parents):
-        if (candidate / ".codeatlas-root").is_file():
+        if (candidate / _TEMP_ROOT_MARKER).is_file():
+            _unregister_temp_root(candidate)
             return candidate
     return None
+
+
+def cleanup_stale_temp_repos(
+    *,
+    max_age_seconds: float = 3600.0,
+    temp_root: Path | None = None,
+) -> dict[str, int]:
+    """Safely remove stale, unreferenced MinusOne temp directories at startup."""
+    base_dir = (temp_root or Path(tempfile.gettempdir())).resolve()
+    if not base_dir.is_dir():
+        return {"removed": 0, "preserved": 0, "errors": 0}
+
+    now = time.time()
+    removed = 0
+    preserved = 0
+    errors = 0
+
+    with _cleanup_lock:
+        try:
+            with os.scandir(base_dir) as it:
+                entries = list(it)
+        except OSError as exc:
+            logger.warning("Failed to scan temporary directory (%s)", type(exc).__name__)
+            return {"removed": 0, "preserved": 0, "errors": 1}
+
+        for entry in entries:
+            if not entry.name.startswith(_TEMP_PREFIX):
+                continue
+            try:
+                if entry.is_symlink() or not entry.is_dir(follow_symlinks=False):
+                    preserved += 1
+                    continue
+                candidate = Path(entry.path).resolve()
+                if candidate.parent != base_dir:
+                    preserved += 1
+                    continue
+                marker = candidate / _TEMP_ROOT_MARKER
+                if marker.is_symlink() or not marker.is_file():
+                    preserved += 1
+                    continue
+                if _has_active_temp_lock(candidate):
+                    preserved += 1
+                    continue
+                mtime = entry.stat(follow_symlinks=False).st_mtime
+                if (now - mtime) < max_age_seconds:
+                    preserved += 1
+                    continue
+                shutil.rmtree(candidate)
+                removed += 1
+            except FileNotFoundError:
+                continue
+            except OSError as exc:
+                errors += 1
+                logger.warning("Failed to clean stale temp repo (%s)", type(exc).__name__)
+
+    if removed or errors:
+        logger.info(
+            "Temporary repository cleanup: removed=%d preserved=%d errors=%d",
+            removed,
+            preserved,
+            errors,
+        )
+    return {"removed": removed, "preserved": preserved, "errors": errors}
 
 
 def _normalize_repo_root(repo_dir: Path) -> Path:

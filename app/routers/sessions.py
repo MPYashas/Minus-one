@@ -19,6 +19,7 @@ from app.services.dataflow_analyzer import analyze_dataflow
 from app.services.session_persistence import (
     delete_persisted_session,
     get_storage_status,
+    hash_owner_token,
     list_persisted_sessions,
     load_ai_history,
     load_persisted_session,
@@ -32,7 +33,7 @@ router = APIRouter()
 
 def _require_client_token(token: str | None) -> str:
     clean = (token or "").strip()
-    if len(clean) < 8:
+    if not clean or not hash_owner_token(clean):
         raise HTTPException(
             status_code=401,
             detail="Missing or invalid client ownership token.",
@@ -41,8 +42,11 @@ def _require_client_token(token: str | None) -> str:
 
 
 @router.get("/sessions/storage-info")
-def session_storage_info() -> dict[str, Any]:
-    return get_storage_status()
+def session_storage_info(
+    x_minusone_client_token: str | None = Header(default=None),
+) -> dict[str, Any]:
+    token = _require_client_token(x_minusone_client_token)
+    return get_storage_status(token)
 
 
 @router.get("/sessions")
@@ -51,7 +55,7 @@ def get_saved_sessions(
 ) -> dict[str, Any]:
     token = _require_client_token(x_minusone_client_token)
     items = list_persisted_sessions(token)
-    return {"sessions": items, "storage": get_storage_status()}
+    return {"sessions": items, "storage": get_storage_status(token)}
 
 
 @router.post("/sessions/{session_id}/restore")
@@ -63,11 +67,14 @@ def restore_saved_session(
     try:
         restored = load_persisted_session(session_id, token)
     except PermissionError as exc:
-        raise HTTPException(status_code=403, detail=str(exc)) from exc
+        raise HTTPException(status_code=404, detail="Saved repository session not found.") from exc
     except FileNotFoundError as exc:
-        raise HTTPException(status_code=404, detail=str(exc)) from exc
+        raise HTTPException(status_code=404, detail="Saved repository session not found.") from exc
     except ValueError as exc:
-        raise HTTPException(status_code=422, detail=str(exc)) from exc
+        raise HTTPException(
+            status_code=422,
+            detail="Repository session could not be restored.",
+        ) from exc
 
     sid = restored["session_id"]
     result = restored["analysis_result"]
@@ -76,7 +83,7 @@ def restore_saved_session(
 
     # Hydrate in-memory stores only if not already active (avoid duplicate work)
     if store.get_session(sid) is None:
-        store.save_session(sid, result)
+        store.save_session(sid, result, owner_token_hash=hash_owner_token(token))
     if source_store.get_all_sources(sid) is None:
         source_store.save_sources(sid, sources, file_index)
 
@@ -159,9 +166,12 @@ def remove_saved_session(
     try:
         deleted = delete_persisted_session(session_id, token)
     except PermissionError as exc:
-        raise HTTPException(status_code=403, detail=str(exc)) from exc
+        raise HTTPException(status_code=404, detail="Saved repository session not found.") from exc
     except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
+        raise HTTPException(
+            status_code=400,
+            detail="Invalid repository session identifier.",
+        ) from exc
 
     if not deleted:
         raise HTTPException(status_code=404, detail="Saved repository session not found.")

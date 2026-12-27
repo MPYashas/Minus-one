@@ -17,6 +17,7 @@ from app.services.ai_intelligence import (
 )
 from app.services.intelligence_events import create_job
 from app.services.intelligence_orchestrator import run_intelligence_pipeline
+from app.services.session_persistence import hash_owner_token
 
 
 def _build_multi_file_repo(root: Path) -> Path:
@@ -95,10 +96,13 @@ class AIIntelligenceTests(unittest.TestCase):
 
             job1 = create_job("app_demo")
             job2 = create_job("other")
+            tok = "test-ai-client-token-123456"
+            job1.owner_token_hash = hash_owner_token(tok)
+            job2.owner_token_hash = hash_owner_token(tok)
             run_intelligence_pipeline(job1, r1, "app_demo", cleanup_after=False)
             run_intelligence_pipeline(job2, r2, "other", cleanup_after=False)
 
-            client = TestClient(app)
+            client = TestClient(app, headers={"X-MinusOne-Client-Token": tok})
             captured_contexts: list[str] = []
 
             def fake_gemini(question: str, context: str):
@@ -146,8 +150,10 @@ class AIIntelligenceTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             repo_dir = _build_multi_file_repo(Path(tmp))
             job = create_job("app_demo")
+            tok = "test-ai-client-token-123456"
+            job.owner_token_hash = hash_owner_token(tok)
             run_intelligence_pipeline(job, repo_dir, "app_demo", cleanup_after=False)
-            client = TestClient(app)
+            client = TestClient(app, headers={"X-MinusOne-Client-Token": tok})
 
             # OpenAI provider path
             with patch.dict(os.environ, {"GEMINI_API_KEY": "", "OPENAI_API_KEY": "sk-test"}, clear=False):

@@ -15,7 +15,7 @@ except ImportError:
     pass
 
 from app.routers import ai, analysis, dataflow, files, insights, intelligence, navigation, sessions, simplification, upload, workflows
-from app.services.repo_loader import MAX_UPLOAD_BYTES, MAX_UPLOAD_MB
+from app.services.repo_loader import MAX_UPLOAD_BYTES, MAX_UPLOAD_MB, cleanup_stale_temp_repos
 
 
 MULTIPART_OVERHEAD_BYTES = 5 * 1024 * 1024
@@ -109,106 +109,155 @@ class RequestBodyLimitMiddleware:
         await self.app(scope, limited_receive, send)
 
 
-app = FastAPI(
-    title="MinusOne",
-    description="Interactive Code Intelligence Platform – repository architecture, dependency, and knowledge graph analyzer",
-)
-
-app.add_middleware(RequestBodyLimitMiddleware, max_bytes=MAX_REQUEST_BYTES)
+_DEV_ENVS = frozenset({"development", "dev", "local"})
 
 
-@app.exception_handler(RequestBodyTooLarge)
-async def request_body_too_large(_request: Request, _exc: RequestBodyTooLarge):
-    return JSONResponse(
-        status_code=413,
-        content={
-            "detail": (
-                f"Request body exceeds the {MAX_REQUEST_MB} MB limit "
-                f"(maximum ZIP upload is {MAX_UPLOAD_MB} MB)."
-            )
-        },
+def _docs_enabled() -> bool:
+    """Enable interactive API docs only in explicit local/development environments."""
+    env = (os.getenv("MINUSONE_ENV") or os.getenv("ENVIRONMENT") or "production").strip().lower()
+    if env not in _DEV_ENVS:
+        return False
+    explicit = os.getenv("MINUSONE_ENABLE_DOCS", "").strip().lower()
+    if explicit in {"0", "false", "no", "off"}:
+        return False
+    return True
+
+
+def create_app() -> FastAPI:
+    try:
+        cleanup_stale_temp_repos()
+    except Exception:
+        pass
+    expose_docs = _docs_enabled()
+    application = FastAPI(
+        title="MinusOne",
+        description="Interactive Code Intelligence Platform – repository architecture, dependency, and knowledge graph analyzer",
+        docs_url="/docs" if expose_docs else None,
+        redoc_url="/redoc" if expose_docs else None,
+        openapi_url="/openapi.json" if expose_docs else None,
     )
+    application.add_middleware(RequestBodyLimitMiddleware, max_bytes=MAX_REQUEST_BYTES)
 
-
-allowed_origins = [
-    origin.strip()
-    for origin in os.getenv(
-        "MINUSONE_CORS_ORIGINS",
-        os.getenv(
-            "CODEATLAS_CORS_ORIGINS",
-            "http://localhost:5173,http://localhost:3000",
-        ),
-    ).split(",")
-    if origin.strip()
-]
-allowed_origin_regex = os.getenv("MINUSONE_CORS_ORIGIN_REGEX", "").strip() or None
-
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=allowed_origins,
-    allow_origin_regex=allowed_origin_regex,
-    allow_credentials=False,
-    allow_methods=["GET", "POST", "DELETE", "OPTIONS"],
-    allow_headers=["Content-Type", "X-MinusOne-Client-Token"],
-)
-
-
-@app.middleware("http")
-async def request_guards(request: Request, call_next):
-    if (
-        (request.url.path.startswith("/api/upload") or request.url.path.startswith("/api/intelligence/upload"))
-        and request.method == "POST"
-    ):
-        client_host = request.client.host if request.client else "unknown"
-        now = time.monotonic()
-        count, reset = _request_buckets.get(
-            client_host, (0, now + RATE_WINDOW_SECONDS)
+    @application.exception_handler(RequestBodyTooLarge)
+    async def request_body_too_large(_request: Request, _exc: RequestBodyTooLarge):
+        return JSONResponse(
+            status_code=413,
+            content={
+                "detail": (
+                    f"Request body exceeds the {MAX_REQUEST_MB} MB limit "
+                    f"(maximum ZIP upload is {MAX_UPLOAD_MB} MB)."
+                )
+            },
         )
-        if now >= reset:
-            count, reset = 0, now + RATE_WINDOW_SECONDS
-        count += 1
-        _request_buckets.pop(client_host, None)
-        _request_buckets[client_host] = (count, reset)
-        while len(_request_buckets) > 4096:
-            _request_buckets.popitem(last=False)
 
-        if count > MAX_UPLOADS_PER_MINUTE:
-            return JSONResponse(
-                status_code=429,
-                content={"detail": "Upload rate limit exceeded. Try again shortly."},
-                headers={"Retry-After": str(max(1, int(reset - now)))},
+    application.add_middleware(
+        CORSMiddleware,
+        allow_origins=_resolve_cors_origins(),
+        allow_origin_regex=_resolve_cors_origin_regex(),
+        allow_credentials=False,
+        allow_methods=["GET", "POST", "DELETE", "OPTIONS"],
+        allow_headers=["Content-Type", "X-MinusOne-Client-Token"],
+    )
+
+    @application.middleware("http")
+    async def request_guards(request: Request, call_next):
+        if (
+            (request.url.path.startswith("/api/upload") or request.url.path.startswith("/api/intelligence/upload"))
+            and request.method == "POST"
+        ):
+            client_host = request.client.host if request.client else "unknown"
+            now = time.monotonic()
+            count, reset = _request_buckets.get(
+                client_host, (0, now + RATE_WINDOW_SECONDS)
+            )
+            if now >= reset:
+                count, reset = 0, now + RATE_WINDOW_SECONDS
+            count += 1
+            _request_buckets.pop(client_host, None)
+            _request_buckets[client_host] = (count, reset)
+            while len(_request_buckets) > 4096:
+                _request_buckets.popitem(last=False)
+
+            if count > MAX_UPLOADS_PER_MINUTE:
+                return JSONResponse(
+                    status_code=429,
+                    content={"detail": "Upload rate limit exceeded. Try again shortly."},
+                    headers={"Retry-After": str(max(1, int(reset - now)))},
+                )
+
+        return await call_next(request)
+
+    @application.middleware("http")
+    async def security_headers(request: Request, call_next):
+        response = await call_next(request)
+        response.headers.setdefault("X-Content-Type-Options", "nosniff")
+        response.headers.setdefault("X-Frame-Options", "DENY")
+        response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+        response.headers.setdefault(
+            "Permissions-Policy",
+            "camera=(), microphone=(), geolocation=()",
+        )
+        response.headers.setdefault("Cache-Control", "no-store")
+        response.headers.setdefault("Cross-Origin-Opener-Policy", "same-origin")
+        response.headers.setdefault("Cross-Origin-Resource-Policy", "cross-origin")
+
+        is_dev_docs = expose_docs and request.url.path in {"/docs", "/redoc", "/openapi.json"}
+        if not is_dev_docs:
+            response.headers.setdefault(
+                "Content-Security-Policy",
+                "default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
             )
 
-    return await call_next(request)
+        env = (os.getenv("MINUSONE_ENV") or os.getenv("ENVIRONMENT") or "production").strip().lower()
+        forwarded_proto = (
+            request.headers.get("x-forwarded-proto", "").split(",")[0].strip().lower()
+        )
+        is_https = request.url.scheme == "https" or forwarded_proto == "https"
+        if env not in _DEV_ENVS and is_https:
+            response.headers.setdefault(
+                "Strict-Transport-Security",
+                "max-age=31536000",
+            )
+
+        return response
+
+    application.include_router(upload.router, prefix="/api")
+    application.include_router(intelligence.router, prefix="/api")
+    application.include_router(analysis.router, prefix="/api")
+    application.include_router(files.router, prefix="/api")
+    application.include_router(ai.router, prefix="/api")
+    application.include_router(insights.router, prefix="/api")
+    application.include_router(workflows.router, prefix="/api")
+    application.include_router(navigation.router, prefix="/api")
+    application.include_router(simplification.router, prefix="/api")
+    application.include_router(dataflow.router, prefix="/api")
+    application.include_router(sessions.router, prefix="/api")
+
+    @application.get("/api/health")
+    def health():
+        return {"status": "ok"}
+
+    return application
 
 
-@app.middleware("http")
-async def security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers.setdefault("X-Content-Type-Options", "nosniff")
-    response.headers.setdefault("X-Frame-Options", "DENY")
-    response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
-    response.headers.setdefault(
-        "Permissions-Policy",
-        "camera=(), microphone=(), geolocation=()",
-    )
-    response.headers.setdefault("Cache-Control", "no-store")
-    return response
+def _resolve_cors_origins() -> list[str]:
+    explicit = os.getenv("MINUSONE_CORS_ORIGINS")
+    if explicit is None:
+        explicit = os.getenv("CODEATLAS_CORS_ORIGINS")
+    if explicit is not None:
+        return [origin.strip() for origin in explicit.split(",") if origin.strip()]
+
+    env = (os.getenv("MINUSONE_ENV") or os.getenv("ENVIRONMENT") or "production").strip().lower()
+    if env in _DEV_ENVS:
+        return ["http://localhost:5173", "http://localhost:3000"]
+    return []
 
 
-app.include_router(upload.router, prefix="/api")
-app.include_router(intelligence.router, prefix="/api")
-app.include_router(analysis.router, prefix="/api")
-app.include_router(files.router, prefix="/api")
-app.include_router(ai.router, prefix="/api")
-app.include_router(insights.router, prefix="/api")
-app.include_router(workflows.router, prefix="/api")
-app.include_router(navigation.router, prefix="/api")
-app.include_router(simplification.router, prefix="/api")
-app.include_router(dataflow.router, prefix="/api")
-app.include_router(sessions.router, prefix="/api")
+def _resolve_cors_origin_regex() -> str | None:
+    return os.getenv("MINUSONE_CORS_ORIGIN_REGEX", "").strip() or None
 
 
-@app.get("/api/health")
-def health():
-    return {"status": "ok"}
+allowed_origins = _resolve_cors_origins()
+allowed_origin_regex = _resolve_cors_origin_regex()
+
+app = create_app()

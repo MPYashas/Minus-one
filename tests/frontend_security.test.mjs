@@ -279,3 +279,210 @@ test("highlightCode supports Go, Rust, and C# keywords, attributes, comments, an
   assert.ok(csLines[2].some((t) => t.text === "sealed" && t.cls === "kw"));
   assert.ok(csLines[3].some((t) => t.text === "async" && t.cls === "kw"));
 });
+
+test("api.js getClientToken uses CSPRNG only, has no static fallback, and fails closed without crypto", () => {
+  const apiSrc = fs.readFileSync(new URL("../src/api.js", import.meta.url), "utf8");
+  assert.doesNotMatch(apiSrc, /minusone-ephemeral-client-token/);
+  assert.doesNotMatch(apiSrc, /Math\.random/);
+  assert.match(apiSrc, /cryptoApi\.getRandomValues/);
+  assert.match(apiSrc, /Secure session creation is unavailable/);
+  assert.match(apiSrc, /ephemeralClientToken/);
+});
+
+async function loadApiModuleWithMocks({ windowMock, cryptoMock, fetchMock }) {
+  const raw = fs.readFileSync(new URL("../src/api.js", import.meta.url), "utf8");
+  const patched = raw.replace(/import\.meta\.env\.VITE_API_URL/g, '""');
+  const prevWindow = globalThis.window;
+  const prevFetch = globalThis.fetch;
+  const origCryptoDesc = Object.getOwnPropertyDescriptor(globalThis, "crypto");
+
+  globalThis.window = windowMock;
+  globalThis.fetch = fetchMock;
+  if (cryptoMock !== undefined) {
+    Object.defineProperty(globalThis, "crypto", {
+      value: cryptoMock,
+      configurable: true,
+      writable: true,
+    });
+  }
+
+  const dataUrl = `data:text/javascript;base64,${Buffer.from(patched, "utf8").toString("base64")}`;
+  const mod = await import(dataUrl);
+
+  return {
+    mod,
+    restore() {
+      if (prevWindow === undefined) delete globalThis.window;
+      else globalThis.window = prevWindow;
+      if (prevFetch === undefined) delete globalThis.fetch;
+      else globalThis.fetch = prevFetch;
+      if (origCryptoDesc) Object.defineProperty(globalThis, "crypto", origCryptoDesc);
+    },
+  };
+}
+
+test("api.js clearClientToken removes localStorage token, clears ephemeral token, and generates fresh token on next call", async () => {
+  const storage = new Map();
+  const windowMock = {
+    localStorage: {
+      getItem: (k) => (storage.has(k) ? storage.get(k) : null),
+      setItem: (k, v) => storage.set(k, String(v)),
+      removeItem: (k) => storage.delete(k),
+    },
+    setTimeout,
+    clearTimeout,
+  };
+  const { mod, restore } = await loadApiModuleWithMocks({
+    windowMock,
+    fetchMock: async () => ({ ok: true, json: async () => ({}) }),
+  });
+
+  try {
+    const t1 = mod.getClientToken();
+    assert.match(t1, /^[0-9a-f]{36}$/);
+    assert.equal(storage.get("minusone_client_token"), t1);
+
+    // clearClientToken removes localStorage entry and does NOT generate a replacement token
+    mod.clearClientToken();
+    assert.equal(storage.has("minusone_client_token"), false);
+
+    // Next getClientToken generates a fresh distinct token
+    const t2 = mod.getClientToken();
+    assert.match(t2, /^[0-9a-f]{36}$/);
+    assert.notEqual(t2, t1);
+    assert.equal(storage.get("minusone_client_token"), t2);
+  } finally {
+    restore();
+  }
+});
+
+test("api.js clearClientToken clears ephemeral fallback and handles localStorage errors safely", async () => {
+  const throwingStorage = {
+    getItem() {
+      throw new Error("storage disabled");
+    },
+    setItem() {
+      throw new Error("storage disabled");
+    },
+    removeItem() {
+      throw new Error("storage disabled");
+    },
+  };
+  const windowMock = {
+    localStorage: throwingStorage,
+    setTimeout,
+    clearTimeout,
+  };
+  const { mod, restore } = await loadApiModuleWithMocks({
+    windowMock,
+    fetchMock: async () => ({ ok: true, json: async () => ({}) }),
+  });
+
+  try {
+    const eph1 = mod.getClientToken();
+    assert.equal(mod.getClientToken(), eph1);
+
+    // Must not throw when localStorage.removeItem throws
+    mod.clearClientToken();
+
+    const eph2 = mod.getClientToken();
+    assert.match(eph2, /^[0-9a-f]{36}$/);
+    assert.notEqual(eph2, eph1);
+  } finally {
+    restore();
+  }
+});
+
+test("api.js attaches X-MinusOne-Client-Token on request, session, upload, and SSE paths without redundancy", async () => {
+  const calls = [];
+  const storage = new Map([["minusone_client_token", "abcd1234abcd1234abcd1234abcd1234abcd"]]);
+  const windowMock = {
+    localStorage: {
+      getItem: (k) => (storage.has(k) ? storage.get(k) : null),
+      setItem: (k, v) => storage.set(k, String(v)),
+      removeItem: (k) => storage.delete(k),
+    },
+    setTimeout,
+    clearTimeout,
+  };
+  const fetchMock = async (url, opts) => {
+    calls.push({ url, opts });
+    return { ok: true, json: async () => ({ sessions: [] }) };
+  };
+  const { mod, restore } = await loadApiModuleWithMocks({ windowMock, fetchMock });
+
+  try {
+    await mod.listSavedSessions();
+    await mod.restoreSavedSession("sess_1");
+    await mod.deleteSavedSession("sess_1");
+    assert.equal(calls.length, 3);
+    for (const c of calls) {
+      assert.equal(c.opts.headers["X-MinusOne-Client-Token"], "abcd1234abcd1234abcd1234abcd1234abcd");
+      assert.doesNotMatch(c.url, /abcd1234/);
+    }
+  } finally {
+    restore();
+  }
+
+  const apiSrc = fs.readFileSync(new URL("../src/api.js", import.meta.url), "utf8");
+  assert.match(apiSrc, /subscribeIntelligenceEvents[\s\S]*?"X-MinusOne-Client-Token": getClientToken\(\)/);
+  assert.match(apiSrc, /uploadRepo[\s\S]*?xhr\.setRequestHeader\("X-MinusOne-Client-Token", getClientToken\(\)\)/);
+  assert.match(apiSrc, /startIntelligenceUpload[\s\S]*?xhr\.setRequestHeader\("X-MinusOne-Client-Token", getClientToken\(\)\)/);
+});
+
+test("Saved Sessions UI implements Reset Browser Identity confirmation and state reset", () => {
+  const uploadFormSrc = fs.readFileSync(new URL("../src/components/UploadForm.jsx", import.meta.url), "utf8");
+  const appSrc = fs.readFileSync(new URL("../src/App.jsx", import.meta.url), "utf8");
+
+  assert.match(uploadFormSrc, /Reset Browser Identity/);
+  assert.match(uploadFormSrc, /This browser will receive a new identity\./);
+  assert.match(uploadFormSrc, /Previously saved repositories associated with the old identity will no longer appear\./);
+  assert.match(uploadFormSrc, /Clearing the token does NOT revoke the old token server-side\./);
+
+  assert.match(appSrc, /clearClientToken\(\)/);
+  assert.match(appSrc, /minusone_active_session_id/);
+  assert.match(appSrc, /listSavedSessions\(\)/);
+});
+
+test("render.yaml configures frontend security headers and strict CSP for minus-one-web", () => {
+  const renderYaml = fs.readFileSync(new URL("../render.yaml", import.meta.url), "utf8");
+
+  for (const requiredHeader of [
+    "name: Content-Security-Policy",
+    "name: X-Content-Type-Options",
+    "value: nosniff",
+    "name: X-Frame-Options",
+    "value: DENY",
+    "name: Referrer-Policy",
+    "value: strict-origin-when-cross-origin",
+    "name: Permissions-Policy",
+    "value: camera=(), microphone=(), geolocation=()",
+    "name: Strict-Transport-Security",
+    "value: max-age=31536000",
+    "name: Cross-Origin-Opener-Policy",
+    "value: same-origin",
+  ]) {
+    assert.ok(renderYaml.includes(requiredHeader), `Missing ${requiredHeader} in render.yaml`);
+  }
+
+  const cspMatch = renderYaml.match(/name:\s*Content-Security-Policy\s*\r?\n\s*value:\s*(.+)/);
+  assert.ok(cspMatch, "Expected Content-Security-Policy value in render.yaml");
+  const csp = cspMatch[1].trim();
+
+  assert.match(csp, /default-src 'self'/);
+  assert.match(csp, /script-src 'self';/);
+  assert.doesNotMatch(csp, /script-src[^;]*'unsafe-inline'/);
+  assert.doesNotMatch(csp, /'unsafe-eval'/);
+  assert.match(csp, /style-src 'self' 'unsafe-inline' https:\/\/fonts\.googleapis\.com/);
+  assert.match(csp, /img-src 'self' data: blob:/);
+  assert.match(csp, /font-src 'self' https:\/\/fonts\.gstatic\.com data:/);
+  assert.match(csp, /connect-src 'self' https:\/\/minus-one-api-ybj2\.onrender\.com;/);
+  assert.doesNotMatch(csp, /localhost/);
+  assert.doesNotMatch(csp, /\*\.onrender\.com/);
+  assert.match(csp, /object-src 'none'/);
+  assert.match(csp, /base-uri 'self'/);
+  assert.match(csp, /frame-ancestors 'none'/);
+  assert.match(csp, /form-action 'self'/);
+  assert.match(csp, /worker-src 'self'/);
+  assert.match(csp, /upgrade-insecure-requests/);
+});

@@ -28,7 +28,12 @@ def _serialized_size(result: Any) -> int:
     return len(payload.encode("utf-8"))
 
 
-def save_session(session_id: str, result: Any) -> None:
+def save_session(
+    session_id: str,
+    result: Any,
+    *,
+    owner_token_hash: str | None = None,
+) -> None:
     global _total_bytes
 
     if not session_id or len(session_id) > 100:
@@ -58,6 +63,7 @@ def save_session(session_id: str, result: Any) -> None:
             "created_at": now,
             "result": result,
             "size": size,
+            "owner_token_hash": owner_token_hash or "",
         }
         _total_bytes += size
 
@@ -71,6 +77,16 @@ def get_session(session_id: str) -> Any | None:
             return None
         sessions.move_to_end(session_id)
         return item["result"]
+
+
+def get_session_owner_hash(session_id: str) -> str | None:
+    now = time.monotonic()
+    with _lock:
+        _prune(now)
+        item = sessions.get(session_id)
+        if item is None:
+            return None
+        return item.get("owner_token_hash") or None
 
 
 def _prune(now: float) -> None:

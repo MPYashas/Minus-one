@@ -101,12 +101,14 @@ def test_cpp_regression_namespaces_macros_and_full_pipeline_integration(tmp_path
 
     # 7. Change Impact & Source Navigation & Repository-Aware AI
     sid = f"audit-{tmp_path.name}"
-    store.save_session(sid, res)
+    from app.services.session_persistence import hash_owner_token
+    tok = "test-cpp-audit-token-123456"
+    store.save_session(sid, res, owner_token_hash=hash_owner_token(tok))
     source_store.save_sources(sid, pr.sources, pr.file_index)
     impact = build_impact_index(res)
     assert isinstance(impact, dict)
 
-    client = TestClient(app)
+    client = TestClient(app, headers={"X-MinusOne-Client-Token": tok})
     imp_res = client.post(f"/api/insights/{sid}/impact", json={"node_id": "include/engine.hpp"})
     assert imp_res.status_code == 200
     assert any(item["id"] == "src/engine.cpp" for item in imp_res.json()["affected_by_change"])

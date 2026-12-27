@@ -10,32 +10,66 @@ const BASE_URL =
 const DEFAULT_TIMEOUT_MS = 150_000;
 const UPLOAD_TIMEOUT_MS = 300_000;
 const CLIENT_TOKEN_KEY = "minusone_client_token";
+let ephemeralClientToken = null;
+
+function generateSecureToken() {
+  const cryptoApi = typeof globalThis !== "undefined" ? globalThis.crypto : undefined;
+  if (!cryptoApi || typeof cryptoApi.getRandomValues !== "function") {
+    throw new Error(
+      "Secure session creation is unavailable in this browser because a cryptographic random generator is missing.",
+    );
+  }
+  const arr = new Uint8Array(18);
+  cryptoApi.getRandomValues(arr);
+  return Array.from(arr, (b) => b.toString(16).padStart(2, "0")).join("");
+}
 
 export function getClientToken() {
   try {
-    if (typeof window === "undefined" || !window.localStorage) {
-      return "minusone-ephemeral-client-token";
+    if (typeof window !== "undefined" && window.localStorage) {
+      const existing = window.localStorage.getItem(CLIENT_TOKEN_KEY);
+      if (existing && /^[A-Za-z0-9_.-]{16,128}$/.test(existing)) {
+        return existing;
+      }
+      const created = generateSecureToken();
+      window.localStorage.setItem(CLIENT_TOKEN_KEY, created);
+      return created;
     }
-    let token = window.localStorage.getItem(CLIENT_TOKEN_KEY);
-    if (!token || token.length < 16) {
-      const arr = new Uint8Array(18);
-      window.crypto?.getRandomValues?.(arr);
-      token = Array.from(arr, (b) => b.toString(16).padStart(2, "0")).join("") || `mo_${Date.now()}_${Math.random().toString(36).slice(2)}`;
-      window.localStorage.setItem(CLIENT_TOKEN_KEY, token);
+  } catch (err) {
+    if (err?.message?.includes("Secure session creation is unavailable")) {
+      throw err;
     }
-    return token;
+  }
+
+  if (!ephemeralClientToken) {
+    ephemeralClientToken = generateSecureToken();
+  }
+  return ephemeralClientToken;
+}
+
+export function clearClientToken() {
+  ephemeralClientToken = null;
+  try {
+    if (typeof window !== "undefined" && window.localStorage) {
+      window.localStorage.removeItem(CLIENT_TOKEN_KEY);
+    }
   } catch {
-    return "minusone-ephemeral-client-token";
+    // Ignore localStorage access/removal errors safely
   }
 }
 
 async function request(path, options = {}, timeoutMs = DEFAULT_TIMEOUT_MS) {
   const controller = new AbortController();
   const timer = window.setTimeout(() => controller.abort(), timeoutMs);
+  const headers = {
+    "X-MinusOne-Client-Token": getClientToken(),
+    ...(options.headers || {}),
+  };
 
   try {
     const res = await fetch(`${BASE_URL}${path}`, {
       ...options,
+      headers,
       signal: controller.signal,
     });
 
@@ -70,6 +104,7 @@ export async function uploadRepo(file, { onUploadProgress } = {}) {
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();
     xhr.open("POST", `${BASE_URL}/api/upload`);
+    xhr.setRequestHeader("X-MinusOne-Client-Token", getClientToken());
     xhr.timeout = UPLOAD_TIMEOUT_MS;
 
     xhr.upload.onprogress = (event) => {
@@ -127,7 +162,6 @@ export async function startIntelligenceUpload(file, { onUploadProgress } = {}) {
       "/api/intelligence/upload",
       {
         method: "POST",
-        headers: { "X-MinusOne-Client-Token": getClientToken() },
         body: formData,
       },
       UPLOAD_TIMEOUT_MS,
@@ -183,7 +217,6 @@ export async function startIntelligenceGithub(url) {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
-      "X-MinusOne-Client-Token": getClientToken(),
     },
     body: JSON.stringify({ github_url: url }),
   });
@@ -215,34 +248,65 @@ const INTELLIGENCE_EVENT_TYPES = [
 
 export function subscribeIntelligenceEvents(analysisId, { onEvent, onError } = {}) {
   const url = `${BASE_URL}/api/intelligence/${encodeURIComponent(analysisId)}/events`;
-  const source = new EventSource(url);
+  const controller = new AbortController();
   const seen = new Set();
 
-  const handle = (rawEvent) => {
+  const handle = (rawData) => {
     try {
-      const parsed = JSON.parse(rawEvent.data || "{}");
+      const parsed = JSON.parse(rawData || "{}");
       const key = parsed.event_id || parsed.seq;
       if (key != null && seen.has(key)) return;
       if (key != null) seen.add(key);
       onEvent?.(parsed);
       if (parsed.event_type === "analysis_completed" || parsed.event_type === "analysis_failed") {
-        source.close();
+        controller.abort();
       }
     } catch {
       // Ignore malformed keepalive frames
     }
   };
 
-  for (const type of INTELLIGENCE_EVENT_TYPES) {
-    source.addEventListener(type, handle);
-  }
-  source.onmessage = handle;
-  source.onerror = (err) => {
-    onError?.(err);
-  };
+  (async () => {
+    try {
+      const res = await fetch(url, {
+        headers: {
+          Accept: "text/event-stream",
+          "X-MinusOne-Client-Token": getClientToken(),
+        },
+        signal: controller.signal,
+      });
+      if (!res.ok || !res.body) {
+        onError?.(new Error(`SSE stream failed (${res.status})`));
+        return;
+      }
+      const reader = res.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = "";
+      while (true) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+        const frames = buffer.split("\n\n");
+        buffer = frames.pop() || "";
+        for (const frame of frames) {
+          const dataLines = frame
+            .split(/\r?\n/)
+            .filter((line) => line.startsWith("data:"))
+            .map((line) => line.slice(5).trimStart());
+          if (dataLines.length > 0) {
+            handle(dataLines.join("\n"));
+          }
+        }
+      }
+    } catch (err) {
+      if (err?.name !== "AbortError") {
+        onError?.(err);
+      }
+    }
+  })();
 
   return () => {
-    source.close();
+    controller.abort();
   };
 }
 
@@ -393,20 +457,13 @@ export async function getDataflowJourney(
 }
 
 export async function listSavedSessions() {
-  return request(
-    "/api/sessions",
-    { headers: { "X-MinusOne-Client-Token": getClientToken() } },
-    15_000,
-  );
+  return request("/api/sessions", {}, 15_000);
 }
 
 export async function restoreSavedSession(sessionId) {
   return request(
     `/api/sessions/${encodeURIComponent(sessionId)}/restore`,
-    {
-      method: "POST",
-      headers: { "X-MinusOne-Client-Token": getClientToken() },
-    },
+    { method: "POST" },
     45_000,
   );
 }
@@ -414,10 +471,7 @@ export async function restoreSavedSession(sessionId) {
 export async function deleteSavedSession(sessionId) {
   return request(
     `/api/sessions/${encodeURIComponent(sessionId)}`,
-    {
-      method: "DELETE",
-      headers: { "X-MinusOne-Client-Token": getClientToken() },
-    },
+    { method: "DELETE" },
     15_000,
   );
 }

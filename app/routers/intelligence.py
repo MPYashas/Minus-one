@@ -14,7 +14,7 @@ import shutil
 from pathlib import Path
 from typing import Any
 
-from fastapi import APIRouter, File, Header, HTTPException, Query, UploadFile
+from fastapi import APIRouter, Depends, File, Header, HTTPException, Query, UploadFile
 from fastapi.responses import StreamingResponse
 from starlette.concurrency import run_in_threadpool
 
@@ -27,8 +27,13 @@ from app.services.intelligence_events import (
     subscribe,
     unsubscribe,
 )
-from app.services.intelligence_orchestrator import run_intelligence_pipeline
+from app.services.intelligence_orchestrator import (
+    run_intelligence_pipeline,
+    sanitize_client_error,
+)
 from app.services.repo_loader import cleanup_repository, load_from_github, load_from_zip
+from app.services.session_auth import require_client_token, verify_job_ownership
+from app.services.session_persistence import hash_owner_token
 
 router = APIRouter()
 
@@ -50,6 +55,8 @@ async def _run_job_in_background(job, repo_path: Path, repo_label: str) -> None:
     except Exception:
         # Failure event is already emitted by run_intelligence_pipeline
         pass
+    finally:
+        job.owner_token = None
 
 
 async def _run_github_job_in_background(job, github_url: str, repo_label: str) -> None:
@@ -71,30 +78,38 @@ async def _run_github_job_in_background(job, github_url: str, repo_label: str) -
         )
     except Exception as exc:
         if not job.done:
+            safe_msg = sanitize_client_error(
+                exc,
+                fallback="GitHub repository analysis failed.",
+                operation="github_intelligence_job",
+            )
             emit_event(
                 job,
                 "analysis_failed",
                 stage="FAILED",
-                error=str(exc) or "GitHub repository analysis failed.",
-                message=str(exc) or "GitHub repository analysis failed.",
+                error=safe_msg,
+                message=safe_msg,
             )
         if repo_path is not None:
             owned_root = cleanup_repository(repo_path)
             if owned_root is not None:
                 shutil.rmtree(owned_root, ignore_errors=True)
+    finally:
+        job.owner_token = None
 
 
 @router.post("/intelligence/upload")
 async def start_intelligence_upload(
     file: UploadFile = File(...),
-    x_minusone_client_token: str | None = Header(default=None),
+    client_token: str = Depends(require_client_token),
 ) -> dict[str, Any]:
     repo_path = None
     try:
         repo_label = (file.filename or "repository").removesuffix(".zip")
         repo_path = await load_from_zip(file)
         job = create_job(repo_label)
-        job.owner_token = x_minusone_client_token
+        job.owner_token = client_token
+        job.owner_token_hash = hash_owner_token(client_token)
         job.source_type = "zip"
         job.source_label = file.filename or repo_label
         emit_event(
@@ -123,7 +138,12 @@ async def start_intelligence_upload(
             owned_root = cleanup_repository(repo_path)
             if owned_root is not None:
                 shutil.rmtree(owned_root, ignore_errors=True)
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
+        safe_msg = sanitize_client_error(
+            exc,
+            fallback="Repository upload failed.",
+            operation="intelligence_upload",
+        )
+        raise HTTPException(status_code=400, detail=safe_msg) from exc
     except Exception as exc:
         if repo_path is not None:
             owned_root = cleanup_repository(repo_path)
@@ -137,7 +157,7 @@ async def start_intelligence_upload(
 @router.post("/intelligence/upload/github")
 async def start_intelligence_github(
     request: GithubUrlRequest,
-    x_minusone_client_token: str | None = Header(default=None),
+    client_token: str = Depends(require_client_token),
 ) -> dict[str, Any]:
     github_url = str(request.github_url).strip()
     repo_label = (
@@ -146,7 +166,8 @@ async def start_intelligence_github(
         .removesuffix(".git")
     )
     job = create_job(repo_label)
-    job.owner_token = x_minusone_client_token
+    job.owner_token = client_token
+    job.owner_token_hash = hash_owner_token(client_token)
     job.source_type = "github"
     job.source_label = github_url
     emit_event(
@@ -165,10 +186,12 @@ async def start_intelligence_github(
 
 
 @router.get("/intelligence/{analysis_id}/status")
-async def get_intelligence_status(analysis_id: str) -> dict[str, Any]:
+async def get_intelligence_status(
+    analysis_id: str,
+    client_token: str = Depends(require_client_token),
+) -> dict[str, Any]:
     job = get_job(analysis_id)
-    if job is None:
-        raise HTTPException(status_code=404, detail="Analysis job not found or expired.")
+    verify_job_ownership(job, client_token)
     return job_snapshot(job)
 
 
@@ -177,10 +200,10 @@ async def stream_intelligence_events(
     analysis_id: str,
     after: int = Query(default=0, ge=0),
     last_event_id: str | None = Header(default=None, alias="Last-Event-ID"),
+    client_token: str = Depends(require_client_token),
 ):
     job = get_job(analysis_id)
-    if job is None:
-        raise HTTPException(status_code=404, detail="Analysis job not found or expired.")
+    verify_job_ownership(job, client_token)
 
     effective_after = after
     if last_event_id and ":" in last_event_id:

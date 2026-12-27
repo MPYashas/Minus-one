@@ -8,6 +8,9 @@ from urllib.parse import urlencode
 from app import source_store, store
 from app.main import app
 from app.services.analyzer import analyze
+from app.services.session_persistence import hash_owner_token
+
+_TEST_TOKEN = "test-navigation-client-token-1234"
 
 
 def _asgi_get(path: str, query: dict | None = None) -> tuple[int, dict]:
@@ -25,7 +28,7 @@ def _asgi_get(path: str, query: dict | None = None) -> tuple[int, dict]:
             "path": path,
             "raw_path": path.encode("utf-8"),
             "query_string": qs,
-            "headers": [],
+            "headers": [(b"x-minusone-client-token", _TEST_TOKEN.encode("utf-8"))],
             "client": ("127.0.0.1", 12345),
             "server": ("127.0.0.1", 8000),
         }
@@ -103,7 +106,7 @@ def create_receipt(order):
 
         cls.result, cls.sources, cls.file_index = analyze(cls.repo_dir, repo_name="shop_repo")
         cls.session_id = "55555555-5555-5555-5555-555555555555"
-        store.save_session(cls.session_id, cls.result)
+        store.save_session(cls.session_id, cls.result, owner_token_hash=hash_owner_token(_TEST_TOKEN))
         source_store.save_sources(cls.session_id, cls.sources, cls.file_index)
 
     def test_1_function_map_symbol_resolves_to_exact_source_and_views(self):

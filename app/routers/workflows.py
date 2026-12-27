@@ -7,10 +7,11 @@
 
 from typing import Any
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 from starlette.concurrency import run_in_threadpool
 
 from app import source_store, store, workflow_store
+from app.services.session_auth import require_client_token, verify_session_ownership
 from app.models.schemas import (
     AnalysisResult,
     WorkflowDetail,
@@ -38,7 +39,11 @@ def _get_or_compute_bundle(session_id: str) -> dict[str, Any]:
 
 
 @router.get("/workflows/{session_id}", response_model=WorkflowListResponse)
-async def list_workflows(session_id: str) -> dict[str, Any]:
+async def list_workflows(
+    session_id: str,
+    client_token: str = Depends(require_client_token),
+) -> dict[str, Any]:
+    verify_session_ownership(session_id, client_token)
     bundle = await run_in_threadpool(_get_or_compute_bundle, session_id)
     return {
         "session_id": session_id,
@@ -56,7 +61,12 @@ async def list_workflows(session_id: str) -> dict[str, Any]:
     "/workflows/{session_id}/node/{node_id}",
     response_model=WorkflowNodeDetailResponse,
 )
-async def get_workflow_node(session_id: str, node_id: str) -> dict[str, Any]:
+async def get_workflow_node(
+    session_id: str,
+    node_id: str,
+    client_token: str = Depends(require_client_token),
+) -> dict[str, Any]:
+    verify_session_ownership(session_id, client_token)
     bundle = await run_in_threadpool(_get_or_compute_bundle, session_id)
     found = bundle["node_lookup"].get(node_id)
     if found is None:
@@ -112,7 +122,12 @@ async def get_workflow_node(session_id: str, node_id: str) -> dict[str, Any]:
 
 
 @router.get("/workflows/{session_id}/{workflow_id}", response_model=WorkflowDetail)
-async def get_workflow_detail(session_id: str, workflow_id: str) -> dict[str, Any]:
+async def get_workflow_detail(
+    session_id: str,
+    workflow_id: str,
+    client_token: str = Depends(require_client_token),
+) -> dict[str, Any]:
+    verify_session_ownership(session_id, client_token)
     bundle = await run_in_threadpool(_get_or_compute_bundle, session_id)
     workflow = bundle["workflows_by_id"].get(workflow_id)
     if workflow is None:

@@ -63,9 +63,12 @@ export default function UploadForm({
   restoringSessionId = null,
   onRestoreSession,
   onDeleteSession,
+  onResetBrowserIdentity,
 }) {
   const [mode, setMode] = useState("file"); // "file" | "github"
   const [confirmDeleteId, setConfirmDeleteId] = useState(null);
+  const [confirmResetIdentity, setConfirmResetIdentity] = useState(false);
+  const [isResettingIdentity, setIsResettingIdentity] = useState(false);
   const [selectedSource, setSelectedSource] = useState(null); // { kind: "zip", file } | { kind: "folder", entries, label, count }
   const [githubUrl, setGithubUrl] = useState("");
   const [isDragging, setIsDragging] = useState(false);
@@ -590,13 +593,60 @@ export default function UploadForm({
 
             {savedSessions.length > 0 && (
               <div className="mo-glass-l2 mt-5 w-full rounded-[16px] p-4 sm:p-5">
-                <div className="mb-3 flex items-center justify-between">
+                <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-2 text-xs font-bold tracking-wider text-[#8B949E] uppercase">
                     <Clock className="h-3.5 w-3.5 text-[#2EA09E]" />
                     Recent Repositories ({savedSessions.length})
                     <InfoButton helpId="sessions-feature" />
                   </div>
+                  {onResetBrowserIdentity && !confirmResetIdentity && (
+                    <button
+                      type="button"
+                      onClick={() => setConfirmResetIdentity(true)}
+                      className="cursor-pointer text-[11px] font-medium text-[#6E7681] underline-offset-2 transition-colors hover:text-[#E6EDF3] hover:underline"
+                    >
+                      Reset Browser Identity
+                    </button>
+                  )}
                 </div>
+                {confirmResetIdentity && (
+                  <div className="mb-3 rounded-[10px] border border-amber-500/40 bg-amber-950/30 p-3 text-xs text-[#E6EDF3]">
+                    <p className="font-semibold text-amber-200">Reset Browser Identity?</p>
+                    <ul className="mt-1.5 list-disc space-y-1 pl-4 text-[11px] text-[#C9D1D9]">
+                      <li>This browser will receive a new identity.</li>
+                      <li>Previously saved repositories associated with the old identity will no longer appear.</li>
+                      <li>Clearing the token does NOT revoke the old token server-side.</li>
+                    </ul>
+                    <div className="mt-2.5 flex items-center gap-2">
+                      <button
+                        type="button"
+                        disabled={isResettingIdentity}
+                        onClick={async () => {
+                          setIsResettingIdentity(true);
+                          try {
+                            await onResetBrowserIdentity();
+                            setConfirmResetIdentity(false);
+                          } catch {
+                            // Keep confirmation/error visible on refresh failure
+                          } finally {
+                            setIsResettingIdentity(false);
+                          }
+                        }}
+                        className="cursor-pointer rounded-[8px] border border-amber-500/60 bg-amber-900/60 px-2.5 py-1 text-[11px] font-semibold text-amber-100 hover:bg-amber-900/80 disabled:cursor-not-allowed disabled:opacity-50"
+                      >
+                        {isResettingIdentity ? "Resetting…" : "Confirm Reset"}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={isResettingIdentity}
+                        onClick={() => setConfirmResetIdentity(false)}
+                        className="cursor-pointer rounded-[8px] border border-[#232D3A] bg-[#171E27] px-2.5 py-1 text-[11px] font-semibold text-[#8B949E] hover:text-[#E6EDF3]"
+                      >
+                        Cancel
+                      </button>
+                    </div>
+                  </div>
+                )}
                 <div className="divide-y divide-[#232D3A]">
                   {savedSessions.slice(0, 6).map((sess) => {
                     const isRestoring = restoringSessionId === sess.session_id;

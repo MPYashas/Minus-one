@@ -191,10 +191,12 @@ def test_health_api_backward_compatibility_and_new_fields(tmp_path: Path):
     )
     result, sources, file_index = analyze(tmp_path, repo_name="api-health-repo")
     sid = f"test-health-{tmp_path.name}"
-    store.save_session(sid, result)
+    from app.services.session_persistence import hash_owner_token
+    tok = "test-code-health-token-12345"
+    store.save_session(sid, result, owner_token_hash=hash_owner_token(tok))
     source_store.save_sources(sid, sources, file_index)
 
-    client = TestClient(app)
+    client = TestClient(app, headers={"X-MinusOne-Client-Token": tok})
     res = client.get(f"/api/insights/{sid}/health")
     assert res.status_code == 200
     data = res.json()

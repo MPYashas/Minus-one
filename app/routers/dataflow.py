@@ -7,10 +7,11 @@
 
 from typing import Any
 
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
 from starlette.concurrency import run_in_threadpool
 
 from app import dataflow_store, source_store, store
+from app.services.session_auth import require_client_token, verify_session_ownership
 from app.models.schemas import (
     AnalysisResult,
     DataFlowGraphResponse,
@@ -70,7 +71,11 @@ def _select_graph_scope(
 
 
 @router.get("/dataflow/{session_id}", response_model=DataFlowSummaryResponse)
-async def get_dataflow_summary(session_id: str) -> dict[str, Any]:
+async def get_dataflow_summary(
+    session_id: str,
+    client_token: str = Depends(require_client_token),
+) -> dict[str, Any]:
+    verify_session_ownership(session_id, client_token)
     bundle = await run_in_threadpool(_get_or_compute_bundle, session_id)
     return {
         "session_id": session_id,
@@ -90,7 +95,9 @@ async def get_dataflow_graph(
     scope: str = Query(default="function"),
     function_id: str | None = Query(default=None, max_length=1024),
     file_id: str | None = Query(default=None, max_length=1024),
+    client_token: str = Depends(require_client_token),
 ) -> dict[str, Any]:
+    verify_session_ownership(session_id, client_token)
     if scope not in {"function", "file", "cross_function", "cross_file"}:
         raise HTTPException(status_code=400, detail="Invalid scope. Use function, file, cross_function, or cross_file.")
 
@@ -111,7 +118,9 @@ async def get_dataflow_journey(
     scope: str = Query(default="function"),
     function_id: str | None = Query(default=None, max_length=1024),
     file_id: str | None = Query(default=None, max_length=1024),
+    client_token: str = Depends(require_client_token),
 ) -> dict[str, Any]:
+    verify_session_ownership(session_id, client_token)
     bundle = await run_in_threadpool(_get_or_compute_bundle, session_id)
     node = bundle["node_lookup"].get(node_id)
     if node is None:

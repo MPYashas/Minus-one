@@ -203,7 +203,7 @@ class JsTsAstUpgradeTests(unittest.TestCase):
             self.assertEqual(levels["dataflow"], "approximate")
 
         _request_buckets.clear()
-        client = TestClient(app)
+        client = TestClient(app, headers={"X-MinusOne-Client-Token": "test-js-ts-ast-token-123456"})
         zbytes = _make_zip({
             "package.json": "{\"name\": \"ts-app\"}\n",
             "src/helper.ts": "export function formatName(s: string): string { return s.trim(); }\n",

@@ -10,6 +10,8 @@ services:
     envVars:
       - key: PYTHON_VERSION
         value: "3.12.8"
+      - key: MINUSONE_ENV
+        value: production
       - key: MINUSONE_CORS_ORIGIN_REGEX
         value: ^https://minus-one(-[a-z0-9-]+)?\.onrender\.com$
       - key: MINUSONE_UPLOADS_PER_MINUTE
@@ -25,8 +27,30 @@ services:
   - type: web
     name: minus-one-web
     runtime: static
-    buildCommand: npm install && npm run build
+    buildCommand: npm ci && npm run build
     staticPublishPath: ./dist
+    headers:
+      - path: /*
+        name: Content-Security-Policy
+        value: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; img-src 'self' data: blob:; font-src 'self' https://fonts.gstatic.com data:; connect-src 'self' https://minus-one-api-ybj2.onrender.com; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'; worker-src 'self'; upgrade-insecure-requests;
+      - path: /*
+        name: X-Content-Type-Options
+        value: nosniff
+      - path: /*
+        name: X-Frame-Options
+        value: DENY
+      - path: /*
+        name: Referrer-Policy
+        value: strict-origin-when-cross-origin
+      - path: /*
+        name: Permissions-Policy
+        value: camera=(), microphone=(), geolocation=()
+      - path: /*
+        name: Strict-Transport-Security
+        value: max-age=31536000
+      - path: /*
+        name: Cross-Origin-Opener-Policy
+        value: same-origin
     envVars:
       - key: VITE_API_URL
         fromService:

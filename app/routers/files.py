@@ -11,10 +11,11 @@ uploaded repository can ever be returned.
 import re
 from typing import Any
 
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
 
 from app import source_store, store
 from app.services.analyzer import EXT_LANGUAGE
+from app.services.session_auth import require_client_token, verify_session_ownership
 
 router = APIRouter()
 
@@ -43,7 +44,11 @@ def _require_analysis(session_id: str) -> None:
 
 
 @router.get("/analysis/{session_id}/files")
-def list_files(session_id: str) -> dict[str, Any]:
+def list_files(
+    session_id: str,
+    client_token: str = Depends(require_client_token),
+) -> dict[str, Any]:
+    verify_session_ownership(session_id, client_token)
     _require_analysis(session_id)
 
     index = source_store.get_file_index(session_id)
@@ -71,7 +76,12 @@ def list_files(session_id: str) -> dict[str, Any]:
 
 
 @router.get("/analysis/{session_id}/source")
-def get_source(session_id: str, path: str = Query(min_length=1, max_length=MAX_PATH_CHARS)) -> dict[str, Any]:
+def get_source(
+    session_id: str,
+    path: str = Query(min_length=1, max_length=MAX_PATH_CHARS),
+    client_token: str = Depends(require_client_token),
+) -> dict[str, Any]:
+    verify_session_ownership(session_id, client_token)
     _require_analysis(session_id)
 
     normalized = _normalize_path(path)

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import logging
+import re
 import shutil
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -27,9 +29,60 @@ from app.services.session_persistence import save_persisted_session
 from app.services.simplification_service import build_simplification_index
 from app.services.workflow_analyzer import analyze_workflows
 
+logger = logging.getLogger(__name__)
 
-def _restore_all_stores(session_id: str, bundle: dict[str, Any]) -> None:
-    store.save_session(session_id, bundle["analysis_result"])
+_SAFE_ERROR_PREFIXES = (
+    "Archive contains ",
+    "ZIP ",
+    "Uploaded file is not a valid supported ZIP archive.",
+    "Encrypted ZIP entries are not supported.",
+    "Only public https://github.com/",
+    "Invalid GitHub owner or repository name.",
+    "GitHub repository clone timed out.",
+    "GitHub repository could not be cloned.",
+    "Analysis result is too large to retain.",
+    "No supported source files",
+)
+
+_SENSITIVE_ERROR_RE = re.compile(
+    r"(?:[A-Za-z]:[/\\]|/(?:tmp|var|etc|home|Users|app|usr|opt|mnt|proc|sys|root)/"
+    r"|\\|codeatlas_|sessions\.db|rate_limits\.db|\.minusone_data|artifacts"
+    r"|sqlite|traceback|api[_-]?key|secret|password|authorization|x-minusone-client-token)",
+    re.IGNORECASE,
+)
+
+
+def sanitize_client_error(
+    exc: BaseException,
+    *,
+    fallback: str = "Repository intelligence analysis failed.",
+    operation: str = "repository_analysis",
+) -> str:
+    """Return a safe client-facing error message, stripping internal paths and secrets."""
+    if isinstance(exc, (ValueError, TimeoutError, store.SessionCapacityError)):
+        msg = str(exc).strip()
+        is_repo_size_msg = msg.startswith("Repository '") and "is too large (" in msg
+        if (
+            msg
+            and len(msg) <= 400
+            and "\n" not in msg
+            and "\r" not in msg
+            and not _SENSITIVE_ERROR_RE.search(msg)
+            and (msg.startswith(_SAFE_ERROR_PREFIXES) or is_repo_size_msg)
+        ):
+            return msg
+
+    logger.warning("%s failed (%s)", operation, type(exc).__name__)
+    return fallback
+
+
+def _restore_all_stores(
+    session_id: str,
+    bundle: dict[str, Any],
+    *,
+    owner_token_hash: str | None = None,
+) -> None:
+    store.save_session(session_id, bundle["analysis_result"], owner_token_hash=owner_token_hash)
     source_store.save_sources(session_id, bundle["sources"], bundle["file_index"])
     workflow_store.save_workflows(session_id, bundle["workflows"])
     dataflow_store.save_dataflow(session_id, bundle["dataflow"])
@@ -165,7 +218,7 @@ def run_intelligence_pipeline(
                 message=f"Matched cached fingerprint ({stats['file_count']} files)",
                 stats_updates=stats,
             )
-            _restore_all_stores(job.session_id, cached_bundle)
+            _restore_all_stores(job.session_id, cached_bundle, owner_token_hash=job.owner_token_hash)
             readiness = dict(cached_bundle["workspace_readiness"])
             if job.owner_token:
                 try:
@@ -272,7 +325,7 @@ def run_intelligence_pipeline(
         )
 
         # Save core session & sources before concurrent workspace preloading
-        store.save_session(job.session_id, result)
+        store.save_session(job.session_id, result, owner_token_hash=job.owner_token_hash)
         source_store.save_sources(job.session_id, sources, file_index)
 
         # ── Stage 4: Concurrent precomputation of all remaining workspaces ─
@@ -482,15 +535,21 @@ def run_intelligence_pipeline(
         return full_bundle
 
     except Exception as exc:
+        safe_msg = sanitize_client_error(
+            exc,
+            fallback="Repository intelligence analysis failed.",
+            operation="intelligence_pipeline",
+        )
         emit_event(
             job,
             "analysis_failed",
             stage="FAILED",
-            error=str(exc) or "Repository intelligence analysis failed.",
-            message=str(exc) or "Repository intelligence analysis failed.",
+            error=safe_msg,
+            message=safe_msg,
         )
         raise
     finally:
+        job.owner_token = None
         if cleanup_after and repo_path is not None:
             owned_root = cleanup_repository(repo_path)
             if owned_root is not None:

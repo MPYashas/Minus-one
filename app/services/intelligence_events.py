@@ -58,6 +58,7 @@ class AnalysisJob:
     error: str | None = None
     cache_hit: bool = False
     owner_token: str | None = None
+    owner_token_hash: str = ""
     source_type: str = "zip"
     source_label: str = ""
     events: list[dict[str, Any]] = field(default_factory=list)
