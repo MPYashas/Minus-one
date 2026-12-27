@@ -1,9 +1,13 @@
+import json
+import logging
 import os
 import re
 import shutil
 import stat
 import subprocess
 import tempfile
+import urllib.error
+import urllib.request
 import zipfile
 import zlib
 from pathlib import Path, PurePosixPath, PureWindowsPath
@@ -11,6 +15,7 @@ from pathlib import Path, PurePosixPath, PureWindowsPath
 from fastapi import UploadFile
 from starlette.concurrency import run_in_threadpool
 
+logger = logging.getLogger(__name__)
 
 MAX_UPLOAD_MB = 100
 MAX_UPLOAD_BYTES = MAX_UPLOAD_MB * 1024 * 1024
@@ -18,6 +23,8 @@ MAX_EXTRACTED_BYTES = 250 * 1024 * 1024
 MAX_EXTRACTED_FILES = 5000
 MAX_FILE_BYTES = 2 * 1024 * 1024
 MAX_GITHUB_CLONE_SECONDS = 120
+DEFAULT_MAX_GITHUB_REPO_MB = 250
+GITHUB_METADATA_TIMEOUT_SECONDS = 5.0
 
 GITHUB_RE = re.compile(
     r"^https://github\.com/([A-Za-z0-9_.-]+)/([A-Za-z0-9_.-]+?)(?:\.git)?$"
@@ -124,6 +131,66 @@ def _extract_zip_archive(zip_path: Path, repo_dir: Path) -> Path:
         raise
 
 
+def _max_github_repo_mb() -> int:
+    raw = os.getenv("MINUSONE_MAX_GITHUB_REPO_MB", str(DEFAULT_MAX_GITHUB_REPO_MB)).strip()
+    try:
+        val = int(raw)
+    except (TypeError, ValueError):
+        return DEFAULT_MAX_GITHUB_REPO_MB
+    return max(1, val)
+
+
+def _check_github_repo_size(owner: str, repo: str, *, max_mb: int | None = None) -> None:
+    """Query GitHub REST API for repository size (in KB) before cloning.
+
+    Rejects repositories exceeding ``max_mb`` * 1024 KB. On API failures
+    (403/429 rate limits, 404, network timeouts, or invalid metadata), logs a
+    diagnostic and falls through so existing clone behavior is preserved.
+    """
+    limit_mb = _max_github_repo_mb() if max_mb is None else max(1, int(max_mb))
+    api_url = f"https://api.github.com/repos/{owner}/{repo}"
+    req = urllib.request.Request(
+        api_url,
+        headers={
+            "Accept": "application/vnd.github+json",
+            "User-Agent": "MinusOne-RepoLoader",
+        },
+        method="GET",
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=GITHUB_METADATA_TIMEOUT_SECONDS) as resp:
+            payload = json.loads(resp.read().decode("utf-8", errors="replace"))
+    except urllib.error.HTTPError as exc:
+        if exc.code in (403, 429):
+            logger.warning("GitHub metadata rate-limited (HTTP %s) for %s/%s; proceeding to clone.", exc.code, owner, repo)
+        elif exc.code == 404:
+            logger.warning("GitHub metadata returned 404 for %s/%s; proceeding to clone.", owner, repo)
+        else:
+            logger.warning("GitHub metadata lookup failed (HTTP %s) for %s/%s; proceeding to clone.", exc.code, owner, repo)
+        return
+    except (urllib.error.URLError, TimeoutError, OSError, ValueError) as exc:
+        logger.warning("GitHub metadata lookup unavailable for %s/%s (%s); proceeding to clone.", owner, repo, type(exc).__name__)
+        return
+
+    if not isinstance(payload, dict):
+        logger.warning("Invalid GitHub metadata payload for %s/%s; proceeding to clone.", owner, repo)
+        return
+
+    size_kb = payload.get("size")
+    if isinstance(size_kb, bool) or not isinstance(size_kb, (int, float)) or size_kb < 0:
+        logger.warning("Missing or invalid 'size' in GitHub metadata for %s/%s; proceeding to clone.", owner, repo)
+        return
+
+    limit_kb = limit_mb * 1024
+    if size_kb > limit_kb:
+        size_mb = size_kb / 1024.0
+        raise ValueError(
+            f"Repository '{owner}/{repo}' is too large ({size_mb:.1f} MB) for the current hosted "
+            f"analysis tier (maximum supported: {limit_mb} MB). Exceptionally large repositories are "
+            f"not supported; please use a smaller repository or upload a targeted source ZIP."
+        )
+
+
 def load_from_github(url: str) -> Path:
     """Clone a public GitHub repository with prompts and inherited Git config disabled."""
     clean_url = url.strip().rstrip("/")
@@ -136,6 +203,8 @@ def load_from_github(url: str) -> Path:
     owner, repo = match.groups()
     if owner in {".", ".."} or repo in {".", ".."}:
         raise ValueError("Invalid GitHub owner or repository name.")
+
+    _check_github_repo_size(owner, repo)
 
     tmp_dir = Path(tempfile.mkdtemp(prefix="codeatlas_"))
     (tmp_dir / ".codeatlas-root").touch()
