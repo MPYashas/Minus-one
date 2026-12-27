@@ -725,6 +725,8 @@ def analyze_dataflow(
             by_function[fqn] = fn_built
             non_py_fn_meta[fqn] = {
                 "name": fn_built["name"],
+                "method_name": fn_built.get("method_name") or fn_built["name"],
+                "class_name": fn_built.get("class_name"),
                 "file": fn_built["file"],
                 "line_start": fn_built["line_start"],
                 "line_end": fn_built["line_end"],
@@ -734,6 +736,9 @@ def analyze_dataflow(
                 "confidence": fn_built.get("confidence", "approximate"),
             }
             all_fn_by_short.setdefault(fn_built["name"], []).append(fqn)
+            mname = fn_built.get("method_name")
+            if mname and mname != fn_built["name"]:
+                all_fn_by_short.setdefault(mname, []).append(fqn)
             for n in fn_built["nodes"]:
                 node_lookup[n["id"]] = n
             function_summaries.append({
@@ -822,17 +827,38 @@ def analyze_dataflow(
             node_lookup.setdefault(nid, cross_nodes_map[nid])
         return nid if nid in cross_nodes_map else None
 
-    def _resolve_non_py_callee(caller_file: str, clink: dict[str, Any]) -> tuple[str | None, str]:
+    def _resolve_non_py_callee(caller_fqn: str, caller_file: str, clink: dict[str, Any]) -> tuple[str | None, str]:
         short = clink.get("callee_short") or ""
+        callee_raw = clink.get("callee_name") or ""
         candidates = all_fn_by_short.get(short, [])
         if not candidates:
             return None, "approximate"
+        caller_class = (non_py_fn_meta.get(caller_fqn) or {}).get("class_name")
+        if callee_raw.startswith(("this.", "self.")) and caller_class:
+            same_cls = [
+                c for c in candidates
+                if (non_py_fn_meta.get(c) or {}).get("class_name") == caller_class
+            ]
+            if len(same_cls) == 1:
+                return same_cls[0], clink.get("confidence", "approximate")
+            if not same_cls:
+                return None, "approximate"
+        if "." in callee_raw:
+            prefix = callee_raw.split(".")[-2]
+            cls_match = [
+                c for c in candidates
+                if (non_py_fn_meta.get(c) or {}).get("class_name") == prefix
+            ]
+            if len(cls_match) == 1:
+                return cls_match[0], clink.get("confidence", "approximate")
         same_file = [c for c in candidates if by_function.get(c, {}).get("file") == caller_file]
         if len(same_file) == 1:
             return same_file[0], clink.get("confidence", "approximate")
+        if len(same_file) > 1:
+            return None, "approximate"
         if len(candidates) == 1:
             return candidates[0], clink.get("confidence", "approximate")
-        return candidates[0], "approximate"
+        return None, "approximate"
 
     for caller_fqn, built in by_function.items():
         for clink in built["call_links"]:
@@ -844,7 +870,7 @@ def analyze_dataflow(
                     for idx, kw_name, reads in clink["arg_sources"]
                 ]
             else:
-                callee_fqn, link_conf = _resolve_non_py_callee(built["file"], clink)
+                callee_fqn, link_conf = _resolve_non_py_callee(caller_fqn, built["file"], clink)
                 if not callee_fqn:
                     continue
                 arg_pairs = [

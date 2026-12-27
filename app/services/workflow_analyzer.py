@@ -1418,116 +1418,408 @@ def _score_entry_points(table: _RepoSymbolTable) -> list[tuple[int, str, Functio
     return candidates[:MAX_WORKFLOWS]
 
 
-def _build_js_fallback_workflows(table: _RepoSymbolTable) -> list[dict[str, Any]]:
-    """Provide structural workflow extraction for JS/TS repositories when Python isn't primary."""
+def _build_js_fallback_workflows(
+    table: _RepoSymbolTable,
+    start_index: int = 1,
+) -> list[dict[str, Any]]:
+    """Build Tree-sitter AST-based approximate workflows for JS, JSX, TS, and TSX."""
+    from app.services.js_parser import _parse_tree
+    from app.services.parsers.ts_common import collect_syntax_errors, compact_text, line_span
+
     workflows: list[dict[str, Any]] = []
-    for rel_path in table._js_files[:50]:
+    wf_idx = start_index
+
+    def _param_names(fn_node: Any, src_bytes: bytes) -> list[str]:
+        params_node = fn_node.child_by_field_name("parameters")
+        if params_node is not None:
+            raw = compact_text(params_node, src_bytes, 240).strip("()")
+            if not raw:
+                return []
+            out: list[str] = []
+            for part in raw.split(","):
+                p = part.strip().split("=")[0].strip().split(":")[0].strip()
+                p = p.lstrip(".").strip("{}[] ")
+                if p:
+                    out.append(p)
+            return out
+        single = fn_node.child_by_field_name("parameter")
+        if single is not None:
+            txt = compact_text(single, src_bytes, 64)
+            return [txt] if txt else []
+        return []
+
+    def _collect_js_functions(root: Any, src_bytes: bytes) -> list[dict[str, Any]]:
+        collected: list[dict[str, Any]] = []
+        seen_keys: set[tuple[int, str]] = set()
+
+        def _visit(node: Any, class_name: str | None = None) -> None:
+            if len(collected) >= 32:
+                return
+            ntype = node.type
+
+            if ntype in ("class_declaration", "class"):
+                cname_node = node.child_by_field_name("name")
+                cname = compact_text(cname_node, src_bytes, 80) if cname_node else class_name
+                body = node.child_by_field_name("body")
+                if body is not None:
+                    for ch in body.children:
+                        _visit(ch, cname)
+                return
+
+            if ntype in ("function_declaration", "generator_function_declaration"):
+                name_node = node.child_by_field_name("name")
+                fname = compact_text(name_node, src_bytes, 80) if name_node else "default"
+                ls, le = line_span(node)
+                key = (ls, fname)
+                if key not in seen_keys:
+                    seen_keys.add(key)
+                    collected.append({
+                        "name": fname,
+                        "class_name": None,
+                        "node": node,
+                        "body": node.child_by_field_name("body"),
+                        "params": _param_names(node, src_bytes),
+                        "line_start": ls,
+                        "line_end": le,
+                    })
+                body = node.child_by_field_name("body")
+                if body is not None:
+                    for ch in body.children:
+                        _visit(ch, None)
+                return
+
+            if ntype == "method_definition":
+                name_node = node.child_by_field_name("name")
+                mname = compact_text(name_node, src_bytes, 80) if name_node else "method"
+                ls, le = line_span(node)
+                disp = f"{class_name}.{mname}" if class_name else mname
+                key = (ls, disp)
+                if key not in seen_keys:
+                    seen_keys.add(key)
+                    collected.append({
+                        "name": mname,
+                        "class_name": class_name,
+                        "node": node,
+                        "body": node.child_by_field_name("body"),
+                        "params": _param_names(node, src_bytes),
+                        "line_start": ls,
+                        "line_end": le,
+                    })
+                return
+
+            if ntype == "variable_declarator":
+                name_node = node.child_by_field_name("name")
+                val_node = node.child_by_field_name("value")
+                if name_node is not None and val_node is not None and val_node.type in (
+                    "arrow_function", "function_expression", "function", "generator_function"
+                ):
+                    fname = compact_text(name_node, src_bytes, 80)
+                    ls, le = line_span(val_node)
+                    key = (ls, fname)
+                    if key not in seen_keys:
+                        seen_keys.add(key)
+                        collected.append({
+                            "name": fname,
+                            "class_name": class_name,
+                            "node": val_node,
+                            "body": val_node.child_by_field_name("body"),
+                            "params": _param_names(val_node, src_bytes),
+                            "line_start": ls,
+                            "line_end": le,
+                        })
+                    body = val_node.child_by_field_name("body")
+                    if body is not None:
+                        for ch in body.children:
+                            _visit(ch, None)
+                    return
+
+            if ntype == "export_statement":
+                for ch in node.children:
+                    if ch.type in ("arrow_function", "function_expression", "function"):
+                        ls, le = line_span(ch)
+                        key = (ls, "default")
+                        if key not in seen_keys:
+                            seen_keys.add(key)
+                            collected.append({
+                                "name": "default",
+                                "class_name": None,
+                                "node": ch,
+                                "body": ch.child_by_field_name("body"),
+                                "params": _param_names(ch, src_bytes),
+                                "line_start": ls,
+                                "line_end": le,
+                            })
+                        return
+                    _visit(ch, class_name)
+                return
+
+            for ch in node.children:
+                _visit(ch, class_name)
+
+        _visit(root)
+        return collected
+
+    for rel_path in sorted(table._js_files)[:50]:
+        if len(workflows) >= MAX_WORKFLOWS:
+            break
         source = table.sources.get(rel_path, "")
-        lines = source.splitlines()
+        src_bytes = source.encode("utf-8", errors="replace")
+        ext = "." + rel_path.rsplit(".", 1)[-1].lower() if "." in rel_path else ".js"
+        tree = _parse_tree(src_bytes, ext)
+        if tree is None:
+            continue
+        root = tree.root_node
+        if getattr(root, "has_error", False):
+            err = collect_syntax_errors(root, src_bytes)
+            if err:
+                table.diagnostics.append({"file": rel_path, "error": err})
+
         module_path = rel_path.replace("/", ".").rsplit(".", 1)[0]
-        matches = list(_JS_FUNC_RE.finditer(source)) + list(_JS_ARROW_RE.finditer(source))
-        for idx_m, match in enumerate(matches[:8]):
+        fn_list = _collect_js_functions(root, src_bytes)
+
+        for fn_item in fn_list:
             if len(workflows) >= MAX_WORKFLOWS:
                 break
-            name = match.group(1)
-            if name.startswith("_"):
-                continue
-            params = [p.strip().split("=")[0].strip() for p in match.group(2).split(",") if p.strip()]
-            start_line = source.count("\n", 0, match.start()) + 1
-            end_line = min(len(lines), start_line + 30)
-            body_lines = lines[start_line - 1 : end_line]
+            name = fn_item["name"]
+            class_name = fn_item["class_name"]
+            display_name = f"{class_name}.{name}" if class_name else name
+            fqn = f"{module_path}.{display_name}"
+            params = fn_item["params"]
+            start_line = fn_item["line_start"]
+            end_line = fn_item["line_end"]
+            body_node = fn_item["body"]
 
-            wf_id = f"wf_{len(workflows) + 1:02d}"
-            nodes: list[dict[str, Any]] = [{
-                "id": f"{wf_id}_n1",
-                "type": "start",
-                "label": "START",
-                "file": rel_path,
-                "line_start": start_line,
-                "line_end": start_line,
-                "function": f"{module_path}.{name}",
-                "module": module_path,
-                "is_cross_module": False,
-                "is_external": False,
-                "abstraction_level": "high",
-                "depth": 0,
-                "inputs": [],
-                "outputs": params,
-                "metadata": {"explanation": f"JS/TS entry {name}"},
-            }]
+            wf_id = f"wf_{wf_idx:02d}"
+            wf_idx += 1
+
+            nodes: list[dict[str, Any]] = []
             edges: list[dict[str, Any]] = []
-            prev_id = f"{wf_id}_n1"
-            seq = 1
+            node_seq = 0
+            edge_seq = 0
             has_branches = False
             has_loops = False
             has_exceptions = False
             calls_count = 0
+            truncated = False
 
-            for offset, raw_line in enumerate(body_lines[1:], start=1):
-                stripped = raw_line.strip()
-                ln = start_line + offset
-                if not stripped or stripped.startswith("//"):
-                    continue
-                if stripped == "}" and offset > 2:
-                    break
-                ntype = None
-                label = stripped
-                if stripped.startswith(("if ", "if(", "} else if")):
-                    ntype = "condition"
-                    has_branches = True
-                    label = _truncate(stripped.rstrip("{").strip()) + "?"
-                elif stripped.startswith(("for ", "for(", "while ", "while(")):
-                    ntype = "loop"
-                    has_loops = True
-                    label = _truncate(stripped.rstrip("{").strip())
-                elif stripped.startswith(("catch ", "catch(", "throw ")):
-                    ntype = "exception"
-                    has_exceptions = True
-                    label = _truncate(stripped.rstrip("{").strip())
-                elif stripped.startswith("return"):
-                    ntype = "return"
-                    label = _truncate(stripped.rstrip(";"))
-                elif "(" in stripped and ")" in stripped and not stripped.startswith(("export ", "import ")):
-                    ntype = "function_call"
-                    calls_count += 1
-                    label = _truncate(stripped.rstrip(";{"))
+            def _next_nid() -> str:
+                nonlocal node_seq
+                node_seq += 1
+                return f"{wf_id}_n{node_seq}"
 
-                if ntype:
-                    seq += 1
-                    nid = f"{wf_id}_n{seq}"
-                    nodes.append({
-                        "id": nid,
-                        "type": ntype,
-                        "label": label,
-                        "file": rel_path,
-                        "line_start": ln,
-                        "line_end": ln,
-                        "function": f"{module_path}.{name}",
-                        "module": module_path,
-                        "is_cross_module": False,
-                        "is_external": False,
-                        "abstraction_level": "high" if ntype in {"function_call", "return", "exception"} else "detail",
-                        "depth": 0,
-                        "inputs": [],
-                        "outputs": [],
-                        "metadata": {"code_snippet": stripped[:MAX_SNIPPET_CHARS]},
-                    })
-                    etype = "exception" if ntype == "exception" else "return" if ntype == "return" else "sequential"
+            def _next_eid() -> str:
+                nonlocal edge_seq
+                edge_seq += 1
+                return f"{wf_id}_e{edge_seq}"
+
+            def _add_node(ntype: str, label: str, ls: int, le: int, snippet: str = "") -> str | None:
+                nonlocal truncated
+                if len(nodes) >= MAX_NODES_PER_WORKFLOW - 1:
+                    truncated = True
+                    return None
+                nid = _next_nid()
+                nodes.append({
+                    "id": nid,
+                    "type": ntype,
+                    "label": label,
+                    "file": rel_path,
+                    "line_start": ls,
+                    "line_end": le,
+                    "function": fqn,
+                    "module": module_path,
+                    "is_cross_module": False,
+                    "is_external": False,
+                    "abstraction_level": "high" if ntype in {"start", "end", "function_call", "return", "exception"} else "detail",
+                    "depth": 0,
+                    "inputs": params if ntype == "start" else [],
+                    "outputs": [],
+                    "metadata": {"code_snippet": snippet[:MAX_SNIPPET_CHARS]} if snippet else {},
+                })
+                return nid
+
+            def _connect_all(tails: list[tuple[str, str, str]], target_id: str) -> None:
+                for src_id, etype, elabel in tails:
+                    if len(edges) >= MAX_EDGES_PER_WORKFLOW:
+                        return
                     edges.append({
-                        "id": f"{wf_id}_e{len(edges) + 1}",
-                        "source": prev_id,
-                        "target": nid,
+                        "id": _next_eid(),
+                        "source": src_id,
+                        "target": target_id,
                         "type": etype,
-                        "label": "EXCEPT" if ntype == "exception" else "",
+                        "label": elabel,
                     })
-                    prev_id = nid
-                    if len(nodes) >= 35:
-                        break
 
-            if len(nodes) < 2 and idx_m > 0:
-                continue
-
+            start_id = _add_node("start", "START", start_line, start_line, f"{display_name}({', '.join(params)})")
             end_id = f"{wf_id}_end"
+            deferred_returns: list[tuple[str, str, str]] = []
+
+            def _contains_call(n: Any) -> Any | None:
+                stack = [n]
+                visited = 0
+                while stack and visited < 64:
+                    cur = stack.pop()
+                    visited += 1
+                    if cur.type in ("call_expression", "new_expression"):
+                        return cur
+                    for ch in reversed(cur.children):
+                        stack.append(ch)
+                return None
+
+            def _walk_stmt(stmt: Any, tails: list[tuple[str, str, str]], depth: int) -> list[tuple[str, str, str]]:
+                nonlocal has_branches, has_loops, has_exceptions, calls_count
+                if not tails or depth > 32 or len(nodes) >= MAX_NODES_PER_WORKFLOW - 2:
+                    return tails
+
+                st = stmt.type
+                ls, le = line_span(stmt)
+                snippet = compact_text(stmt, src_bytes, MAX_SNIPPET_CHARS)
+
+                if st == "statement_block":
+                    cur = tails
+                    for ch in stmt.named_children:
+                        cur = _walk_stmt(ch, cur, depth + 1)
+                        if not cur:
+                            break
+                    return cur
+
+                if st == "if_statement":
+                    has_branches = True
+                    cond = stmt.child_by_field_name("condition")
+                    cond_txt = compact_text(cond, src_bytes, 56) if cond else "if"
+                    cid = _add_node("condition", _truncate(f"if {cond_txt}?"), ls, ls, snippet)
+                    if not cid:
+                        return tails
+                    _connect_all(tails, cid)
+
+                    out_tails: list[tuple[str, str, str]] = []
+                    cons = stmt.child_by_field_name("consequence")
+                    if cons is not None:
+                        out_tails.extend(_walk_stmt(cons, [(cid, "branch_true", "True")], depth + 1))
+                    else:
+                        out_tails.append((cid, "branch_true", "True"))
+
+                    alt = stmt.child_by_field_name("alternative")
+                    if alt is not None:
+                        alt_body = alt
+                        if alt.type == "else_clause":
+                            named = [c for c in alt.named_children]
+                            alt_body = named[0] if named else None
+                        if alt_body is not None:
+                            out_tails.extend(_walk_stmt(alt_body, [(cid, "branch_false", "False")], depth + 1))
+                        else:
+                            out_tails.append((cid, "branch_false", "False"))
+                    else:
+                        out_tails.append((cid, "branch_false", "False"))
+                    return out_tails
+
+                if st in ("for_statement", "for_in_statement", "while_statement", "do_statement"):
+                    has_loops = True
+                    header = snippet.split("{")[0].strip()
+                    lid = _add_node("loop", _truncate(header), ls, ls, snippet)
+                    if not lid:
+                        return tails
+                    _connect_all(tails, lid)
+                    body = stmt.child_by_field_name("body")
+                    if body is not None:
+                        body_tails = _walk_stmt(body, [(lid, "loop", "loop")], depth + 1)
+                        _connect_all(body_tails, lid)
+                    return [(lid, "branch_false", "exit")]
+
+                if st == "switch_statement":
+                    has_branches = True
+                    val = stmt.child_by_field_name("value")
+                    cond_txt = compact_text(val, src_bytes, 56) if val else "switch"
+                    sid = _add_node("condition", _truncate(f"switch {cond_txt}?"), ls, ls, snippet)
+                    if not sid:
+                        return tails
+                    _connect_all(tails, sid)
+                    body = stmt.child_by_field_name("body")
+                    out_tails = []
+                    if body is not None:
+                        for case_node in body.named_children:
+                            if case_node.type in ("switch_case", "switch_default"):
+                                case_tails = [(sid, "branch_true", "case")]
+                                for cstmt in case_node.named_children:
+                                    if cstmt.type not in ("break_statement",):
+                                        case_tails = _walk_stmt(cstmt, case_tails, depth + 1)
+                                out_tails.extend(case_tails)
+                    return out_tails or [(sid, "branch_false", "default")]
+
+                if st == "try_statement":
+                    has_exceptions = True
+                    tid = _add_node("try", "try", ls, ls, snippet)
+                    if not tid:
+                        return tails
+                    _connect_all(tails, tid)
+                    body = stmt.child_by_field_name("body")
+                    try_tails = _walk_stmt(body, [(tid, "sequential", "")], depth + 1) if body else [(tid, "sequential", "")]
+                    out_tails = list(try_tails)
+
+                    handler = stmt.child_by_field_name("handler")
+                    if handler is not None:
+                        hls, _ = line_span(handler)
+                        param = handler.child_by_field_name("parameter")
+                        clbl = f"catch ({compact_text(param, src_bytes, 40)})" if param else "catch"
+                        hid = _add_node("exception", _truncate(clbl), hls, hls, compact_text(handler, src_bytes, MAX_SNIPPET_CHARS))
+                        if hid:
+                            _connect_all([(tid, "exception", "EXCEPT")], hid)
+                            hbody = handler.child_by_field_name("body")
+                            htails = _walk_stmt(hbody, [(hid, "sequential", "")], depth + 1) if hbody else [(hid, "sequential", "")]
+                            out_tails.extend(htails)
+
+                    finalizer = stmt.child_by_field_name("finalizer")
+                    if finalizer is not None:
+                        fbody = finalizer.child_by_field_name("body") or finalizer
+                        out_tails = _walk_stmt(fbody, out_tails, depth + 1)
+                    return out_tails
+
+                if st == "throw_statement":
+                    has_exceptions = True
+                    thid = _add_node("exception", _truncate(snippet.rstrip(";")), ls, le, snippet)
+                    if thid:
+                        _connect_all(tails, thid)
+                        deferred_returns.append((thid, "exception", "THROW"))
+                    return []
+
+                if st == "return_statement":
+                    rid = _add_node("return", _truncate(snippet.rstrip(";")), ls, le, snippet)
+                    if rid:
+                        _connect_all(tails, rid)
+                        deferred_returns.append((rid, "return", ""))
+                    return []
+
+                if st in ("expression_statement", "lexical_declaration", "variable_declaration"):
+                    call_node = _contains_call(stmt)
+                    if call_node is not None:
+                        calls_count += 1
+                        fn_expr = call_node.child_by_field_name("function")
+                        cname = compact_text(fn_expr, src_bytes, 56) if fn_expr else snippet
+                        fid = _add_node("function_call", _truncate(f"{cname}()"), ls, le, snippet)
+                        if fid:
+                            _connect_all(tails, fid)
+                            return [(fid, "sequential", "")]
+                return tails
+
+            tails: list[tuple[str, str, str]] = [(start_id, "sequential", "")] if start_id else []
+            if body_node is not None:
+                if body_node.type == "statement_block":
+                    for ch in body_node.named_children:
+                        tails = _walk_stmt(ch, tails, 0)
+                        if not tails:
+                            break
+                else:
+                    # Concise arrow function expression body
+                    call_node = _contains_call(body_node)
+                    bls, ble = line_span(body_node)
+                    bsnip = compact_text(body_node, src_bytes, MAX_SNIPPET_CHARS)
+                    if call_node is not None:
+                        calls_count += 1
+                    rid = _add_node("return", _truncate(f"return {bsnip}"), bls, ble, bsnip)
+                    if rid:
+                        _connect_all(tails, rid)
+                        deferred_returns.append((rid, "return", ""))
+                    tails = []
+
             nodes.append({
                 "id": end_id,
                 "type": "end",
@@ -1535,7 +1827,7 @@ def _build_js_fallback_workflows(table: _RepoSymbolTable) -> list[dict[str, Any]
                 "file": rel_path,
                 "line_start": end_line,
                 "line_end": end_line,
-                "function": f"{module_path}.{name}",
+                "function": fqn,
                 "module": module_path,
                 "is_cross_module": False,
                 "is_external": False,
@@ -1545,17 +1837,12 @@ def _build_js_fallback_workflows(table: _RepoSymbolTable) -> list[dict[str, Any]
                 "outputs": [],
                 "metadata": {},
             })
-            edges.append({
-                "id": f"{wf_id}_e{len(edges) + 1}",
-                "source": prev_id,
-                "target": end_id,
-                "type": "sequential",
-                "label": "",
-            })
+            _connect_all(tails, end_id)
+            _connect_all(deferred_returns, end_id)
 
             workflows.append({
                 "id": wf_id,
-                "name": name,
+                "name": display_name,
                 "entry_point": name,
                 "entry_kind": "main_entry" if ("index" in rel_path or "main" in rel_path or name == "App") else "public_operation",
                 "file": rel_path,
@@ -1563,6 +1850,7 @@ def _build_js_fallback_workflows(table: _RepoSymbolTable) -> list[dict[str, Any]
                 "line_end": end_line,
                 "language": "JavaScript/TypeScript",
                 "module": module_path,
+                "confidence": "approximate",
                 "node_count": len(nodes),
                 "edge_count": len(edges),
                 "functions_involved": 1,
@@ -1570,14 +1858,14 @@ def _build_js_fallback_workflows(table: _RepoSymbolTable) -> list[dict[str, Any]
                 "has_branches": has_branches,
                 "has_loops": has_loops,
                 "has_exceptions": has_exceptions,
-                "truncated": False,
-                "description": f"Structural workflow for {name} in {rel_path}",
+                "truncated": truncated,
+                "description": f"Structural workflow for {display_name} in {rel_path}",
                 "nodes": nodes,
                 "edges": edges,
                 "data_flows": [],
                 "involved_functions": [{
-                    "fqn": f"{module_path}.{name}",
-                    "name": name,
+                    "fqn": fqn,
+                    "name": display_name,
                     "file": rel_path,
                     "line_start": start_line,
                     "line_end": end_line,
@@ -2347,21 +2635,27 @@ def _build_fortran_workflows(
         module_by_file[rel_path] = parsed.get("module") or rel_path
         if parsed.get("parse_error"):
             table.diagnostics.append({"file": rel_path, "error": parsed["parse_error"]})
+        seen_program_keys: set[tuple[str, str]] = set()
         for cls in parsed.get("classes", []):
-            if cls.get("kind") == "program" and (cls.get("calls") or cls.get("control_flow")):
-                prog_item = (rel_path, {
-                    "name": cls["name"],
-                    "fqn": cls["fqn"],
-                    "line": cls["line"],
-                    "end_line": cls["end_line"],
-                    "params": [],
-                    "calls": cls.get("calls") or [],
-                    "control_flow": cls.get("control_flow") or [],
-                    "kind": "program",
-                })
-                fn_defs.append(prog_item)
-                by_name.setdefault(cls["name"].upper(), []).append(prog_item)
+            if cls.get("kind") == "program":
+                pkey = (rel_path, cls["name"].upper())
+                seen_program_keys.add(pkey)
+                if cls.get("calls") or cls.get("control_flow"):
+                    prog_item = (rel_path, {
+                        "name": cls["name"],
+                        "fqn": cls["fqn"],
+                        "line": cls["line"],
+                        "end_line": cls["end_line"],
+                        "params": [],
+                        "calls": cls.get("calls") or [],
+                        "control_flow": cls.get("control_flow") or [],
+                        "kind": "program",
+                    })
+                    fn_defs.append(prog_item)
+                    by_name.setdefault(cls["name"].upper(), []).append(prog_item)
         for fn in parsed.get("functions", []):
+            if fn.get("kind") == "program" and (rel_path, fn["name"].upper()) in seen_program_keys:
+                continue
             item = (rel_path, fn)
             fn_defs.append(item)
             by_name.setdefault(fn["name"].upper(), []).append(item)
@@ -2683,9 +2977,12 @@ def analyze_workflows(
             "error": "COBOL workflow analysis is not supported in this version.",
         })
 
-    if not workflows_detail and table._js_files:
-        workflows_detail = _build_js_fallback_workflows(table)
-        for wf in workflows_detail:
+    if table._js_files:
+        js_wfs = _build_js_fallback_workflows(table, start_index=len(workflows_detail) + 1)
+        for wf in js_wfs:
+            if len(workflows_detail) >= MAX_WORKFLOWS:
+                break
+            workflows_detail.append(wf)
             for inv in wf["involved_functions"]:
                 involved_fn_fqns.add(inv["fqn"])
 

@@ -652,11 +652,41 @@ def _build_knowledge_graph(file_infos: list[dict]) -> Graph:
     method_owner_symbols: dict[str, str] = {}
     file_import_bindings: dict[tuple[str, str], tuple[str, str]] = {}
     file_set_kg = {info["file"] for info in file_infos}
+    py_module_to_file = {
+        info["module"]: info["file"]
+        for info in file_infos
+        if info.get("language_id") == "python" and info.get("module")
+    }
 
     for info in file_infos:
-        if info.get("language_id") not in _JS_LIKE_LANGS:
-            continue
         src_f = info["file"]
+        lang_id = info.get("language_id")
+        if lang_id == "python":
+            for imp in info.get("imports", []):
+                mod = imp.get("module", "")
+                imp_type = imp.get("type")
+                imp_name = imp.get("name", "")
+                asname = imp.get("asname")
+                target_f = py_module_to_file.get(mod)
+                if target_f is None and imp_type == "from_import" and imp_name:
+                    sub_mod = f"{mod}.{imp_name}" if mod else imp_name
+                    target_f = py_module_to_file.get(sub_mod)
+                    if target_f:
+                        local_name = asname or imp_name
+                        file_import_bindings[(src_f, local_name)] = (target_f, "*")
+                        continue
+                if not target_f:
+                    continue
+                if imp_type == "import":
+                    if imp_name:
+                        file_import_bindings[(src_f, imp_name)] = (target_f, "*")
+                elif imp_type == "from_import" and imp_name:
+                    local_name = asname or imp_name
+                    file_import_bindings[(src_f, local_name)] = (target_f, imp_name)
+            continue
+
+        if lang_id not in _JS_LIKE_LANGS:
+            continue
         for imp in info.get("imports", []):
             mod = imp.get("module", "")
             if not mod.startswith(("./", "../")):
@@ -695,6 +725,9 @@ def _build_knowledge_graph(file_infos: list[dict]) -> Graph:
         )):
             break
 
+        file_fn_fqns = {
+            fn.get("fqn") for fn in info.get("functions", []) if fn.get("fqn")
+        }
         for cls in info["classes"]:
             fqn = cls["fqn"]
             cls_meta: dict = {
@@ -748,8 +781,10 @@ def _build_knowledge_graph(file_infos: list[dict]) -> Graph:
                 if mname != "constructor":
                     method_owner_symbols.setdefault(mname, fqn)
                     all_symbols.setdefault(f"{cls['name']}.{mname}"[:512], fqn)
-                for call in method.get("calls", [])[:32]:
-                    add_edge(fqn, f"ref:{call[:512]}", "calls")
+                method_fqn = method.get("fqn") or f"{fqn}.{mname}"
+                if info.get("language_id") not in ("java", "csharp") and method_fqn not in file_fn_fqns:
+                    for call in method.get("calls", [])[:32]:
+                        add_edge(fqn, f"ref:{call[:512]}", "calls")
                 if len(edge_keys) >= MAX_GRAPH_EDGES:
                     break
             if len(nodes_map) >= MAX_GRAPH_NODES or len(edge_keys) >= MAX_GRAPH_EDGES:
@@ -846,7 +881,7 @@ def _build_knowledge_graph(file_infos: list[dict]) -> Graph:
                 binding = file_import_bindings.get((source_file, ref_name))
                 if binding:
                     tgt_file, imp_name = binding
-                    if imp_name != "default":
+                    if imp_name not in ("default", "*"):
                         resolved_target = local_symbols.get((tgt_file, imp_name))
                     if resolved_target is None:
                         # Fallback to first matching class/function in target file for default imports
@@ -854,6 +889,11 @@ def _build_knowledge_graph(file_infos: list[dict]) -> Graph:
                             if f_key == tgt_file and sym_fqn in nodes_map and nodes_map[sym_fqn].type in ("function", "class"):
                                 resolved_target = sym_fqn
                                 break
+                elif "." in ref_name:
+                    mod_alias, member_sym = ref_name.split(".", 1)
+                    mod_binding = file_import_bindings.get((source_file, mod_alias))
+                    if mod_binding and mod_binding[1] == "*":
+                        resolved_target = local_symbols.get((mod_binding[0], member_sym))
             if resolved_target is None:
                 resolved_target = all_symbols.get(ref_name)
             if resolved_target is None and "." in ref_name:

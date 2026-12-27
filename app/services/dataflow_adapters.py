@@ -113,6 +113,9 @@ _JS_ASSIGN_RE = re.compile(
 _REASSIGN_RE = re.compile(
     r"^\s*([A-Za-z_][A-Za-z0-9_]*)\s*(\+=|-=|\*=|/=|%=|=)\s*(.+?);?\s*$"
 )
+_MEMBER_ASSIGN_RE = re.compile(
+    r"^\s*(?:this|self)\.([A-Za-z_$][A-Za-z0-9_$]*)\s*(\+=|-=|\*=|/=|%=|=)\s*(.+?);?\s*$"
+)
 _GO_SHORT_DECL_RE = re.compile(
     r"^\s*([A-Za-z_][A-Za-z0-9_]*(?:\s*,\s*[A-Za-z_][A-Za-z0-9_]*)*)\s*:=\s*(.+?)\s*$"
 )
@@ -280,11 +283,17 @@ def _normalize_functions_from_parse_info(
     parse_info: dict[str, Any] | None,
     language_id: str,
 ) -> list[dict[str, Any]]:
-    """Collect normalized function descriptors from parse_info or fallback scanner."""
+    """Collect normalized function and class-method descriptors from parse_info or fallback scanner."""
     module_name = Path(rel_path).with_suffix("").as_posix().replace("/", ".")
-    if parse_info and isinstance(parse_info.get("functions"), list) and parse_info["functions"]:
+    if parse_info and (
+        (isinstance(parse_info.get("functions"), list) and parse_info["functions"])
+        or (isinstance(parse_info.get("classes"), list) and parse_info["classes"])
+    ):
         out: list[dict[str, Any]] = []
-        for f in parse_info["functions"]:
+        seen_keys: set[tuple[str, int]] = set()
+        seen_short_lines: set[tuple[str, int]] = set()
+
+        for f in parse_info.get("functions") or []:
             name = str(f.get("name") or "").strip()
             if not name:
                 continue
@@ -292,15 +301,54 @@ def _normalize_functions_from_parse_info(
             le = int(f.get("line_end") or ls)
             if le <= ls and ls - 1 < len(lines):
                 le = _find_block_end(lines, ls - 1) + 1
+            cls_name = str(f.get("class_name") or f.get("parent_class") or "").strip() or None
             fqn = str(f.get("fqn") or f"{module_name}.{name}")
+            if (fqn, ls) in seen_keys:
+                continue
+            seen_keys.add((fqn, ls))
+            seen_short_lines.add((name, ls))
             params = _clean_param_names(f.get("params") or [], language_id)
             out.append({
                 "name": name,
+                "method_name": name.split(".")[-1],
+                "class_name": cls_name,
                 "fqn": fqn,
                 "line_start": ls,
                 "line_end": max(ls, le),
                 "params": params,
             })
+
+        for cls in parse_info.get("classes") or []:
+            cls_name = str(cls.get("name") or "").strip()
+            for m in cls.get("methods") or []:
+                m_name = str(m.get("name") or "").strip()
+                if not m_name:
+                    continue
+                ls = int(m.get("line_start") or m.get("line") or 1)
+                le = int(m.get("line_end") or ls)
+                if le <= ls and ls - 1 < len(lines):
+                    le = _find_block_end(lines, ls - 1) + 1
+                display_name = f"{cls_name}.{m_name}" if cls_name else m_name
+                fqn = str(
+                    m.get("fqn")
+                    or (f"{module_name}.{cls_name}.{m_name}" if cls_name else f"{module_name}.{m_name}")
+                )
+                if (fqn, ls) in seen_keys or (m_name, ls) in seen_short_lines or (display_name, ls) in seen_short_lines:
+                    continue
+                seen_keys.add((fqn, ls))
+                seen_short_lines.add((m_name, ls))
+                seen_short_lines.add((display_name, ls))
+                params = _clean_param_names(m.get("params") or [], language_id)
+                out.append({
+                    "name": display_name,
+                    "method_name": m_name,
+                    "class_name": cls_name or None,
+                    "fqn": fqn,
+                    "line_start": ls,
+                    "line_end": max(ls, le),
+                    "params": params,
+                })
+
         if out:
             return out
     return _discover_functions_fallback(rel_path, lines, language_id)
@@ -528,6 +576,12 @@ def extract_non_python_dataflow(
                     targets = [ram.group(1)]
                     rhs = ram.group(3).strip()
                     is_reassignment = ram.group(1) in env
+                else:
+                    mm_assign = _MEMBER_ASSIGN_RE.match(cleaned)
+                    if mm_assign and mm_assign.group(1) not in _KEYWORDS:
+                        targets = [f"this.{mm_assign.group(1)}"]
+                        rhs = mm_assign.group(3).strip()
+                        is_reassignment = f"this.{mm_assign.group(1)}" in env
 
             if targets and rhs:
                 read_vars = _extract_identifiers(rhs)
@@ -568,6 +622,8 @@ def extract_non_python_dataflow(
             results.append({
                 "fqn": fqn,
                 "name": spec["name"],
+                "method_name": spec.get("method_name") or spec["name"],
+                "class_name": spec.get("class_name"),
                 "file": rel_path,
                 "module": module_name,
                 "line_start": ls,

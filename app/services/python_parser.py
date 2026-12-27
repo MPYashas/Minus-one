@@ -90,11 +90,14 @@ def parse_source(
                     module = module or module_path
 
             for alias in (node.names or [])[:MAX_SYMBOL_REFERENCES]:
-                imports.append({
+                imp_entry: dict[str, str] = {
                     "module": _safe_name(module),
                     "name": _safe_name(alias.name),
                     "type": "from_import",
-                })
+                }
+                if alias.asname:
+                    imp_entry["asname"] = _safe_name(alias.asname)
+                imports.append(imp_entry)
 
         elif isinstance(node, ast.ClassDef):
             bases = []
@@ -230,7 +233,10 @@ def _extract_calls(node: ast.AST) -> list[str]:
             if isinstance(current.func, ast.Name):
                 calls.add(_safe_name(current.func.id))
             elif isinstance(current.func, ast.Attribute):
-                calls.add(_safe_name(current.func.attr))
+                if isinstance(current.func.value, ast.Name) and current.func.value.id not in ("self", "cls"):
+                    calls.add(f"{_safe_name(current.func.value.id)}.{_safe_name(current.func.attr)}")
+                else:
+                    calls.add(_safe_name(current.func.attr))
         pending.extend(ast.iter_child_nodes(current))
     return sorted(calls)
 
