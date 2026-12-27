@@ -7,6 +7,22 @@ visualizes its internal structure as an interactive graph. Upload any Python,
 JavaScript / TypeScript, Java, C, or C++ repository and explore files, classes,
 functions, imports, and their relationships — without reading every file manually.
 
+## Acknowledgements and Open-Source Attribution
+
+MinusOne builds upon **CodeAtlas**, an open-source codebase visualization and analysis project created by **Krishna Shahane** and licensed under the **MIT License** (see [`LICENSE`](LICENSE)).
+
+Our team forked and extended this upstream foundation—preserving the original MIT License and copyright notice—to add and refine capabilities across the platform, including:
+
+- **Interactive code visualization:** Unified six-mode Visual Intelligence workspace (Simplified Map, Function Map, Dependency Graph, Layer Architecture, Workflow Explorer, and Data Flow) with fullscreen mode.
+- **Cross-language code analysis:** Expanded static analysis across Python, JavaScript/JSX/TypeScript/TSX (Tree-sitter AST), Java, C, C++, Go, Rust, C#, COBOL, and Fortran.
+- **Workflow and data-flow exploration:** Execution-path inference and cross-function/cross-file data lineage visualization.
+- **AI-powered code understanding:** Context-grounded repository Q&A via Google Gemini or OpenAI.
+- **Change-impact and code health analysis:** Dependency impact tracing and cyclomatic complexity, hotspot, duplication, and dead-code scoring.
+- **Repository session persistence:** SQLite and JSON artifact persistence for restoring analyzed workspaces.
+- **Export capabilities:** Standalone SVG, PNG, and interactive HTML diagram exports.
+
+We gratefully acknowledge **Krishna Shahane** for creating the original CodeAtlas foundation that made MinusOne possible.
+
 ## Features
 
 | Feature | Description |
