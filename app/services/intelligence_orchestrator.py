@@ -476,6 +476,20 @@ def run_intelligence_pipeline(
                     },
                 )
 
+        # Release ASTs and per-file parse records immediately after precomputation
+        parsed_repo.python_asts.clear()
+        parsed_repo.files.clear()
+        del (
+            _precompute_workflows,
+            _precompute_dataflow,
+            _precompute_simplification,
+            _precompute_insights,
+            fut_wf,
+            fut_df,
+            fut_simp,
+            fut_ins,
+        )
+
         # ── Stage 5 & 6: Cache & validate ────────────────────────────────
         full_bundle = {
             "analyzer_version": analysis_cache.ANALYZER_VERSION,

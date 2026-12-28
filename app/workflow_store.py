@@ -8,8 +8,8 @@ from typing import Any
 
 
 SESSION_TTL_SECONDS = 60 * 60
-MAX_SESSIONS = 32
-MAX_TOTAL_BYTES = 32 * 1024 * 1024
+MAX_SESSIONS = 16
+MAX_TOTAL_BYTES = 16 * 1024 * 1024
 
 _sessions: OrderedDict[str, dict[str, Any]] = OrderedDict()
 _lock = threading.RLock()

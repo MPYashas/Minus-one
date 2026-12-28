@@ -14,11 +14,15 @@ from typing import Any
 from app.models.schemas import AnalysisResult
 
 ANALYZER_VERSION = "2.4.0"
-MAX_MEMORY_CACHE = 16
+MAX_MEMORY_CACHE = 8
+MAX_MEMORY_CACHE_BYTES = 24 * 1024 * 1024
+MAX_MEMORY_CACHE_ENTRY_BYTES = 8 * 1024 * 1024
 MAX_DISK_CACHE_BYTES = 16 * 1024 * 1024
 CACHE_DIR = Path(tempfile.gettempdir()) / "minusone_intelligence_cache"
 
 _mem_cache: OrderedDict[str, dict[str, Any]] = OrderedDict()
+_mem_cache_sizes: dict[str, int] = {}
+_mem_cache_bytes = 0
 _cache_lock = threading.RLock()
 
 
@@ -87,6 +91,35 @@ def _validate_bundle(bundle: dict[str, Any]) -> bool:
     return required.issubset(bundle.keys())
 
 
+def _put_mem_cache_locked(
+    fingerprint: str, bundle: dict[str, Any], size_bytes: int
+) -> bool:
+    """Insert bundle into _mem_cache under _cache_lock if within entry & total byte caps."""
+    global _mem_cache_bytes
+
+    prev_size = _mem_cache_sizes.pop(fingerprint, 0)
+    if fingerprint in _mem_cache:
+        _mem_cache.pop(fingerprint, None)
+        _mem_cache_bytes = max(0, _mem_cache_bytes - prev_size)
+
+    if size_bytes > MAX_MEMORY_CACHE_ENTRY_BYTES or size_bytes > MAX_MEMORY_CACHE_BYTES:
+        return False
+
+    while _mem_cache and (
+        len(_mem_cache) >= MAX_MEMORY_CACHE
+        or _mem_cache_bytes + size_bytes > MAX_MEMORY_CACHE_BYTES
+    ):
+        evicted_fp, _ = _mem_cache.popitem(last=False)
+        _mem_cache_bytes = max(
+            0, _mem_cache_bytes - _mem_cache_sizes.pop(evicted_fp, 0)
+        )
+
+    _mem_cache[fingerprint] = bundle
+    _mem_cache_sizes[fingerprint] = size_bytes
+    _mem_cache_bytes += size_bytes
+    return True
+
+
 def get_cached_bundle(fingerprint: str) -> dict[str, Any] | None:
     if not fingerprint:
         return None
@@ -99,16 +132,16 @@ def get_cached_bundle(fingerprint: str) -> dict[str, Any] | None:
     path = _disk_path(fingerprint)
     if path.is_file():
         try:
-            raw = path.read_text(encoding="utf-8")
-            parsed = json.loads(raw)
+            raw_bytes = path.read_bytes()
+            size_bytes = len(raw_bytes)
+            parsed = json.loads(raw_bytes.decode("utf-8"))
+            del raw_bytes
             if _validate_bundle(parsed):
                 parsed["analysis_result"] = AnalysisResult.model_validate(
                     parsed["analysis_result"]
                 )
                 with _cache_lock:
-                    while len(_mem_cache) >= MAX_MEMORY_CACHE:
-                        _mem_cache.popitem(last=False)
-                    _mem_cache[fingerprint] = parsed
+                    _put_mem_cache_locked(fingerprint, parsed, size_bytes)
                 return parsed
         except Exception:
             try:
@@ -122,36 +155,46 @@ def save_cached_bundle(fingerprint: str, bundle: dict[str, Any]) -> bool:
     if not fingerprint or not _validate_bundle(bundle):
         return False
 
-    with _cache_lock:
-        while len(_mem_cache) >= MAX_MEMORY_CACHE:
-            _mem_cache.popitem(last=False)
-        _mem_cache[fingerprint] = bundle
-
     try:
-        CACHE_DIR.mkdir(parents=True, exist_ok=True)
         serializable = dict(bundle)
         res = serializable["analysis_result"]
         serializable["analysis_result"] = (
             res.model_dump() if hasattr(res, "model_dump") else res
         )
-        encoded = json.dumps(serializable, separators=(",", ":"), default=str)
-        if len(encoded.encode("utf-8")) <= MAX_DISK_CACHE_BYTES:
-            _disk_path(fingerprint).write_text(encoded, encoding="utf-8")
+        encoded_bytes = json.dumps(
+            serializable, separators=(",", ":"), default=str
+        ).encode("utf-8")
+        del serializable
+        size_bytes = len(encoded_bytes)
+
+        with _cache_lock:
+            _put_mem_cache_locked(fingerprint, bundle, size_bytes)
+
+        if size_bytes <= MAX_DISK_CACHE_BYTES:
+            CACHE_DIR.mkdir(parents=True, exist_ok=True)
+            _disk_path(fingerprint).write_bytes(encoded_bytes)
+        del encoded_bytes
         return True
     except Exception:
         return False
 
 
 def invalidate_cache(fingerprint: str | None = None) -> None:
+    global _mem_cache_bytes
     with _cache_lock:
         if fingerprint:
             _mem_cache.pop(fingerprint, None)
+            _mem_cache_bytes = max(
+                0, _mem_cache_bytes - _mem_cache_sizes.pop(fingerprint, 0)
+            )
             try:
                 _disk_path(fingerprint).unlink(missing_ok=True)
             except OSError:
                 pass
         else:
             _mem_cache.clear()
+            _mem_cache_sizes.clear()
+            _mem_cache_bytes = 0
             if CACHE_DIR.is_dir():
                 for item in CACHE_DIR.glob("*.json"):
                     try:

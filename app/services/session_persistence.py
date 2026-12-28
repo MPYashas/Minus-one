@@ -736,6 +736,7 @@ def save_persisted_session(
         "simplification": simplification or {},
     }
     encoded = _serialize_artifact(artifact_payload)
+    del artifact_payload
     art_bytes = len(encoded)
 
     summary = analysis_result.summary or {}
@@ -767,6 +768,7 @@ def save_persisted_session(
                     conn.execute("DELETE FROM sessions WHERE session_id = ?", (evict_sid,))
 
                 staged_path, staged_sha256 = _stage_artifact_bytes(art_path, encoded)
+                del encoded
                 conn.execute(
                     """
                     INSERT OR REPLACE INTO artifact_leases (lease_path, session_id, pid, acquired_at, expires_at)
@@ -964,7 +966,8 @@ def load_persisted_session(
                     raise ValueError("Repository artifact file is missing on disk.")
 
                 try:
-                    raw = json.loads(art_path.read_text(encoding="utf-8"))
+                    with art_path.open("rb") as f:
+                        raw = json.load(f)
                 except Exception as exc:
                     raise ValueError(f"Repository artifact is corrupted: {exc}") from exc
 

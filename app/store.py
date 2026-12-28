@@ -6,8 +6,9 @@ from typing import Any
 
 
 SESSION_TTL_SECONDS = 60 * 60
-MAX_SESSIONS = 32
+MAX_SESSIONS = 16
 MAX_SESSION_BYTES = 16 * 1024 * 1024
+MAX_TOTAL_BYTES = 32 * 1024 * 1024
 
 sessions: OrderedDict[str, dict[str, Any]] = OrderedDict()
 _lock = threading.RLock()
@@ -54,7 +55,7 @@ def save_session(
 
         while sessions and (
             len(sessions) >= MAX_SESSIONS
-            or _total_bytes + size > MAX_SESSION_BYTES * 4
+            or _total_bytes + size > MAX_TOTAL_BYTES
         ):
             _oldest_id, oldest = sessions.popitem(last=False)
             _total_bytes -= oldest.get("size", 0)

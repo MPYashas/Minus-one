@@ -11,8 +11,8 @@ from collections import OrderedDict
 
 
 SESSION_TTL_SECONDS = 60 * 60
-MAX_SESSIONS = 32
-MAX_TOTAL_BYTES = 96 * 1024 * 1024  # 96 MB across all sessions
+MAX_SESSIONS = 16
+MAX_TOTAL_BYTES = 48 * 1024 * 1024  # 48 MB across all sessions
 
 _sessions: OrderedDict[str, dict] = OrderedDict()
 _lock = threading.RLock()
@@ -47,7 +47,10 @@ def save_sources(session_id: str, sources: dict[str, str], file_index: list[dict
         _prune(now)
         previous = _sessions.pop(session_id, None)
         if previous:
-            _total_bytes -= previous.get("size", 0)
+            _total_bytes = max(0, _total_bytes - previous.get("size", 0))
+
+        if size > MAX_TOTAL_BYTES:
+            return
 
         while _sessions and (
             len(_sessions) >= MAX_SESSIONS
