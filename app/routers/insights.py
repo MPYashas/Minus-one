@@ -5,6 +5,7 @@ Additional analysis endpoints for MinusOne:
   GET  /api/insights/{session_id}/callgraph   – top-level call-graph edges
 """
 
+from collections import deque
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -16,6 +17,25 @@ from app.services.code_health import compute_advanced_health_report
 from app.services.session_auth import require_client_token, verify_session_ownership
 
 router = APIRouter()
+
+MAX_IMPACT_PATHS_PER_NODE = 3
+MAX_IMPACT_PATH_EXPANSIONS = 500
+
+_CONFIDENCE_RANK = {
+    "verified": 3,
+    "inferred": 2,
+    "approximate": 1,
+    "unknown": 0,
+}
+_RANK_TO_CONFIDENCE = {v: k for k, v in _CONFIDENCE_RANK.items()}
+
+_RELATIONSHIP_PRIORITY = {
+    "calls": 0,
+    "inherits": 1,
+    "imports": 2,
+    "depends_on": 3,
+    "defines": 4,
+}
 
 
 # ---------------------------------------------------------------------------
@@ -69,20 +89,26 @@ def build_impact_index(result: AnalysisResult) -> dict[str, Any]:
     forward_adj: dict[str, list[dict]] = {}
 
     for edge in kg.edges:
+        meta = dict(edge.metadata or {})
         forward_adj.setdefault(edge.source, []).append(
-            {"id": edge.target, "type": edge.type}
+            {"id": edge.target, "type": edge.type, "metadata": meta}
         )
         reverse_adj.setdefault(edge.target, []).append(
-            {"id": edge.source, "type": edge.type}
+            {"id": edge.source, "type": edge.type, "metadata": meta}
         )
 
     for edge in dep.edges:
+        meta = dict(edge.metadata or {})
         forward_adj.setdefault(edge.source, []).append(
-            {"id": edge.target, "type": edge.type}
+            {"id": edge.target, "type": edge.type, "metadata": meta}
         )
         reverse_adj.setdefault(edge.target, []).append(
-            {"id": edge.source, "type": edge.type}
+            {"id": edge.source, "type": edge.type, "metadata": meta}
         )
+
+    for adj_map in (forward_adj, reverse_adj):
+        for _nid, neighbors in adj_map.items():
+            neighbors.sort(key=lambda item: (item["id"], item["type"]))
 
     all_nodes = {**{n.id: n for n in kg.nodes}, **{n.id: n for n in dep.nodes}}
     return {
@@ -90,6 +116,123 @@ def build_impact_index(result: AnalysisResult) -> dict[str, Any]:
         "reverse_adj": reverse_adj,
         "all_nodes": all_nodes,
     }
+
+
+def _edge_confidence(rel_type: str, metadata: dict[str, Any] | None) -> str:
+    meta = metadata if isinstance(metadata, dict) else {}
+    if rel_type == "defines" and not meta:
+        return "verified"
+    conf = meta.get("confidence")
+    if isinstance(conf, str) and conf in _CONFIDENCE_RANK:
+        return conf
+    return "unknown"
+
+
+def _build_edge_record(
+    source: str,
+    target: str,
+    rel_type: str,
+    metadata: dict[str, Any] | None,
+) -> dict[str, Any]:
+    meta = metadata if isinstance(metadata, dict) else {}
+    rec: dict[str, Any] = {
+        "source": source,
+        "target": target,
+        "relationship": rel_type,
+        "confidence": _edge_confidence(rel_type, meta),
+    }
+    for key in ("resolution_tier", "evidence_file", "evidence_line", "via"):
+        val = meta.get(key)
+        if val not in (None, ""):
+            rec[key] = val
+    return rec
+
+
+def _path_sort_key(path_rec: dict[str, Any]) -> tuple[int, int, list[str]]:
+    """Consistent ordering: highest confidence, shortest depth, lexicographic nodes."""
+    return (
+        -_CONFIDENCE_RANK.get(path_rec.get("confidence", "unknown"), 0),
+        path_rec["depth"],
+        path_rec["nodes"],
+    )
+
+
+def _trace_impact_paths(
+    start: str,
+    adj: dict[str, list[dict[str, Any]]],
+    *,
+    max_depth: int,
+    limit: int,
+    reverse: bool,
+) -> dict[str, list[dict[str, Any]]]:
+    """Bounded BFS reconstructing simple dependency paths and propagating edge confidence."""
+    node_paths: dict[str, list[dict[str, Any]]] = {}
+    seen_sigs: dict[str, set[tuple[tuple[str, str, str], ...]]] = {}
+    queue: deque[tuple[str, list[str], list[dict[str, Any]], int]] = deque(
+        [(start, [start], [], _CONFIDENCE_RANK["verified"])]
+    )
+    expansions = 0
+
+    while queue and expansions < MAX_IMPACT_PATH_EXPANSIONS:
+        current, path_nodes, path_edges, path_conf_rank = queue.popleft()
+        depth = len(path_edges)
+        if depth >= max_depth:
+            continue
+
+        neighbors = sorted(
+            adj.get(current, []),
+            key=lambda item: (item.get("id", ""), item.get("type", "")),
+        )
+        for neighbor in neighbors:
+            if expansions >= MAX_IMPACT_PATH_EXPANSIONS:
+                break
+            nxt = neighbor.get("id", "")
+            if not nxt or nxt in path_nodes:
+                continue
+            if nxt not in node_paths and len(node_paths) >= limit:
+                continue
+
+            expansions += 1
+            rel_type = neighbor.get("type", "unknown")
+            meta = neighbor.get("metadata") if isinstance(neighbor.get("metadata"), dict) else {}
+            true_src, true_tgt = (nxt, current) if reverse else (current, nxt)
+            edge_rec = _build_edge_record(true_src, true_tgt, rel_type, meta)
+            edge_rank = _CONFIDENCE_RANK.get(edge_rec["confidence"], 0)
+            new_conf_rank = min(path_conf_rank, edge_rank)
+            new_nodes = [*path_nodes, nxt]
+            new_edges = [*path_edges, edge_rec]
+
+            sig = tuple((e["source"], e["target"], e["relationship"]) for e in new_edges)
+            sigs = seen_sigs.setdefault(nxt, set())
+            if sig not in sigs:
+                sigs.add(sig)
+                bucket = node_paths.setdefault(nxt, [])
+                bucket.append({
+                    "nodes": new_nodes,
+                    "edges": new_edges,
+                    "depth": len(new_edges),
+                    "confidence": _RANK_TO_CONFIDENCE[new_conf_rank],
+                })
+                if len(bucket) > MAX_IMPACT_PATHS_PER_NODE:
+                    bucket.sort(key=_path_sort_key)
+                    del bucket[MAX_IMPACT_PATHS_PER_NODE:]
+
+            if len(new_edges) < max_depth and expansions < MAX_IMPACT_PATH_EXPANSIONS:
+                queue.append((nxt, new_nodes, new_edges, new_conf_rank))
+
+    return node_paths
+
+
+def _rank_impact_item(item: dict[str, Any]) -> tuple[int, int, int, int, str, str]:
+    """Deterministic lexicographic ranking: depth, confidence, supporting paths, rel priority, label, id."""
+    return (
+        item["depth"],
+        -_CONFIDENCE_RANK.get(item.get("confidence", "unknown"), 0),
+        -len(item.get("paths", [])),
+        _RELATIONSHIP_PRIORITY.get(item.get("relationship", ""), 99),
+        str(item.get("label", "")).lower(),
+        str(item.get("id", "")),
+    )
 
 
 @router.post("/insights/{session_id}/impact")
@@ -124,50 +267,44 @@ def get_impact(
     reverse_adj = index["reverse_adj"]
     forward_adj = index["forward_adj"]
 
-    # BFS: direct and indirect dependents (what would break if this node changes)
-    def bfs(start: str, adj: dict, max_depth: int = 3, limit: int = 100):
-        visited = {}
-        queue = [(start, 0, None)]
-        while queue:
-            current, depth, edge_type = queue.pop(0)
-            if current == start:
-                for neighbor in adj.get(current, []):
-                    if neighbor["id"] not in visited and len(visited) < limit:
-                        visited[neighbor["id"]] = {
-                            "depth": 1,
-                            "via": edge_type or neighbor["type"],
-                        }
-                        if 1 < max_depth:
-                            queue.append((neighbor["id"], 1, neighbor["type"]))
-            elif depth < max_depth and len(visited) < limit:
-                for neighbor in adj.get(current, []):
-                    if neighbor["id"] not in visited and neighbor["id"] != start:
-                        visited[neighbor["id"]] = {
-                            "depth": depth + 1,
-                            "via": neighbor["type"],
-                        }
-                        if depth + 1 < max_depth:
-                            queue.append((neighbor["id"], depth + 1, neighbor["type"]))
-        return visited
+    affected_paths = _trace_impact_paths(
+        node_id, reverse_adj, max_depth=3, limit=100, reverse=True
+    )
+    dependency_paths = _trace_impact_paths(
+        node_id, forward_adj, max_depth=2, limit=50, reverse=False
+    )
 
-    affected = bfs(node_id, reverse_adj)
-    dependencies = bfs(node_id, forward_adj, max_depth=2, limit=50)
-
-    def enrich(entries: dict) -> list[dict]:
-        result_list = []
-        for nid, info in entries.items():
+    def enrich(entries: dict[str, list[dict[str, Any]]], *, is_reverse: bool) -> list[dict[str, Any]]:
+        result_list: list[dict[str, Any]] = []
+        for nid, paths in entries.items():
+            ordered_paths = sorted(paths, key=_path_sort_key)
+            best_path = ordered_paths[0]
+            selected_depth = best_path["depth"]
+            overall_conf = best_path["confidence"]
+            primary_edge = best_path["edges"][-1] if is_reverse else best_path["edges"][0]
+            primary_rel = primary_edge["relationship"]
             node = all_nodes.get(nid)
             result_list.append({
                 "id": nid,
                 "label": node.label if node else nid.split(".")[-1],
                 "type": node.type if node else "unknown",
-                "depth": info["depth"],
-                "relationship": info["via"],
+                "depth": selected_depth,
+                "relationship": primary_rel,
+                "confidence": overall_conf,
+                "path": best_path["nodes"],
+                "paths": ordered_paths,
+                "evidence": list(best_path["edges"]),
                 "explanation": _impact_explanation(
-                    node_id, nid, info["via"], info["depth"]
+                    node_id,
+                    nid,
+                    primary_rel,
+                    selected_depth,
+                    best_path,
+                    overall_conf,
+                    is_reverse=is_reverse,
                 ),
             })
-        return sorted(result_list, key=lambda x: (x["depth"], x["label"]))
+        return sorted(result_list, key=_rank_impact_item)
 
     source_node = all_nodes.get(node_id)
 
@@ -177,8 +314,8 @@ def get_impact(
             "label": source_node.label if source_node else node_id.split(".")[-1],
             "type": source_node.type if source_node else "unknown",
         },
-        "affected_by_change": enrich(affected),
-        "depends_on": enrich(dependencies),
+        "affected_by_change": enrich(affected_paths, is_reverse=True),
+        "depends_on": enrich(dependency_paths, is_reverse=False),
         "note": (
             "Impact analysis is based on static analysis only. "
             "Runtime-only dependencies (e.g. dynamic imports, reflection) are not captured."
@@ -186,22 +323,66 @@ def get_impact(
     }
 
 
-def _impact_explanation(source: str, target: str, rel_type: str, depth: int) -> str:
+def _impact_explanation(
+    source: str,
+    target: str,
+    rel_type: str,
+    depth: int,
+    best_path: dict[str, Any] | None = None,
+    confidence: str = "unknown",
+    *,
+    is_reverse: bool = True,
+) -> str:
     src_name = source.split(".")[-1]
     tgt_name = target.split(".")[-1]
     depth_str = "directly" if depth == 1 else f"indirectly (depth {depth})"
 
-    explanations = {
-        "calls": f"{tgt_name} calls {src_name} and may be affected {depth_str}.",
-        "imports": f"{tgt_name} imports from {src_name}'s file {depth_str}.",
-        "defines": f"{tgt_name} is defined in a file that depends on {src_name} {depth_str}.",
-        "inherits": f"{tgt_name} inherits from {src_name} and would be affected {depth_str}.",
-        "depends_on": f"{tgt_name} depends on {src_name}'s module {depth_str}.",
-    }
-    return explanations.get(
-        rel_type,
-        f"{tgt_name} has a '{rel_type}' relationship with {src_name} {depth_str}.",
-    )
+    if is_reverse and depth >= 2 and best_path and best_path.get("edges"):
+        via_name = best_path["edges"][-1]["target"].split(".")[-1]
+        multi_explanations = {
+            "calls": f"{tgt_name} calls {via_name} and may be affected {depth_str} by {src_name}.",
+            "imports": f"{tgt_name} imports {via_name} and may be affected {depth_str} by {src_name}.",
+            "defines": f"{tgt_name} defines {via_name} and may be affected {depth_str} by {src_name}.",
+            "inherits": f"{tgt_name} inherits from {via_name} and may be affected {depth_str} by {src_name}.",
+            "depends_on": f"{tgt_name} depends on {via_name} and may be affected {depth_str} by {src_name}.",
+        }
+        base = multi_explanations.get(
+            rel_type,
+            f"{tgt_name} has a '{rel_type}' relationship with {via_name} and may be affected {depth_str} by {src_name}.",
+        )
+    else:
+        explanations = {
+            "calls": f"{tgt_name} calls {src_name} and may be affected {depth_str}.",
+            "imports": f"{tgt_name} imports from {src_name}'s file {depth_str}.",
+            "defines": f"{tgt_name} is defined in a file that depends on {src_name} {depth_str}.",
+            "inherits": f"{tgt_name} inherits from {src_name} and would be affected {depth_str}.",
+            "depends_on": f"{tgt_name} depends on {src_name}'s module {depth_str}.",
+        }
+        base = explanations.get(
+            rel_type,
+            f"{tgt_name} has a '{rel_type}' relationship with {src_name} {depth_str}.",
+        )
+    if not best_path:
+        return base
+
+    details: list[str] = []
+    if len(best_path.get("nodes", [])) > 2:
+        details.append("path: " + " -> ".join(best_path["nodes"]))
+    ev_parts: list[str] = []
+    for edge in best_path.get("edges", []):
+        ef = edge.get("evidence_file")
+        el = edge.get("evidence_line")
+        if ef and el:
+            ev_parts.append(f"{ef}:{el}")
+        elif ef:
+            ev_parts.append(ef)
+    if ev_parts:
+        details.append("evidence: " + ", ".join(dict.fromkeys(ev_parts)))
+    if confidence in ("approximate", "unknown"):
+        details.append(f"confidence: {confidence} static link")
+    if details:
+        return f"{base} ({'; '.join(details)})"
+    return base
 
 
 # ---------------------------------------------------------------------------
