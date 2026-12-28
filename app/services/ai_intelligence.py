@@ -10,6 +10,13 @@ from typing import Any
 
 from app import dataflow_store, insights_store, source_store, store, workflow_store
 from app.models.schemas import AnalysisResult
+from app.services.bm25_retriever import (
+    classify_snippet_polarity,
+    is_doc_file,
+    is_negative_doc_line,
+    retrieve_bm25_context,
+)
+from app.services.semantic_retriever import retrieve_semantic_context
 from app.services.session_persistence import (
     clear_persisted_ai_history,
     load_ai_history,
@@ -23,6 +30,7 @@ MAX_RETRIEVED_SNIPPETS = 6
 MAX_SNIPPET_LINES = 40
 MAX_CONTEXT_CHARS = 14_000
 MAX_LEXICAL_FILES = 150
+DEFAULT_RRF_K = 60
 
 _STOPWORDS = {
     "a", "an", "and", "are", "as", "at", "be", "been", "being", "between",
@@ -133,6 +141,185 @@ def _extract_snippet(
     return ctx_start, end, "\n".join(numbered)
 
 
+def reciprocal_rank_fusion(
+    channels: list[list[dict[str, Any]]],
+    *,
+    k: int = DEFAULT_RRF_K,
+    top_k: int = MAX_RETRIEVED_SNIPPETS,
+) -> list[dict[str, Any]]:
+    """Fuse multiple ranked reference channels using Reciprocal Rank Fusion: score = sum(1 / (k + rank))."""
+    if top_k <= 0 or not channels:
+        return []
+    k_val = max(1, int(k))
+
+    fused_entries: list[dict[str, Any]] = []
+    exact_index: dict[tuple[str, str, int], int] = {}
+
+    for channel_idx, channel in enumerate(channels):
+        if not channel:
+            continue
+        for rank, item in enumerate(channel, start=1):
+            fpath = str(item.get("file") or "")
+            symbol = str(item.get("symbol") or "")
+            line_start = int(item.get("line_start") or 1)
+            line_end = int(item.get("line_end") or line_start)
+            if not fpath:
+                continue
+
+            rrf_delta = 1.0 / (k_val + rank)
+            exact_key = (fpath, symbol, line_start)
+
+            match_idx = exact_index.get(exact_key)
+            if match_idx is None:
+                # Merge overlapping line ranges within the same file across channels
+                for idx, existing in enumerate(fused_entries):
+                    if existing["file"] == fpath and not (
+                        line_end < existing["line_start"] or line_start > existing["line_end"]
+                    ):
+                        match_idx = idx
+                        break
+
+            if match_idx is None:
+                entry = {
+                    "file": fpath,
+                    "symbol": symbol,
+                    "kind": str(item.get("kind") or "file"),
+                    "line_start": line_start,
+                    "line_end": line_end,
+                    "reason": str(item.get("reason") or ""),
+                    "rrf_score": rrf_delta,
+                    "_seen_channels": {channel_idx},
+                }
+                match_idx = len(fused_entries)
+                fused_entries.append(entry)
+                exact_index[exact_key] = match_idx
+            else:
+                existing = fused_entries[match_idx]
+                if channel_idx not in existing["_seen_channels"]:
+                    existing["rrf_score"] += rrf_delta
+                    existing["_seen_channels"].add(channel_idx)
+                    reason = str(item.get("reason") or "")
+                    if reason and reason not in existing["reason"]:
+                        existing["reason"] = (
+                            f"{existing['reason']}; {reason}" if existing["reason"] else reason
+                        )
+                    # Prefer richer symbol metadata over generic file entry when merging
+                    if existing["kind"] == "file" and item.get("kind") not in (None, "file"):
+                        existing["symbol"] = symbol
+                        existing["kind"] = str(item["kind"])
+                    existing["line_start"] = min(existing["line_start"], line_start)
+                    existing["line_end"] = max(existing["line_end"], line_end)
+
+    fused_entries.sort(
+        key=lambda e: (-e["rrf_score"], e["file"], e["line_start"], e["symbol"])
+    )
+
+    results: list[dict[str, Any]] = []
+    for entry in fused_entries[:top_k]:
+        results.append({
+            "file": entry["file"],
+            "symbol": entry["symbol"],
+            "kind": entry["kind"],
+            "line_start": entry["line_start"],
+            "line_end": entry["line_end"],
+            "reason": entry["reason"],
+            "rrf_score": round(entry["rrf_score"], 6),
+        })
+    return results
+
+
+def build_hybrid_evidence(
+    session_id: str,
+    sources: dict[str, str],
+    baseline_snippets: list[dict[str, Any]],
+    bm25_results: list[dict[str, Any]],
+    semantic_results: list[dict[str, Any]],
+    *,
+    k: int = DEFAULT_RRF_K,
+    top_k: int = MAX_RETRIEVED_SNIPPETS,
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    """Combine symbol/graph, BM25, and semantic channels via RRF and attach bounded snippets."""
+    if not session_id or store.get_session(session_id) is None or not sources:
+        return [], []
+
+    fused = reciprocal_rank_fusion(
+        [baseline_snippets, bm25_results, semantic_results],
+        k=k,
+        top_k=max(top_k * 2, 12),
+    )
+
+    # Apply principled evidence-type weighting: extracted symbols > code files > doc prose
+    for entry in fused:
+        kind = entry.get("kind", "file")
+        fpath = entry.get("file", "")
+        if kind in {"function", "class", "method"}:
+            entry["rrf_score"] = round(entry["rrf_score"] * 1.2, 6)
+        elif is_doc_file(fpath):
+            entry["rrf_score"] = round(entry["rrf_score"] * 0.6, 6)
+    fused.sort(key=lambda e: (-e["rrf_score"], e["file"], e["line_start"], e["symbol"]))
+    fused = fused[:top_k]
+
+    snippet_pool = baseline_snippets + bm25_results + semantic_results
+    hybrid_results: list[dict[str, Any]] = []
+    hybrid_references: list[dict[str, Any]] = []
+    seen_ranges: list[tuple[str, int, int]] = []
+
+    for item in fused:
+        fpath = item["file"]
+        content = sources.get(fpath)
+        if not content:
+            continue
+
+        # Reuse pre-extracted snippet when overlapping, otherwise extract bounded window
+        matched_snippet = None
+        for cand in snippet_pool:
+            if cand.get("file") == fpath and cand.get("snippet") and not (
+                int(cand.get("line_end") or 1) < item["line_start"]
+                or int(cand.get("line_start") or 1) > item["line_end"]
+            ):
+                matched_snippet = cand["snippet"]
+                c_start = int(cand.get("line_start") or item["line_start"])
+                c_end = int(cand.get("line_end") or item["line_end"])
+                break
+
+        if matched_snippet is None:
+            c_start, c_end, matched_snippet = _extract_snippet(
+                content, item["line_start"], item["line_end"]
+            )
+
+        if any(sf == fpath and not (c_end < ss or c_start > se) for sf, ss, se in seen_ranges):
+            continue
+        seen_ranges.append((fpath, c_start, c_end))
+
+        ref_entry = {
+            "file": fpath,
+            "symbol": item["symbol"],
+            "kind": item["kind"],
+            "line_start": c_start,
+            "line_end": c_end,
+            "reason": item["reason"],
+            "rrf_score": item["rrf_score"],
+        }
+        hybrid_references.append(ref_entry)
+        hybrid_results.append({**ref_entry, "snippet": matched_snippet})
+
+    return hybrid_results, hybrid_references
+
+
+_FOLLOWUP_CUE_RE = re.compile(
+    r"\b(?:it|its|this|that|these|those|they|them|above|previous|same|"
+    r"the\s+(?:function|method|class|file|module|service|endpoint|handler))\b",
+    re.IGNORECASE,
+)
+
+
+def _is_contextual_followup(question: str, q_tokens: list[str]) -> bool:
+    """Return True when `question` relies on prior conversation context."""
+    if _FOLLOWUP_CUE_RE.search(question or ""):
+        return True
+    return len(q_tokens) <= 1
+
+
 def retrieve_relevant_context(
     session_id: str,
     question: str,
@@ -143,9 +330,9 @@ def retrieve_relevant_context(
     sources = source_store.get_all_sources(session_id) or {}
     q_tokens = _tokenize_query(question)
 
-    # Include recent turn tokens for follow-up questions ("Explain that function", "Where is it called?")
+    # Include recent turn tokens only when the question is a contextual follow-up
     followup_tokens: list[str] = []
-    if history:
+    if history and _is_contextual_followup(question, q_tokens):
         recent_text = " ".join(t["content"] for t in history[-2:])
         followup_tokens = [t for t in _tokenize_query(recent_text) if t not in q_tokens][:10]
 
@@ -249,6 +436,7 @@ def retrieve_relevant_context(
             file_scores[node.id] = (fscore, 1, f"file path `{node.id}` matches query")
 
     # Bounded lexical scan across stored source files for code-level matches
+    negative_evidence: list[dict[str, Any]] = []
     for idx, (fpath, content) in enumerate(sources.items()):
         if idx >= MAX_LEXICAL_FILES:
             break
@@ -257,9 +445,19 @@ def retrieve_relevant_context(
         lines = content.splitlines()
         best_line = 1
         best_hits = 0
+        best_neg_line = 0
+        best_neg_hits = 0
+        doc_flag = is_doc_file(fpath)
         for ln_idx, line_text in enumerate(lines[:600], start=1):
             ll = line_text.lower()
             hits = sum(1 for tok in q_tokens if tok in ll)
+            if hits <= 0:
+                continue
+            if doc_flag and is_negative_doc_line(line_text):
+                if hits > best_neg_hits:
+                    best_neg_hits = hits
+                    best_neg_line = ln_idx
+                continue
             if hits > best_hits:
                 best_hits = hits
                 best_line = ln_idx
@@ -274,6 +472,19 @@ def retrieve_relevant_context(
                     best_line,
                     f"source match around line {best_line}",
                 )
+        elif best_neg_hits > 0 and len(negative_evidence) < 3:
+            n_start, n_end, n_snippet = _extract_snippet(content, best_neg_line, best_neg_line)
+            if classify_snippet_polarity(fpath, n_snippet, q_tokens) == "negative_doc":
+                negative_evidence.append({
+                    "kind": "doc_notice",
+                    "symbol": fpath.rsplit("/", 1)[-1],
+                    "file": fpath,
+                    "line_start": n_start,
+                    "line_end": n_end,
+                    "polarity": "negative_doc",
+                    "reason": f"negative documentation statement around line {best_neg_line}",
+                    "snippet": n_snippet,
+                })
 
     for fpath, (fscore, line_no, reason) in file_scores.items():
         scored_candidates.append((
@@ -373,11 +584,68 @@ def retrieve_relevant_context(
         for item in selected
     ]
 
+    bm25_query = question if not followup_tokens else f"{question} {' '.join(followup_tokens[:4])}"
+    bm25_results = retrieve_bm25_context(session_id, bm25_query, top_k=MAX_RETRIEVED_SNIPPETS)
+    bm25_references = [
+        {
+            "file": item["file"],
+            "symbol": item["symbol"],
+            "kind": item["kind"],
+            "line_start": item["line_start"],
+            "line_end": item["line_end"],
+            "score": item["score"],
+            "reason": item["reason"],
+        }
+        for item in bm25_results
+    ]
+
+    rrf_references = reciprocal_rank_fusion(
+        [references, bm25_references],
+        k=DEFAULT_RRF_K,
+        top_k=MAX_RETRIEVED_SNIPPETS,
+    )
+
+    semantic_results = retrieve_semantic_context(
+        session_id,
+        bm25_query,
+        top_k=MAX_RETRIEVED_SNIPPETS,
+    )
+    semantic_references = [
+        {
+            "file": item["file"],
+            "symbol": item["symbol"],
+            "kind": item["kind"],
+            "line_start": item["line_start"],
+            "line_end": item["line_end"],
+            "score": item["score"],
+            "reason": item["reason"],
+        }
+        for item in semantic_results
+    ]
+
+    hybrid_results, hybrid_references = build_hybrid_evidence(
+        session_id,
+        sources,
+        selected,
+        bm25_results,
+        semantic_results,
+        k=DEFAULT_RRF_K,
+        top_k=MAX_RETRIEVED_SNIPPETS,
+    )
+
     return {
         "snippets": selected,
         "references": references,
         "relationships": rel_notes,
         "matched_tokens": q_tokens,
+        "bm25_results": bm25_results,
+        "bm25_references": bm25_references,
+        "rrf_references": rrf_references,
+        "semantic_results": semantic_results,
+        "semantic_references": semantic_references,
+        "hybrid_results": hybrid_results,
+        "hybrid_references": hybrid_references,
+        "negative_evidence": negative_evidence,
     }
 
 
@@ -425,7 +693,9 @@ def build_grounded_prompt_context(
             + "\n".join(f"- {_inline_meta(r, 320)}" for r in retrieval["relationships"][:12])
         )
 
-    snippets = retrieval.get("snippets") or []
+    snippets = retrieval.get("hybrid_results")
+    if snippets is None:
+        snippets = retrieval.get("snippets") or []
     if snippets:
         snippet_blocks = []
         for item in snippets:
@@ -440,6 +710,20 @@ def build_grounded_prompt_context(
         sections.append(
             "Retrieved source code evidence: No direct code-line matches were found for this query. "
             "State clearly if the repository lacks enough information to answer."
+        )
+
+    neg_items = retrieval.get("negative_evidence") or []
+    if neg_items:
+        neg_blocks = []
+        for item in neg_items[:3]:
+            fpath = _inline_meta(str(item["file"]))
+            reason = _inline_meta(str(item["reason"]))
+            header = f"[{fpath}:{item['line_start']}-{item['line_end']}] (negative documentation — {reason})"
+            body = _neutralize_delimiters(str(item["snippet"]))
+            neg_blocks.append(f"{header}\n```\n{body}\n```")
+        sections.append(
+            "Explicit negative documentation notices (do not treat these as implemented features):\n\n"
+            + "\n\n".join(neg_blocks)
         )
 
     if history:

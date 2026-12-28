@@ -353,6 +353,10 @@ async def ask(
         history,
     )
 
+    refs = retrieval.get("hybrid_references")
+    if refs is None:
+        refs = retrieval["references"]
+
     # Try Gemini first (free tier), then OpenAI
     gemini_key = os.getenv("GEMINI_API_KEY", "").strip()
     openai_key = os.getenv("OPENAI_API_KEY", "").strip()
@@ -365,7 +369,7 @@ async def ask(
                 answer=answer,
                 model=model_name,
                 source="gemini",
-                references=retrieval["references"],
+                references=refs,
             )
         except ValueError as exc:
             # Fall through to OpenAI if key is bad or quota exceeded
@@ -382,7 +386,7 @@ async def ask(
                 answer=answer,
                 model=model_name,
                 source="openai",
-                references=retrieval["references"],
+                references=refs,
             )
         except ValueError as exc:
             raise HTTPException(status_code=502, detail=str(exc))
