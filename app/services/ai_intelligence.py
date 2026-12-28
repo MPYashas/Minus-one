@@ -750,6 +750,142 @@ def _inline_meta(text: str, limit: int = 240) -> str:
     return _neutralize_delimiters(single)
 
 
+_ARCH_QUERY_KEYWORDS = {
+    "architect", "architecture", "layer", "layers", "violation", "violations",
+    "coupling", "afferent", "efferent", "instability", "circular", "cycle", "cycles",
+    "dependency", "dependencies", "module", "modules", "structure",
+}
+
+
+def _build_architecture_context_section(
+    question: str,
+    retrieval: dict[str, Any],
+    health: dict[str, Any],
+) -> str:
+    """Build a bounded, sanitized, evidence-backed architectural summary for AI prompts."""
+    if not isinstance(health, dict):
+        return ""
+
+    arch = health.get("architecture")
+    circ = health.get("circular_dependencies")
+    if not isinstance(arch, dict) and not isinstance(circ, dict):
+        return ""
+
+    q_tokens = set(_tokenize_query(question))
+    is_arch_query = bool(q_tokens & _ARCH_QUERY_KEYWORDS)
+
+    ref_files: set[str] = set()
+    for item in (retrieval.get("hybrid_results") or retrieval.get("snippets") or []):
+        fp = item.get("file")
+        if isinstance(fp, str) and fp:
+            ref_files.add(fp)
+    for rel in (retrieval.get("relationship_details") or []):
+        for key in ("source", "target", "evidence_file"):
+            val = rel.get(key)
+            if isinstance(val, str) and val:
+                ref_files.add(val)
+
+    def _matches_focus(paths: list[str]) -> bool:
+        if any(p in ref_files for p in paths):
+            return True
+        for p in paths:
+            p_tokens = set(_tokenize_query(p))
+            if q_tokens & p_tokens:
+                return True
+        return False
+
+    lines: list[str] = []
+
+    if isinstance(arch, dict):
+        dist = arch.get("layer_distribution")
+        if isinstance(dist, dict) and dist and (is_arch_query or ref_files):
+            dist_str = ", ".join(
+                f"{_inline_meta(str(k), 40)}={int(v)}"
+                for k, v in sorted(dist.items())
+                if isinstance(v, int)
+            )
+            if dist_str:
+                lines.append(f"Layer distribution (path-heuristic): {dist_str}")
+
+        coupling = arch.get("coupling") if isinstance(arch.get("coupling"), dict) else {}
+        modules = coupling.get("modules") or []
+        if modules:
+            focused_mods = [m for m in modules if _matches_focus([str(m.get("id", ""))])]
+            chosen_mods = focused_mods[:4]
+            if not chosen_mods and is_arch_query:
+                chosen_mods = [m for m in modules if (m.get("ca", 0) + m.get("ce", 0)) > 0][:4]
+            if chosen_mods:
+                lines.append("Static import-graph coupling (Ca=afferent, Ce=efferent):")
+                for m in chosen_mods:
+                    mid = _inline_meta(str(m.get("id", "")), 140)
+                    layer = _inline_meta(str(m.get("layer", "Core")), 40)
+                    ca = int(m.get("ca", 0))
+                    ce = int(m.get("ce", 0))
+                    inst = float(m.get("instability", 0.0))
+                    lines.append(
+                        f"- `{mid}` ({layer}): Ca={ca}, Ce={ce}, Instability={inst:.4f} [static import graph]"
+                    )
+
+        lv = arch.get("layer_violations") if isinstance(arch.get("layer_violations"), dict) else {}
+        violations = lv.get("violations") or []
+        if violations:
+            focused_viols = [
+                v for v in violations
+                if _matches_focus([str(v.get("source", "")), str(v.get("target", ""))])
+            ]
+            chosen_viols = focused_viols[:4]
+            if not chosen_viols and is_arch_query:
+                chosen_viols = violations[:4]
+            if chosen_viols:
+                total_v = int(lv.get("total_violations", len(violations)))
+                lines.append(f"Heuristic layer violations ({total_v} total):")
+                for v in chosen_viols:
+                    src = _inline_meta(str(v.get("source", "")), 120)
+                    tgt = _inline_meta(str(v.get("target", "")), 120)
+                    rule = _inline_meta(str(v.get("rule", "")), 60)
+                    raw_conf = v.get("confidence")
+                    conf = raw_conf if raw_conf in ("inferred", "approximate", "unknown") else "unknown"
+                    ev_file = v.get("evidence_file")
+                    ev_line = v.get("evidence_line")
+                    tier = v.get("resolution_tier")
+                    ev_parts: list[str] = []
+                    if isinstance(ev_file, str) and ev_file:
+                        safe_ef = _inline_meta(ev_file, 120)
+                        ev_parts.append(f"{safe_ef}:{ev_line}" if isinstance(ev_line, int) and ev_line > 0 else safe_ef)
+                    if isinstance(tier, str) and tier:
+                        ev_parts.append(f"via {_inline_meta(tier, 48)}")
+                    ev_str = f", evidence: {' '.join(ev_parts)}" if ev_parts else ""
+                    lines.append(
+                        f"- `{src}` -> `{tgt}` ({rule}, confidence: {conf} [heuristic]{ev_str})"
+                    )
+
+    if isinstance(circ, dict):
+        cycles = circ.get("cycles") or []
+        if cycles:
+            focused_cycles = [c for c in cycles if _matches_focus([str(f) for f in (c.get("files") or [])])]
+            chosen_cycles = focused_cycles[:3]
+            if not chosen_cycles and is_arch_query:
+                chosen_cycles = cycles[:3]
+            if chosen_cycles:
+                total_c = int(circ.get("total_cycles", len(cycles)))
+                lines.append(f"Circular dependencies ({total_c} static graph cycles):")
+                for c in chosen_cycles:
+                    cid = _inline_meta(str(c.get("id", "cycle")), 32)
+                    sev = _inline_meta(str(c.get("severity", "moderate")), 24)
+                    files = [_inline_meta(str(f), 100) for f in (c.get("files") or [])[:4]]
+                    fcount = int(c.get("file_count", len(files)))
+                    preview = " -> ".join(files) + (" -> ..." if fcount > len(files) else "")
+                    lines.append(f"- {cid} ({fcount} files, {sev}, static graph cycle): {preview}")
+
+    if not lines:
+        return ""
+
+    lines.append(
+        "Note: Coupling, circular dependencies, and heuristic layer violations are statically derived from the import graph and do not prove runtime execution."
+    )
+    return ("Architectural intelligence:\n" + "\n".join(lines))[:1800]
+
+
 def build_grounded_prompt_context(
     session_id: str,
     question: str,
@@ -769,6 +905,11 @@ def build_grounded_prompt_context(
             f"{h_sum.get('dependency_edge_count', 0)} dependency edges, "
             f"{h_sum.get('knowledge_edge_count', 0)} knowledge edges."
         )
+        arch_section = _build_architecture_context_section(
+            question, retrieval, ins["health"]
+        )
+        if arch_section:
+            sections.append(arch_section)
 
     if retrieval.get("relationships"):
         sections.append(
