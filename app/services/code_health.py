@@ -23,6 +23,7 @@ from typing import Any
 
 from app.models.schemas import AnalysisResult
 from app.services.dataflow_adapters import detect_language_id, _discover_functions_fallback
+from app.services.graph_builder import classify_layer
 from app.services.js_ast_complexity import AST_SUPPORTED_JS_LANGS, analyze_js_ast_batch
 
 MAX_FILES_ANALYZED = 600
@@ -32,6 +33,15 @@ MAX_DUPLICATE_GROUPS = 40
 MAX_HOTSPOTS = 60
 MAX_CYCLE_GRAPH_NODES = 10_000
 MAX_CIRCULAR_DEPENDENCY_GROUPS = 50
+MAX_COUPLING_MODULES_REPORTED = 20
+MAX_LAYER_VIOLATIONS_REPORTED = 30
+
+_LAYER_VIOLATION_RULES: dict[str, set[str]] = {
+    "Data": {"API", "UI"},
+    "Utility": {"API", "Business Logic", "UI"},
+    "Business Logic": {"API", "UI"},
+}
+_EXCLUDED_VIOLATION_LAYERS = {"Core", "Tests"}
 
 _PY_DECISION_NODES = (
     ast.If,
@@ -1141,6 +1151,123 @@ def _detect_circular_dependencies(
     }
 
 
+def _analyze_architecture(
+    dep_nodes: list[Any],
+    dep_edges: list[Any],
+) -> dict[str, Any]:
+    """Compute static import-graph coupling (Ca, Ce, Instability) and heuristic layer violations."""
+    file_layers: dict[str, str] = {}
+    layer_distribution: dict[str, int] = {}
+
+    for node in dep_nodes:
+        nid = getattr(node, "id", "")
+        if getattr(node, "type", None) != "file" or str(nid).startswith("pkg:"):
+            continue
+        meta = getattr(node, "metadata", None) or {}
+        layer = meta.get("layer") or classify_layer(nid)
+        file_layers[nid] = layer
+        layer_distribution[layer] = layer_distribution.get(layer, 0) + 1
+
+    sorted_distribution = {k: layer_distribution[k] for k in sorted(layer_distribution)}
+    file_set = set(file_layers)
+
+    afferent: dict[str, set[str]] = {fid: set() for fid in file_set}
+    efferent: dict[str, set[str]] = {fid: set() for fid in file_set}
+    violation_by_pair: dict[tuple[str, str], dict[str, Any]] = {}
+    edge_conf_rank = {"verified": 3, "inferred": 2, "approximate": 1, "unknown": 0}
+    viol_conf_rank = {"inferred": 2, "approximate": 1}
+
+    for edge in dep_edges:
+        if getattr(edge, "type", "imports") != "imports":
+            continue
+        src = getattr(edge, "source", "")
+        tgt = getattr(edge, "target", "")
+        if src == tgt or str(src).startswith("pkg:") or str(tgt).startswith("pkg:"):
+            continue
+        if src not in file_set or tgt not in file_set:
+            continue
+
+        efferent[src].add(tgt)
+        afferent[tgt].add(src)
+
+        src_layer = file_layers[src]
+        tgt_layer = file_layers[tgt]
+        if src_layer in _EXCLUDED_VIOLATION_LAYERS or tgt_layer in _EXCLUDED_VIOLATION_LAYERS:
+            continue
+        if tgt_layer not in _LAYER_VIOLATION_RULES.get(src_layer, set()):
+            continue
+
+        meta = getattr(edge, "metadata", None)
+        meta_dict = meta if isinstance(meta, dict) else {}
+        raw_conf = meta_dict.get("confidence")
+        edge_conf = raw_conf if isinstance(raw_conf, str) and raw_conf in edge_conf_rank else "unknown"
+        viol_conf = "inferred" if edge_conf == "verified" else "approximate"
+
+        pair = (src, tgt)
+        prev = violation_by_pair.get(pair)
+        if prev is not None and edge_conf_rank[edge_conf] <= edge_conf_rank[prev["edge_confidence"]]:
+            continue
+
+        entry: dict[str, Any] = {
+            "source": src,
+            "target": tgt,
+            "source_layer": src_layer,
+            "target_layer": tgt_layer,
+            "rule": f"{src_layer} -> {tgt_layer}",
+            "confidence": viol_conf,
+            "edge_confidence": edge_conf,
+            "explanation": (
+                f"{src} ({src_layer}) imports {tgt} ({tgt_layer}); "
+                "layer classification is path-based and heuristic."
+            ),
+        }
+        for key in ("evidence_file", "evidence_line", "via", "resolution_tier"):
+            val = meta_dict.get(key)
+            if val not in (None, ""):
+                entry[key] = val
+        violation_by_pair[pair] = entry
+
+    coupling_modules: list[dict[str, Any]] = []
+    for fid in sorted(file_set):
+        ca = len(afferent[fid])
+        ce = len(efferent[fid])
+        denom = ca + ce
+        instability = round(ce / denom, 4) if denom > 0 else 0.0
+        coupling_modules.append({
+            "id": fid,
+            "layer": file_layers[fid],
+            "ca": ca,
+            "ce": ce,
+            "instability": instability,
+        })
+
+    coupling_modules.sort(
+        key=lambda m: (-m["instability"], -(m["ca"] + m["ce"]), m["id"])
+    )
+
+    all_violations = sorted(
+        violation_by_pair.values(),
+        key=lambda v: (-viol_conf_rank.get(v["confidence"], 0), v["source"], v["target"]),
+    )
+
+    return {
+        "coupling": {
+            "total_modules": len(file_set),
+            "modules": coupling_modules[:MAX_COUPLING_MODULES_REPORTED],
+            "note": (
+                "Static import-graph coupling metrics (Ca, Ce, Instability = Ce / (Ca + Ce)); "
+                "does not measure runtime coupling or dynamic dispatch."
+            ),
+        },
+        "layer_violations": {
+            "total_violations": len(all_violations),
+            "violations": all_violations[:MAX_LAYER_VIOLATIONS_REPORTED],
+            "truncated": len(all_violations) > MAX_LAYER_VIOLATIONS_REPORTED,
+        },
+        "layer_distribution": sorted_distribution,
+    }
+
+
 def compute_advanced_health_report(
     result: AnalysisResult,
     *,
@@ -1245,6 +1372,7 @@ def compute_advanced_health_report(
     dead_code_report = _analyze_dead_code(result, analysis_sources, parsed_files, python_asts)
     duplicate_report = _analyze_duplicates(analysis_sources, python_asts, cfg)
     circular_report = _detect_circular_dependencies(dep_nodes, dep_edges)
+    architecture_report = _analyze_architecture(dep_nodes, dep_edges)
     hotspots = _build_hotspots(
         complexity_report,
         dead_code_report,
@@ -1322,11 +1450,13 @@ def compute_advanced_health_report(
         "dead_code": dead_code_report,
         "duplicates": duplicate_report,
         "circular_dependencies": circular_report,
+        "architecture": architecture_report,
         "hotspots": hotspots,
         "methodology": {
             "complexity": "Exact Python AST decision-point count; comment/string-stripped approximate count for JS/TS/Java/Go/Rust/C#/C/C++.",
             "dead_code": "Conservative static check: unreachable statements (confirmed), unused imports/locals (likely), unreferenced internal symbols (potential).",
             "duplicates": f"Bounded O(N) normalized {cfg.duplicate_min_lines}-line block hashing (structural AST-backed for Python, lexical for other languages).",
             "circular_dependencies": "Iterative Tarjan strongly connected components (O(V + E)) over repository file import edges, excluding external pkg:* nodes and self-loops.",
+            "architecture": "Static import-graph coupling (Ca, Ce, Instability) and path-heuristic directional layer-violation checks.",
         },
     }
