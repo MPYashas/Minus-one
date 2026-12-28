@@ -24,7 +24,7 @@
 
   * {
     scrollbar-width: thin;
-    scrollbar-color: #232D3A #0B0F14;
+    scrollbar-color: #1C242E #0B0F14;
   }
 
   *::-webkit-scrollbar {
@@ -42,7 +42,7 @@
   }
 
   *::-webkit-scrollbar-thumb:hover {
-    background: #232D3A;
+    background: #1C242E;
   }
 
   :where(button, a, input, select, textarea, [role="button"], [tabindex]):focus-visible {
@@ -260,17 +260,12 @@
 .mo-upload-frame {
   position: relative;
   border-radius: 18px;
-  padding: 1px;
-  background: #232D3A;
-  transition: background-color 0.25s ease, transform 0.25s cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-.mo-upload-frame:hover {
-  background: #2D3949;
+  background: transparent;
+  transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .mo-upload-surface {
-  border-radius: 17px;
+  border-radius: 18px;
   background: #11161D;
 }
 
@@ -284,18 +279,15 @@
 .mo-glass-card {
   position: relative;
   background: #11161D;
-  border: 1px solid #232D3A;
   border-radius: 12px;
   color: #E6EDF3;
   transition:
     transform 0.24s cubic-bezier(0.22, 1, 0.36, 1),
-    border-color 0.2s ease,
     background 0.2s ease;
 }
 
 .mo-glass-hud {
   background: #11161D;
-  border: 1px solid #232D3A;
   border-radius: 12px;
 }
 
@@ -314,7 +306,7 @@
 
 /* Subtle counting highlight for Overview stat cards */
 .mo-counting-card {
-  border-color: #232D3A !important;
+  background: #171E27;
 }
 
 /* ── Page, Card, Dropdown & Modal Animations (300–450ms) ───────────────── */
@@ -595,7 +587,7 @@
   background-color: #171E27;
 }
 .mo-tree-selected {
-  background-color: #232D3A !important;
+  background-color: #171E27 !important;
   color: #E6EDF3 !important;
 }
 .mo-arrow {
@@ -621,16 +613,16 @@
   --bg-app: #0B0F14;
   --bg-surface: #11161D;
   --bg-elevated: #171E27;
-  --border: #232D3A;
+  --border: #1C242E;
   --text-primary: #E6EDF3;
   --text-secondary: #8B949E;
   --text-muted: #6E7681;
   --accent: #2EA09E;
   --accent-soft: rgba(46, 160, 158, 0.12);
-  --highlight: #58A6FF;
-  --success: #10B981;
-  --warning: #F59E0B;
-  --danger: #EF4444;
+  --highlight: #2EA09E;
+  --success: #2EA09E;
+  --warning: #8B949E;
+  --danger: #E6EDF3;
 
   --mo-motion-scale: 1;
   --mo-dur-icon: calc(150ms * var(--mo-motion-scale));
@@ -651,33 +643,28 @@
 /* Level 01: Main workspace */
 .mo-glass-l1 {
   background: var(--bg-surface);
-  border: 1px solid var(--border);
 }
 
-/* Level 02: Cards (elevated surfaces, soft depth shadows, contextual border) */
+/* Level 02: Cards (elevated surfaces, flat contrast, zero border) */
 .mo-glass-l2 {
   position: relative;
   background: var(--bg-surface);
-  border: 1px solid var(--border);
   border-radius: 12px;
   color: var(--text-primary);
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.32);
 }
 
 /* Level 03: Floating elements (popovers, origin menus, tooltips) */
 .mo-glass-l3 {
   background: var(--bg-elevated);
-  border: 1px solid var(--border);
   border-radius: 12px;
-  box-shadow: 0 16px 36px rgba(0, 0, 0, 0.52);
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.45);
 }
 
 /* Level 04: Modals and command palette */
 .mo-glass-l4 {
   background: var(--bg-elevated);
-  border: 1px solid var(--border);
   border-radius: 16px;
-  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.68);
+  box-shadow: 0 20px 48px rgba(0, 0, 0, 0.6);
 }
 
 /* Level 05: Focus overlays & dimmed backdrop */
@@ -850,7 +837,7 @@
 
 /* ── Upload Dropzone Travelling Border Light & Recessed Surface ─────────── */
 .mo-upload-frame--drag {
-  background: #2EA09E;
+  background: rgba(46, 160, 158, 0.12);
 }
 
 .mo-dropzone-recessed {

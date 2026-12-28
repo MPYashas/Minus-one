@@ -193,7 +193,7 @@ export default function ChangeImpact({
                     key={s.id}
                     type="button"
                     onClick={() => analyze(s.id)}
-                    className="inline-flex cursor-pointer items-center gap-1.5 rounded-[8px] border border-[#232D3A] bg-[#0B0F14] px-2.5 py-1 text-[11.5px] font-medium text-[#8B949E] transition-colors hover:border-[#8B949E]/50 hover:bg-[#171E27] hover:text-[#E6EDF3]"
+                    className="inline-flex cursor-pointer items-center gap-1.5 rounded-[8px] bg-[#0B0F14] px-2.5 py-1 text-[11.5px] font-medium text-[#8B949E] transition-colors hover:bg-[#171E27] hover:text-[#E6EDF3]"
                   >
                     <Icon className="h-3 w-3" />
                     <span className="mo-code">{s.label}</span>
@@ -205,8 +205,8 @@ export default function ChangeImpact({
         </Card>
 
         {error && (
-          <div className="flex items-center gap-2.5 rounded-[12px] border border-rose-700/60 bg-rose-950/40 px-4 py-3 text-xs text-rose-200">
-            <AlertCircle className="h-4 w-4 shrink-0 text-rose-300" />
+          <div className="flex items-center gap-2.5 rounded-[12px] bg-[#11161D] px-4 py-3 text-xs text-[#E6EDF3]">
+            <AlertCircle className="h-4 w-4 shrink-0 text-[#8B949E]" />
             <span>{error}</span>
           </div>
         )}

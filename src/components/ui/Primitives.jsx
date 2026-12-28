@@ -67,13 +67,13 @@ export function Button({
 
   const variants = {
     primary:
-      "mo-btn-sheen bg-[#2EA09E] text-[#0B0F14] border border-[#2EA09E] hover:bg-[#38B5B3] hover:border-[#38B5B3] active:scale-[0.98] shadow-sm disabled:opacity-45 disabled:pointer-events-none",
+      "mo-btn-sheen bg-[#2EA09E] text-[#0B0F14] hover:bg-[#38B5B3] active:scale-[0.98] disabled:opacity-45 disabled:pointer-events-none",
     secondary:
-      "bg-[#171E27] text-[#E6EDF3] border border-[#232D3A] hover:bg-[#1F2936] hover:border-[#8B949E]/45 active:scale-[0.98] disabled:opacity-45 disabled:pointer-events-none",
+      "bg-[#171E27] text-[#E6EDF3] hover:bg-[#1E2733] active:scale-[0.98] disabled:opacity-45 disabled:pointer-events-none",
     ghost:
-      "bg-transparent text-[#8B949E] border border-[#232D3A] hover:bg-[#171E27] hover:text-[#E6EDF3] hover:border-[#232D3A] active:scale-[0.98] disabled:opacity-45 disabled:pointer-events-none",
+      "bg-transparent text-[#8B949E] hover:bg-[#171E27] hover:text-[#E6EDF3] active:scale-[0.98] disabled:opacity-45 disabled:pointer-events-none",
     subtle:
-      "bg-[#0B0F14] text-[#8B949E] border border-[#232D3A] hover:bg-[#171E27] hover:text-[#E6EDF3] active:scale-[0.98] disabled:opacity-45 disabled:pointer-events-none",
+      "bg-[#0B0F14] text-[#8B949E] hover:bg-[#171E27] hover:text-[#E6EDF3] active:scale-[0.98] disabled:opacity-45 disabled:pointer-events-none",
   };
 
   return (
@@ -83,7 +83,7 @@ export function Button({
       disabled={disabled || loading}
       className={`inline-flex cursor-pointer items-center justify-center gap-2 font-semibold transition-all duration-150 focus-visible:ring-2 focus-visible:ring-[#2EA09E]/75 focus-visible:outline-none ${
         sizes[size] || sizes.md
-      } ${variants[variant]} ${success ? "mo-success-pulse border-[#2EA09E]" : ""} ${className}`}
+      } ${variants[variant]} ${success ? "mo-success-pulse" : ""} ${className}`}
       {...props}
     >
       {loading ? (
@@ -96,7 +96,7 @@ export function Button({
       ) : success ? (
         <>
           <CrossfadeIcon stateKey="btn-success">
-            <Check className="h-3.5 w-3.5 text-[#10B981]" />
+            <Check className="h-3.5 w-3.5 text-[#2EA09E]" />
           </CrossfadeIcon>
           <span>{successLabel || children}</span>
         </>
@@ -109,16 +109,16 @@ export function Button({
 
 export function Badge({ tone = "neutral", className = "", children }) {
   const tones = {
-    neutral: "bg-[#171E27] text-[#8B949E] border-[#232D3A]",
-    ui: "bg-[#171E27] text-[#E6EDF3] border-[#232D3A]",
-    amber: "bg-amber-950/50 text-amber-300 border-amber-700/45",
-    emerald: "bg-emerald-950/50 text-emerald-300 border-emerald-700/45",
-    rose: "bg-rose-950/50 text-rose-300 border-rose-700/45",
-    sky: "bg-[#2EA09E]/15 text-[#2EA09E] border-[#2EA09E]/35",
+    neutral: "text-[#8B949E]",
+    ui: "text-[#E6EDF3]",
+    amber: "text-[#8B949E]",
+    emerald: "text-[#2EA09E]",
+    rose: "text-[#E6EDF3]",
+    sky: "text-[#2EA09E]",
   };
   return (
     <span
-      className={`inline-flex items-center gap-1 rounded-[5px] border px-1.5 py-0.5 text-[11px] font-medium tracking-tight whitespace-nowrap select-text ${
+      className={`inline-flex items-center gap-1 text-[11px] font-medium tracking-tight whitespace-nowrap select-text ${
         tones[tone] || tones.neutral
       } ${className}`}
     >
@@ -135,7 +135,7 @@ export function EmptyState({ icon: Icon, title, description, action }) {
   return (
     <div className="mo-glass-l2 flex flex-col items-center justify-center gap-3 px-6 py-12 text-center">
       {Icon && (
-        <div className="flex h-11 w-11 items-center justify-center rounded-[12px] border border-[#232D3A] bg-[#171E27] text-[#E6EDF3]">
+        <div className="flex h-11 w-11 items-center justify-center rounded-[12px] bg-[#171E27] text-[#E6EDF3]">
           <Icon className="h-5 w-5" strokeWidth={1.75} />
         </div>
       )}
@@ -153,7 +153,7 @@ export function PageHeader({ icon: Icon, title, subtitle, actions, helpId, helpC
     <div className="mb-6 flex flex-wrap items-start justify-between gap-4">
       <div className="flex items-start gap-3.5">
         {Icon && (
-          <div className="mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-[12px] border border-[#232D3A] bg-[#11161D] text-[#E6EDF3] shadow-sm">
+          <div className="mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-[12px] bg-[#11161D] text-[#E6EDF3]">
             <Icon className="h-5 w-5" strokeWidth={1.8} />
           </div>
         )}

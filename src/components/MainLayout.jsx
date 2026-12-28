@@ -616,7 +616,7 @@ export default function MainLayout({
 
   if (!data) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-[#0B0F14] text-sm text-rose-300">
+      <div className="flex min-h-screen items-center justify-center bg-[#0B0F14] text-sm text-[#E6EDF3]">
         No analysis data available.
       </div>
     );
@@ -651,12 +651,12 @@ export default function MainLayout({
 
       {/* Collapsible Sidebar */}
       <aside
-        className={`mo-glass-l1 fixed inset-y-0 left-0 z-50 flex flex-col border-y-0 border-l-0 transition-[width,transform] duration-300 ease-[cubic-bezier(0.34,1.25,0.64,1)] lg:static ${
+        className={`mo-glass-l1 fixed inset-y-0 left-0 z-50 flex flex-col border-r border-[#1C242E] transition-[width,transform] duration-300 ease-[cubic-bezier(0.34,1.25,0.64,1)] lg:static ${
           sidebarOpen ? "translate-x-0 shadow-2xl" : "-translate-x-full lg:translate-x-0"
         } ${collapsed ? "w-[74px]" : "w-[250px]"}`}
       >
         {/* Brand Header */}
-        <div className="flex h-14 items-center justify-between border-b border-[#232D3A] px-3">
+        <div className="flex h-14 items-center justify-between border-b border-[#1C242E] px-3">
           <button
             type="button"
             onClick={onReset}
@@ -719,7 +719,7 @@ export default function MainLayout({
             ref={activeIndicatorRef}
             aria-hidden="true"
             style={{ opacity: 0 }}
-            className="pointer-events-none absolute top-0 right-2.5 left-2.5 z-0 rounded-[10px] bg-[#1B2430] ring-1 ring-[#2EA09E]/30"
+            className="pointer-events-none absolute top-0 right-2.5 left-2.5 z-0 rounded-[10px] bg-[rgba(46,160,158,0.12)]"
           >
             <span className="absolute top-2 bottom-2 left-0 w-[3px] rounded-r-full bg-[#2EA09E]" />
           </div>
@@ -769,7 +769,7 @@ export default function MainLayout({
         </nav>
 
         {/* Sidebar Footer */}
-        <div className="border-t border-[#232D3A] p-3">
+        <div className="border-t border-[#1C242E] p-3">
           <button
             type="button"
             onClick={onReset}
@@ -787,12 +787,12 @@ export default function MainLayout({
       {/* Main Column */}
       <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
         {/* Top Navigation Bar */}
-        <header className="relative z-30 flex h-14 shrink-0 items-center justify-between gap-3 border-b border-[#232D3A] bg-[#11161D] px-4 sm:px-6">
+        <header className="relative z-30 flex h-14 shrink-0 items-center justify-between gap-3 border-b border-[#1C242E] bg-[#11161D] px-4 sm:px-6">
           <div className="flex min-w-0 items-center gap-3">
             <button
               type="button"
               onClick={() => setSidebarOpen(true)}
-              className="inline-flex cursor-pointer rounded-[8px] border border-[#232D3A] bg-[#171E27] p-1.5 text-[#8B949E] hover:text-[#E6EDF3] lg:hidden"
+              className="inline-flex cursor-pointer rounded-[8px] bg-[#171E27] p-1.5 text-[#8B949E] hover:text-[#E6EDF3] lg:hidden"
               aria-label="Open navigation"
             >
               <Menu className="h-4 w-4" />
@@ -802,7 +802,7 @@ export default function MainLayout({
             </div>
             {repoName && (
               <div
-                className="flex min-w-0 items-center gap-1.5 rounded-[8px] bg-[#171E27] px-2.5 py-1 text-xs font-semibold text-[#E6EDF3]"
+                className="flex min-w-0 items-center gap-1.5 text-xs font-semibold text-[#E6EDF3]"
                 title={repoFullLabel && repoFullLabel !== repoName ? `${repoName} (${repoFullLabel})` : repoName}
                 data-testid="topbar-repo-identity"
               >
@@ -854,13 +854,23 @@ export default function MainLayout({
                 </span>
               </button>
             )}
-            <div className="hidden items-center gap-1.5 xl:flex">
-              <Badge tone="neutral">{(summary.file_count ?? 0).toLocaleString()} files</Badge>
-              <Badge tone="neutral">{(summary.function_count ?? 0).toLocaleString()} functions</Badge>
+            <div className="hidden items-center gap-4 text-xs xl:flex">
+              <div className="flex items-baseline gap-1.5">
+                <span className="font-semibold text-[#E6EDF3] tabular-nums">
+                  {(summary.file_count ?? 0).toLocaleString()}
+                </span>
+                <span className="text-[#6E7681]">files</span>
+              </div>
+              <div className="flex items-baseline gap-1.5">
+                <span className="font-semibold text-[#E6EDF3] tabular-nums">
+                  {(summary.function_count ?? 0).toLocaleString()}
+                </span>
+                <span className="text-[#6E7681]">functions</span>
+              </div>
               {(summary.languages || []).slice(0, 2).map((lang) => (
-                <Badge key={lang} tone="ui">
+                <span key={lang} className="text-[#8B949E]">
                   {lang}
-                </Badge>
+                </span>
               ))}
             </div>
           </div>
@@ -873,7 +883,7 @@ export default function MainLayout({
                 style={{ width: 34 }}
                 className={`flex h-8 items-center overflow-hidden rounded-[10px] transition-colors duration-150 ${
                   searchOpen
-                    ? "bg-[#0B0F14] ring-1 ring-[#232D3A]"
+                    ? "bg-[#0B0F14]"
                     : "bg-[#171E27] hover:bg-[#1F2936]"
                 }`}
               >
@@ -997,7 +1007,7 @@ export default function MainLayout({
                               if (e.detail === 0) handlePick();
                             }}
                             className={`flex w-full cursor-pointer items-center gap-2.5 rounded-[8px] px-2.5 py-2 text-left transition-colors ${
-                              isSelected ? "bg-[#11161D] ring-1 ring-[#2EA09E]/45" : "hover:bg-[#11161D]"
+                              isSelected ? "bg-[#11161D]" : "hover:bg-[#11161D]"
                             }`}
                           >
                             <Icon className="h-3.5 w-3.5 shrink-0 text-[#8B949E]" />
@@ -1015,7 +1025,7 @@ export default function MainLayout({
                       })
                     )}
                   </div>
-                  <div className="mt-1.5 flex items-center justify-between border-t border-[#232D3A] px-1 pt-1.5 text-[10px] text-[#6E7681]">
+                  <div className="mt-1.5 flex items-center justify-between border-t border-[#1C242E] px-1 pt-1.5 text-[10px] text-[#6E7681]">
                     <span>↑↓ navigate · Enter open · Esc close</span>
                     <span className="capitalize">Motion: {searchTier}</span>
                   </div>

@@ -213,9 +213,9 @@ export default function AIAssistant({ sessionId, onOpenFile }) {
         />
 
         {aiUnavailable && (
-          <div className="mb-4 rounded-[12px] border border-amber-700/60 bg-amber-950/35 p-4 text-xs text-amber-100">
+          <div className="mb-4 rounded-[12px] bg-[#11161D] p-4 text-xs text-[#E6EDF3]">
             <div className="font-bold">AI assistant is not configured</div>
-            <p className="mt-1 text-amber-200/85">
+            <p className="mt-1 text-[#8B949E]">
               Set <code className="mo-code font-semibold">GEMINI_API_KEY</code> or{" "}
               <code className="mo-code font-semibold">OPENAI_API_KEY</code> in{" "}
               <code className="mo-code font-semibold">.env</code> and restart the backend.
@@ -228,7 +228,7 @@ export default function AIAssistant({ sessionId, onOpenFile }) {
           <div className="flex-1 space-y-4 overflow-y-auto p-5 sm:p-6">
             {messages.length === 0 && !aiUnavailable && (
               <div className="flex h-full flex-col items-center justify-center py-10 text-center">
-                <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-[12px] border border-[#232D3A] bg-[#0B0F14] text-[#E6EDF3]">
+                <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-[12px] bg-[#0B0F14] text-[#E6EDF3]">
                   <Sparkles className="h-5 w-5" />
                 </div>
                 <h3 className="text-sm font-bold text-[#E6EDF3]">
@@ -244,7 +244,7 @@ export default function AIAssistant({ sessionId, onOpenFile }) {
                       key={q}
                       type="button"
                       onClick={() => sendMessage(q)}
-                      className="cursor-pointer rounded-[10px] border border-[#232D3A] bg-[#0B0F14] px-3.5 py-2 text-xs font-medium text-[#8B949E] transition-all hover:-translate-y-0.5 hover:border-[#8B949E]/50 hover:bg-[#171E27] hover:text-[#E6EDF3]"
+                      className="cursor-pointer rounded-[10px] bg-[#0B0F14] px-3.5 py-2 text-xs font-medium text-[#8B949E] transition-all hover:-translate-y-0.5 hover:bg-[#171E27] hover:text-[#E6EDF3]"
                     >
                       {q}
                     </button>
@@ -260,7 +260,7 @@ export default function AIAssistant({ sessionId, onOpenFile }) {
                     <span className="mb-1 text-[10.5px] font-semibold tracking-wider text-[#6E7681] uppercase">
                       You
                     </span>
-                    <div className="max-w-[80%] rounded-[12px] rounded-br-[4px] border border-[#2EA09E] bg-[#232D3A] px-4 py-3 text-[13px] leading-relaxed text-[#E6EDF3] shadow-sm">
+                    <div className="max-w-[80%] rounded-[12px] rounded-br-[4px] bg-[#171E27] px-4 py-3 text-[13px] leading-relaxed text-[#E6EDF3]">
                       {msg.content}
                     </div>
                   </div>
@@ -269,11 +269,11 @@ export default function AIAssistant({ sessionId, onOpenFile }) {
               if (msg.role === "error") {
                 return (
                   <div key={i} className="mo-view-enter flex flex-col items-start">
-                    <span className="mb-1 text-[10.5px] font-semibold tracking-wider text-rose-300 uppercase">
+                    <span className="mb-1 text-[10.5px] font-semibold tracking-wider text-[#8B949E] uppercase">
                       Error
                     </span>
-                    <div className="flex max-w-[85%] items-start gap-2 rounded-[12px] border border-rose-700/60 bg-rose-950/40 px-4 py-3 text-xs text-rose-200">
-                      <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-rose-300" />
+                    <div className="flex max-w-[85%] items-start gap-2 rounded-[12px] bg-[#171E27] px-4 py-3 text-xs text-[#E6EDF3]">
+                      <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-[#8B949E]" />
                       <span>{msg.content}</span>
                     </div>
                   </div>
@@ -287,10 +287,10 @@ export default function AIAssistant({ sessionId, onOpenFile }) {
                     </span>
                     {msg.model && <Badge tone="neutral">{msg.model}</Badge>}
                   </div>
-                  <MaskReveal className="group relative max-w-[88%] rounded-[12px] rounded-bl-[4px] border border-[#232D3A] bg-[#0B0F14]/85 px-4 py-3.5 pr-10">
+                  <MaskReveal className="group relative max-w-[88%] rounded-[12px] rounded-bl-[4px] bg-[#0B0F14] px-4 py-3.5 pr-10">
                     {renderMarkdown(msg.content)}
                     {msg.references?.length > 0 && (
-                      <div className="mt-3 border-t border-[#232D3A]/65 pt-2.5">
+                      <div className="mt-3 border-t border-[#1C242E] pt-2.5">
                         <div className="mb-1.5 text-[10px] font-bold tracking-wider text-[#6E7681] uppercase">
                           Retrieved Source References
                         </div>
@@ -301,9 +301,9 @@ export default function AIAssistant({ sessionId, onOpenFile }) {
                               type="button"
                               onClick={() => onOpenFile?.(ref.file, ref.line_start, ref.line_end)}
                               title={ref.reason || `Open ${ref.file}:${ref.line_start}`}
-                              className="mo-code inline-flex cursor-pointer items-center gap-1.5 rounded-[8px] border border-[#232D3A] bg-[#11161D]/90 px-2.5 py-1 text-[11px] font-medium text-[#8B949E] transition-colors hover:border-cyan-300/45 hover:bg-[#171E27] hover:text-[#E6EDF3]"
+                              className="mo-code inline-flex cursor-pointer items-center gap-1.5 rounded-[8px] bg-[#11161D] px-2.5 py-1 text-[11px] font-medium text-[#8B949E] transition-colors hover:bg-[#171E27] hover:text-[#E6EDF3]"
                             >
-                              <FileCode2 className="h-3 w-3 shrink-0 text-cyan-300" />
+                              <FileCode2 className="h-3 w-3 shrink-0 text-[#2EA09E]" />
                               <span className="max-w-[200px] truncate">{ref.file}</span>
                               <span className="text-[#6E7681]">
                                 :{ref.line_start}
@@ -317,13 +317,13 @@ export default function AIAssistant({ sessionId, onOpenFile }) {
                     <button
                       type="button"
                       onClick={() => copyAnswer(msg.content, i)}
-                      className="absolute top-2.5 right-2.5 cursor-pointer rounded-[8px] border border-transparent p-1.5 text-[#6E7681] opacity-75 transition-all hover:border-[#232D3A] hover:bg-[#171E27] hover:text-[#E6EDF3] hover:opacity-100"
+                      className="absolute top-2.5 right-2.5 cursor-pointer rounded-[8px] p-1.5 text-[#6E7681] opacity-75 transition-all hover:bg-[#171E27] hover:text-[#E6EDF3] hover:opacity-100"
                       title="Copy response"
                       aria-label="Copy response"
                     >
                       <CrossfadeIcon stateKey={copiedIdx === i ? "copied" : "copy"}>
                         {copiedIdx === i ? (
-                          <Check className="h-3.5 w-3.5 text-emerald-300" />
+                          <Check className="h-3.5 w-3.5 text-[#2EA09E]" />
                         ) : (
                           <Copy className="h-3.5 w-3.5" />
                         )}

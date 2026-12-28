@@ -255,10 +255,10 @@ export default function UploadForm({
             <span
               className={`h-1.5 w-1.5 rounded-full ${
                 backendOk === null
-                  ? "bg-[#F59E0B]"
+                  ? "bg-[#8B949E]"
                   : backendOk
-                  ? "bg-[#10B981]"
-                  : "bg-[#EF4444]"
+                  ? "bg-[#2EA09E]"
+                  : "bg-[#6E7681]"
               }`}
             />
             <span className="text-[#8B949E]">
@@ -574,9 +574,9 @@ export default function UploadForm({
                 {displayError && (
                   <div
                     key={errorShakeKey}
-                    className="mo-error-shake mt-4 flex items-start gap-2.5 rounded-[10px] border border-rose-700/60 bg-rose-950/45 px-3.5 py-2.5 text-xs text-rose-200"
+                    className="mo-error-shake mt-4 flex items-start gap-2.5 rounded-[10px] bg-[#171E27] px-3.5 py-2.5 text-xs text-[#E6EDF3]"
                   >
-                    <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-rose-300" />
+                    <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-[#8B949E]" />
                     <span>{displayError}</span>
                   </div>
                 )}
@@ -610,9 +610,9 @@ export default function UploadForm({
                   )}
                 </div>
                 {confirmResetIdentity && (
-                  <div className="mb-3 rounded-[10px] border border-amber-500/40 bg-amber-950/30 p-3 text-xs text-[#E6EDF3]">
-                    <p className="font-semibold text-amber-200">Reset Browser Identity?</p>
-                    <ul className="mt-1.5 list-disc space-y-1 pl-4 text-[11px] text-[#C9D1D9]">
+                  <div className="mb-3 rounded-[10px] bg-[#0B0F14] p-3 text-xs text-[#E6EDF3]">
+                    <p className="font-semibold text-[#E6EDF3]">Reset Browser Identity?</p>
+                    <ul className="mt-1.5 list-disc space-y-1 pl-4 text-[11px] text-[#8B949E]">
                       <li>This browser will receive a new identity.</li>
                       <li>Previously saved repositories associated with the old identity will no longer appear.</li>
                       <li>Clearing the token does NOT revoke the old token server-side.</li>
@@ -632,7 +632,7 @@ export default function UploadForm({
                             setIsResettingIdentity(false);
                           }
                         }}
-                        className="cursor-pointer rounded-[8px] border border-amber-500/60 bg-amber-900/60 px-2.5 py-1 text-[11px] font-semibold text-amber-100 hover:bg-amber-900/80 disabled:cursor-not-allowed disabled:opacity-50"
+                        className="cursor-pointer rounded-[8px] bg-[#2EA09E] px-2.5 py-1 text-[11px] font-semibold text-[#0B0F14] hover:bg-[#38B5B3] disabled:cursor-not-allowed disabled:opacity-50"
                       >
                         {isResettingIdentity ? "Resetting…" : "Confirm Reset"}
                       </button>
@@ -640,14 +640,14 @@ export default function UploadForm({
                         type="button"
                         disabled={isResettingIdentity}
                         onClick={() => setConfirmResetIdentity(false)}
-                        className="cursor-pointer rounded-[8px] border border-[#232D3A] bg-[#171E27] px-2.5 py-1 text-[11px] font-semibold text-[#8B949E] hover:text-[#E6EDF3]"
+                        className="cursor-pointer rounded-[8px] bg-[#171E27] px-2.5 py-1 text-[11px] font-semibold text-[#8B949E] hover:text-[#E6EDF3]"
                       >
                         Cancel
                       </button>
                     </div>
                   </div>
                 )}
-                <div className="divide-y divide-[#232D3A]">
+                <div className="divide-y divide-[#1C242E]">
                   {savedSessions.slice(0, 6).map((sess) => {
                     const isRestoring = restoringSessionId === sess.session_id;
                     const isConfirming = confirmDeleteId === sess.session_id;
@@ -666,13 +666,11 @@ export default function UploadForm({
                               {sess.repo_name}
                             </span>
                             <span
-                              className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
-                                sess.restorable
-                                  ? "bg-emerald-950/60 text-emerald-300 border border-emerald-700/50"
-                                  : "bg-amber-950/60 text-amber-300 border border-amber-700/50"
+                              className={`text-[11px] font-medium ${
+                                sess.restorable ? "text-[#2EA09E]" : "text-[#8B949E]"
                               }`}
                             >
-                              {sess.restorable ? "Complete" : "Incomplete"}
+                              · {sess.restorable ? "Complete" : "Incomplete"}
                             </span>
                           </div>
                           <div className="mt-0.5 text-[11px] text-[#6E7681]">
@@ -686,7 +684,7 @@ export default function UploadForm({
                             type="button"
                             disabled={!sess.restorable || isRestoring}
                             onClick={() => onRestoreSession?.(sess.session_id)}
-                            className="inline-flex cursor-pointer items-center gap-1.5 rounded-[8px] border border-[#232D3A] bg-[#171E27] px-2.5 py-1 text-[11px] font-semibold text-[#E6EDF3] transition-colors hover:border-[#2EA09E]/60 disabled:cursor-not-allowed disabled:opacity-50"
+                            className="inline-flex cursor-pointer items-center gap-1.5 rounded-[8px] bg-[#171E27] px-2.5 py-1 text-[11px] font-semibold text-[#E6EDF3] transition-colors hover:bg-[#1E2733] disabled:cursor-not-allowed disabled:opacity-50"
                           >
                             <RotateCcw className={`h-3 w-3 ${isRestoring ? "animate-spin" : ""}`} />
                             {isRestoring ? "Restoring…" : "Reopen"}
@@ -699,7 +697,7 @@ export default function UploadForm({
                                 setConfirmDeleteId(null);
                                 onDeleteSession?.(sess.session_id);
                               }}
-                              className="cursor-pointer rounded-[8px] border border-rose-500/60 bg-rose-950/70 px-2.5 py-1 text-[11px] font-semibold text-rose-200 hover:bg-rose-900/80"
+                              className="cursor-pointer rounded-[8px] bg-[#171E27] px-2.5 py-1 text-[11px] font-semibold text-[#E6EDF3] hover:bg-[#1E2733]"
                             >
                               Confirm
                             </button>
@@ -707,7 +705,7 @@ export default function UploadForm({
                             <button
                               type="button"
                               onClick={() => setConfirmDeleteId(sess.session_id)}
-                              className="cursor-pointer rounded-[8px] border border-[#232D3A] bg-[#171E27] p-1.5 text-[#6E7681] hover:border-rose-500/50 hover:text-rose-300"
+                              className="cursor-pointer rounded-[8px] bg-[#171E27] p-1.5 text-[#6E7681] hover:text-[#E6EDF3]"
                               aria-label={`Delete ${sess.repo_name}`}
                             >
                               <Trash2 className="h-3.5 w-3.5" />

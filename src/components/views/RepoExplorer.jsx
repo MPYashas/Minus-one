@@ -93,7 +93,7 @@ export default function RepoExplorer({
           onClick={() => onSelectDir("")}
           className={`inline-flex cursor-pointer items-center gap-1.5 rounded-[8px] px-2.5 py-1 font-medium transition-colors ${
             breadcrumb.length === 0
-              ? "bg-[#232D3A] text-[#E6EDF3]"
+              ? "bg-[#171E27] text-[#E6EDF3]"
               : "text-[#8B949E] hover:bg-[#171E27] hover:text-[#E6EDF3]"
           }`}
         >
@@ -110,7 +110,7 @@ export default function RepoExplorer({
                 onClick={() => onSelectDir(breadcrumb.slice(0, i + 1).join("/"))}
                 className={`cursor-pointer rounded-[8px] px-2.5 py-1 font-medium transition-colors ${
                   isLast
-                    ? "bg-[#232D3A] text-[#E6EDF3]"
+                    ? "bg-[#171E27] text-[#E6EDF3]"
                     : "text-[#8B949E] hover:bg-[#171E27] hover:text-[#E6EDF3]"
                 }`}
               >
@@ -127,7 +127,7 @@ export default function RepoExplorer({
       {/* Three-column Explorer */}
       <Card className="grid min-h-0 flex-1 grid-cols-1 overflow-hidden md:grid-cols-[290px_280px_1fr] lg:grid-cols-[320px_310px_1fr]">
         {/* Column 1: Tree */}
-        <div className="flex min-h-0 flex-col border-b border-[#232D3A]/70 md:border-r md:border-b-0">
+        <div className="flex min-h-0 flex-col border-b border-[#1C242E] md:border-r md:border-b-0">
           <DirectoryTree
             files={files}
             selectedDir={selectedDir}
@@ -137,7 +137,7 @@ export default function RepoExplorer({
         </div>
 
         {/* Column 2: Files */}
-        <div className="flex min-h-0 flex-col overflow-y-auto border-b border-[#232D3A]/70 bg-[#0B0F14]/40 py-2 md:border-r md:border-b-0">
+        <div className="flex min-h-0 flex-col overflow-y-auto border-b border-[#1C242E] bg-[#0B0F14]/40 py-2 md:border-r md:border-b-0">
           {fileIndexLoading && !files.length ? (
             <div className="space-y-2 p-4">
               {Array.from({ length: 7 }).map((_, i) => (
@@ -163,7 +163,7 @@ export default function RepoExplorer({
                   }}
                   className={`cursor-pointer border-l-2 px-4 py-2.5 transition-colors ${
                     active
-                      ? "border-[#E6EDF3] bg-[#171E27]"
+                      ? "border-[#2EA09E] bg-[#171E27]"
                       : "border-transparent hover:bg-[#171E27]/55"
                   }`}
                 >
@@ -173,7 +173,7 @@ export default function RepoExplorer({
                   <div className="mt-1 flex items-center gap-2 text-[11px] text-[#6E7681]">
                     <span>{f.layer || f.language || "file"}</span>
                     {f.is_entry_point && (
-                      <span className="font-semibold text-amber-200">· entry</span>
+                      <span className="font-semibold text-[#2EA09E]">· entry</span>
                     )}
                     {!!f.size && (
                       <span className="ml-auto">{(f.size / 1024).toFixed(1)} KB</span>
@@ -194,7 +194,7 @@ export default function RepoExplorer({
         <div className="min-h-0 overflow-y-auto p-6">
           {!sel ? (
             <div className="flex h-full flex-col items-center justify-center gap-2.5 py-12 text-center">
-              <div className="flex h-12 w-12 items-center justify-center rounded-[12px] border border-[#232D3A] bg-[#0B0F14] text-[#E6EDF3]">
+              <div className="flex h-12 w-12 items-center justify-center rounded-[12px] bg-[#0B0F14] text-[#E6EDF3]">
                 <FolderTree className="h-5 w-5" />
               </div>
               <div className="text-sm font-semibold text-[#E6EDF3]">
@@ -206,7 +206,7 @@ export default function RepoExplorer({
             </div>
           ) : (
             <MaskReveal key={sel.id} className="space-y-6">
-              <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[#232D3A]/70 pb-4">
+              <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[#1C242E] pb-4">
                 <div className="min-w-0">
                   <div className="mo-code flex items-center gap-2 text-base font-bold break-all text-[#E6EDF3]">
                     <FileCode2 className="h-4 w-4 shrink-0" />
@@ -253,7 +253,7 @@ export default function RepoExplorer({
                     {sel.classes.map((cls) => (
                       <div
                         key={cls.id}
-                        className="rounded-[10px] border border-[#232D3A] bg-[#0B0F14]/65 p-3.5"
+                        className="rounded-[10px] bg-[#0B0F14] p-3.5"
                       >
                         <div className="flex flex-wrap items-center gap-2">
                           <span className="mo-code text-xs font-bold text-[#E6EDF3]">
@@ -289,7 +289,7 @@ export default function RepoExplorer({
                             {cls.metadata.methods.map((m, idx) => (
                               <span
                                 key={`${m.name || m}-${idx}`}
-                                className="mo-code rounded-[8px] border border-[#232D3A] bg-[#11161D] px-2 py-0.5 text-[11px] text-[#8B949E]"
+                                className="mo-code px-1 py-0.5 text-[11px] text-[#8B949E]"
                               >
                                 {m.is_async ? "async " : ""}
                                 {m.name}({(m.params || []).slice(0, 4).join(", ")})
@@ -312,7 +312,7 @@ export default function RepoExplorer({
                     {sel.functions.map((fn) => (
                       <div
                         key={fn.id}
-                        className="inline-flex items-center overflow-hidden rounded-[8px] border border-[#232D3A] bg-[#0B0F14]"
+                        className="inline-flex items-center overflow-hidden rounded-[8px] bg-[#0B0F14]"
                       >
                         <button
                           type="button"

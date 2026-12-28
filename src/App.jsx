@@ -73,11 +73,11 @@ class ErrorBoundary extends Component {
       return (
         <div className="mo-midnight-grid flex min-h-screen items-center justify-center p-6">
           <Card className="max-w-xl p-6">
-            <div className="flex items-center gap-2.5 text-base font-bold text-rose-300">
+            <div className="flex items-center gap-2.5 text-base font-bold text-[#E6EDF3]">
               <AlertTriangle className="h-5 w-5" />
               Minus One · Render Error
             </div>
-            <pre className="mo-code mt-3 max-h-64 overflow-auto rounded-[10px] border border-[#232D3A] bg-[#0B0F14] p-3 text-xs whitespace-pre-wrap break-all text-[#8B949E]">
+            <pre className="mo-code mt-3 max-h-64 overflow-auto rounded-[10px] bg-[#0B0F14] p-3 text-xs whitespace-pre-wrap break-all text-[#8B949E]">
               {this.state.error.message}
               {"\n\n"}
               {this.state.error.stack}

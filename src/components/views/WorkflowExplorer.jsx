@@ -499,22 +499,25 @@ export default function WorkflowExplorer({
             </div>
           </div>
 
-          {/* Repo Metadata Pills */}
-          <div className="flex flex-wrap items-center gap-1.5">
-            <Badge tone="ui">{repoName}</Badge>
+          {/* Repo Metadata Inline */}
+          <div className="flex flex-wrap items-center gap-1.5 text-xs text-[#8B949E]">
+            <span className="font-medium text-[#E6EDF3]">{repoName}</span>
             {languages.map((lang) => (
-              <Badge key={lang} tone="sky">
-                {lang}
-              </Badge>
+              <React.Fragment key={lang}>
+                <span className="text-[#6E7681]">·</span>
+                <span className="text-[#2EA09E]">{lang}</span>
+              </React.Fragment>
             ))}
             {payload && (
               <>
-                <Badge tone="emerald">
+                <span className="text-[#6E7681]">·</span>
+                <span className="text-[#2EA09E]">
                   {(payload.total_workflows ?? 0).toLocaleString()} workflows
-                </Badge>
-                <Badge tone="neutral">
+                </span>
+                <span className="text-[#6E7681]">·</span>
+                <span>
                   {(payload.total_functions_involved ?? 0).toLocaleString()} functions involved
-                </Badge>
+                </span>
               </>
             )}
           </div>
@@ -522,7 +525,7 @@ export default function WorkflowExplorer({
 
         {/* Section 6: Filtering & Abstraction Controls */}
         {listState.status === "ok" && (payload?.workflows?.length || 0) > 0 && (
-          <div className="mt-3 flex flex-wrap items-center justify-between gap-2.5 border-t border-[#232D3A]/60 pt-3">
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-2.5 border-t border-[#1C242E] pt-3">
             <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
@@ -761,7 +764,7 @@ export default function WorkflowExplorer({
               </div>
 
               {payload?.diagnostics?.length > 0 && (
-                <div className="border-t border-[#232D3A]/70 bg-[#0B0F14]/60 px-3 py-2 text-[11px] text-amber-200/90">
+                <div className="border-t border-[#1C242E] bg-[#0B0F14] px-3 py-2 text-[11px] text-[#8B949E]">
                   <div className="flex items-center gap-1.5 font-semibold">
                     <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
                     {payload.diagnostics.length} file(s) had parse warnings
@@ -779,14 +782,14 @@ export default function WorkflowExplorer({
                 onClick={() => setShowListPanel(true)}
                 title="Expand workflow list"
                 aria-label="Expand workflow list"
-                className="absolute top-3 left-3 z-20 inline-flex cursor-pointer items-center gap-1.5 rounded-[9px] border border-[#232D3A] bg-[#11161D]/90 px-2.5 py-1.5 text-xs font-semibold text-[#E6EDF3] shadow-lg transition-colors hover:border-[#2EA09E] hover:bg-[#171E27]"
+                className="absolute top-3 left-3 z-20 inline-flex cursor-pointer items-center gap-1.5 rounded-[9px] bg-[#171E27] px-2.5 py-1.5 text-xs font-semibold text-[#E6EDF3] transition-colors hover:bg-[#1E2733]"
               >
-                <PanelLeftOpen className="h-3.5 w-3.5 text-cyan-300" />
+                <PanelLeftOpen className="h-3.5 w-3.5 text-[#2EA09E]" />
                 <span>Workflows</span>
               </button>
             )}
             {activeWorkflow?.truncated && (
-              <div className="flex items-center gap-2 border-b border-amber-700/40 bg-amber-950/35 px-4 py-1.5 text-[11.5px] text-amber-200">
+              <div className="flex items-center gap-2 border-b border-[#1C242E] bg-[#11161D] px-4 py-1.5 text-[11.5px] text-[#8B949E]">
                 <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
                 <span>
                   Large workflow simplified at the depth/node limit for readability. Use abstraction or node filters to inspect specific paths.
@@ -796,7 +799,7 @@ export default function WorkflowExplorer({
 
             {/* Section 7: Data Transformation Pipeline Strip */}
             {showDataFlow && activeWorkflow && (
-              <div className="border-b border-[#232D3A] bg-[#0B0F14]/75 px-4 py-2.5">
+              <div className="border-b border-[#1C242E] bg-[#0B0F14] px-4 py-2.5">
                 <div className="mb-1.5 flex items-center justify-between text-[11px]">
                   <span className="font-semibold tracking-wider text-[#6E7681] uppercase">
                     Statically Inferred Data Transformations

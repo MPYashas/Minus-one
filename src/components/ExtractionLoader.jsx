@@ -241,7 +241,7 @@ export default function ExtractionLoader({
           <div className="relative mb-4 flex items-center justify-center bg-transparent">
             <CrossfadeIcon stateKey={isError ? "err" : isComplete ? "done" : "running"}>
               {isError ? (
-                <AlertCircle className="h-8 w-8 text-[#EF4444]" strokeWidth={1.8} />
+                <AlertCircle className="h-8 w-8 text-[#E6EDF3]" strokeWidth={1.8} />
               ) : isComplete ? (
                 <CheckCircle2 className="h-8 w-8 text-[#2EA09E]" strokeWidth={1.8} />
               ) : (
@@ -258,7 +258,7 @@ export default function ExtractionLoader({
           <div className="flex items-center gap-2 text-[11px] font-semibold tracking-[0.18em] text-[#8B949E] uppercase">
             <span>Minus One · Analysis Engine</span>
             {liveIntelligence?.cacheHit && (
-              <span className="inline-flex items-center gap-1 rounded-full bg-[#171E27] px-2 py-0.5 text-[10px] font-semibold tracking-normal text-[#2EA09E] normal-case">
+              <span className="inline-flex items-center gap-1 text-[10px] font-semibold tracking-normal text-[#2EA09E] normal-case">
                 <Zap className="h-2.5 w-2.5" />
                 Cached
               </span>
@@ -272,7 +272,7 @@ export default function ExtractionLoader({
               : "Decoding Repository"}
           </h1>
           {sourceLabel && (
-            <div className="mo-code mt-2 max-w-full truncate rounded-[8px] bg-[#0B0F14] px-3 py-1 text-xs text-[#8B949E]">
+            <div className="mo-code mt-2 max-w-full truncate text-xs text-[#8B949E]">
               {sourceLabel}
             </div>
           )}
@@ -316,7 +316,7 @@ export default function ExtractionLoader({
                         status === "completed"
                           ? "text-[#E6EDF3]"
                           : status === "warning"
-                          ? "text-amber-300"
+                          ? "text-[#8B949E]"
                           : status === "in_progress"
                           ? "font-semibold text-[#E6EDF3]"
                           : "text-[#6E7681]"
@@ -325,11 +325,11 @@ export default function ExtractionLoader({
                       {status === "completed" ? (
                         <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-[#2EA09E]" />
                       ) : status === "warning" ? (
-                        <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-[#F59E0B]" />
+                        <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-[#8B949E]" />
                       ) : status === "in_progress" ? (
-                        <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-[#58A6FF]" />
+                        <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-[#2EA09E]" />
                       ) : (
-                        <span className="ml-1 mr-1 h-1.5 w-1.5 shrink-0 rounded-full bg-[#232D3A]" />
+                        <span className="ml-1 mr-1 h-1.5 w-1.5 shrink-0 rounded-full bg-[#1C242E]" />
                       )}
                       <span className="truncate">{st.label}</span>
                     </div>
@@ -342,7 +342,7 @@ export default function ExtractionLoader({
             {summaryPreview && isComplete && (
               <MaskReveal className="space-y-3 pt-2 text-center">
                 {repoName && (
-                  <div className="inline-flex items-center gap-1.5 rounded-[8px] bg-[#171E27] px-3 py-1 text-xs font-semibold text-[#E6EDF3]">
+                  <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#E6EDF3]">
                     <FolderGit2 className="h-3.5 w-3.5 text-[#2EA09E]" />
                     <span className="mo-code">{repoName}</span>
                   </div>
@@ -385,7 +385,7 @@ export default function ExtractionLoader({
         {/* Error state */}
         {isError && (
           <div className="mo-error-shake mt-6 space-y-4" role="alert">
-            <div className="rounded-[10px] border border-rose-700/60 bg-rose-950/40 px-4 py-3 text-xs leading-relaxed text-rose-200">
+            <div className="rounded-[10px] bg-[#171E27] px-4 py-3 text-xs leading-relaxed text-[#E6EDF3]">
               {error || "An unexpected error occurred while extracting or analyzing the repository."}
             </div>
             <div className="flex flex-wrap items-center justify-center gap-2.5">

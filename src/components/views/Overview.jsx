@@ -217,7 +217,7 @@ export default function Overview({
 
   if (!valid) {
     return (
-      <div className="p-8 text-sm text-rose-300">
+      <div className="p-8 text-sm text-[#E6EDF3]">
         Error: Analysis data is missing or malformed.
       </div>
     );
@@ -242,48 +242,57 @@ export default function Overview({
               : "Structural telemetry across files, symbols, call relationships, and module dependencies."
           }
           actions={
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="flex flex-col items-start gap-2 sm:items-end">
               {summary.analysis_status && (
-                <Badge
-                  tone="neutral"
-                  className="border-0 bg-[#171E27] text-[#8B949E]"
-                >
-                  {summary.analysis_status === "complete"
-                    ? "Analysis Complete"
-                    : summary.analysis_status === "partial"
-                    ? "Partial Analysis"
-                    : "Unsupported Only"}
-                </Badge>
+                <div className="flex items-center gap-2 text-xs font-medium text-[#E6EDF3]">
+                  <span className="h-1.5 w-1.5 rounded-full bg-[#2EA09E]" />
+                  <span>
+                    {summary.analysis_status === "complete"
+                      ? "Analysis Complete"
+                      : summary.analysis_status === "partial"
+                      ? "Partial Analysis"
+                      : "Unsupported Only"}
+                  </span>
+                  <InfoButton helpId="metric-analysis-status" />
+                </div>
               )}
-              <InfoButton helpId="metric-analysis-status" />
-              {(summary.language_breakdown?.length > 0
-                ? summary.language_breakdown
-                : (summary.languages || []).map((lang) => ({
-                    id: lang,
-                    name: lang,
-                    files: null,
-                    supported: true,
-                    status: "supported",
-                    parse_errors: 0,
-                  }))
-              ).map((lang) => (
-                <Badge
-                  key={lang.id || lang.name}
-                  tone={lang.supported ? "ui" : lang.status === "planned" ? "amber" : "neutral"}
-                >
-                  {lang.name}
-                  {lang.files != null ? ` · ${lang.files}` : ""}
-                  {!lang.supported ? ` (${lang.status})` : ""}
-                  {lang.parse_errors > 0 ? ` · ${lang.parse_errors} err` : ""}
-                </Badge>
-              ))}
+              <div className="flex flex-wrap items-center gap-x-5 gap-y-1.5 text-xs">
+                {(summary.language_breakdown?.length > 0
+                  ? summary.language_breakdown
+                  : (summary.languages || []).map((lang) => ({
+                      id: lang,
+                      name: lang,
+                      files: null,
+                      supported: true,
+                      status: "supported",
+                      parse_errors: 0,
+                    }))
+                ).map((lang) => (
+                  <div key={lang.id || lang.name} className="flex items-baseline gap-1.5">
+                    <span className="text-[#6E7681]">{lang.name}</span>
+                    {lang.files != null && (
+                      <span className="font-semibold text-[#E6EDF3] tabular-nums">
+                        {lang.files.toLocaleString()}
+                      </span>
+                    )}
+                    {!lang.supported && (
+                      <span className="text-[11px] text-[#6E7681]">({lang.status})</span>
+                    )}
+                    {lang.parse_errors > 0 && (
+                      <span className="text-[11px] text-[#6E7681] tabular-nums">
+                        ({lang.parse_errors} err)
+                      </span>
+                    )}
+                  </div>
+                ))}
+              </div>
             </div>
           }
         />
 
         {summary.truncated && (
-          <div className="mo-glass-l2 flex items-center gap-3 border-amber-700/60 px-4 py-3 text-xs font-medium text-amber-200">
-            <AlertTriangle className="h-4 w-4 shrink-0 text-amber-300" />
+          <div className="mo-glass-l2 flex items-center gap-3 px-4 py-3 text-xs font-medium text-[#E6EDF3]">
+            <AlertTriangle className="h-4 w-4 shrink-0 text-[#8B949E]" />
             <span>
               Large repository detected — analysis was capped at the first{" "}
               <strong>{summary.file_count.toLocaleString()}</strong> files.
@@ -292,15 +301,15 @@ export default function Overview({
         )}
 
         {summary.parse_errors?.length > 0 && (
-          <div className="mo-glass-l2 flex items-start gap-3 border-amber-700/60 px-4 py-3 text-xs text-amber-200">
-            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-300" />
+          <div className="mo-glass-l2 flex items-start gap-3 px-4 py-3 text-xs text-[#E6EDF3]">
+            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-[#8B949E]" />
             <div className="space-y-1">
               <div className="font-semibold">
                 {summary.parse_errors.length} file(s) had syntax or parsing errors (remaining valid files were analyzed):
               </div>
-              <div className="mo-code flex flex-wrap gap-2 text-[11px] text-amber-100/90">
+              <div className="mo-code flex flex-wrap gap-2 text-[11px] text-[#8B949E]">
                 {summary.parse_errors.slice(0, 5).map((pe, idx) => (
-                  <span key={idx} className="rounded bg-[#0B0F14]/70 px-2 py-0.5">
+                  <span key={idx}>
                     {pe.file}: {pe.error}
                   </span>
                 ))}
@@ -398,13 +407,13 @@ export default function Overview({
           </Card>
 
           <Card className="flex h-[440px] flex-col overflow-hidden p-5">
-            <div className="mb-3 flex flex-wrap items-center gap-1.5 border-b border-[#232D3A] pb-3 text-xs">
+            <div className="mb-3 flex flex-wrap items-center gap-1.5 border-b border-[#1C242E] pb-3 text-xs">
               <button
                 type="button"
                 onClick={() => onSelectDir("")}
                 className={`inline-flex cursor-pointer items-center gap-1.5 rounded-[8px] px-2.5 py-1 font-medium transition-colors ${
                   breadcrumb.length === 0
-                    ? "bg-[#232D3A] text-[#E6EDF3]"
+                    ? "bg-[#171E27] text-[#E6EDF3]"
                     : "text-[#8B949E] hover:bg-[#171E27] hover:text-[#E6EDF3]"
                 }`}
               >
@@ -421,7 +430,7 @@ export default function Overview({
                       onClick={() => onSelectDir(breadcrumb.slice(0, i + 1).join("/"))}
                       className={`cursor-pointer rounded-[8px] px-2.5 py-1 font-medium transition-colors ${
                         isLast
-                          ? "bg-[#232D3A] text-[#E6EDF3]"
+                          ? "bg-[#171E27] text-[#E6EDF3]"
                           : "text-[#8B949E] hover:bg-[#171E27] hover:text-[#E6EDF3]"
                       }`}
                     >
@@ -508,7 +517,7 @@ export default function Overview({
         {/* Entry Points & Summary */}
         <section className="grid grid-cols-1 gap-4 lg:grid-cols-2">
           <Card className="p-5">
-            <div className="mb-3 flex items-center justify-between border-b border-[#232D3A] pb-2.5">
+            <div className="mb-3 flex items-center justify-between border-b border-[#1C242E] pb-2.5">
               <h3 className="text-xs font-bold tracking-wider text-[#8B949E] uppercase">
                 Entry Points
               </h3>
@@ -517,42 +526,52 @@ export default function Overview({
             {entryPoints.length === 0 ? (
               <div className="py-4 text-xs text-[#6E7681]">No entry points detected.</div>
             ) : (
-              <div className="space-y-1">
-                {entryPoints.map((f) => (
-                  <div
-                    key={f.id}
-                    className="mo-tree-row flex cursor-pointer items-center justify-between gap-3 px-2.5 py-2 text-xs"
-                    onClick={() => onOpenFile(f.id)}
-                    role="button"
-                    tabIndex={0}
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter" || e.key === " ") {
-                        e.preventDefault();
-                        onOpenFile(f.id);
-                      }
-                    }}
-                  >
-                    <span className="mo-code min-w-0 truncate font-medium text-[#E6EDF3]">
-                      {f.label}
-                    </span>
-                    <div className="flex shrink-0 items-center gap-1.5">
-                      {f.language && <Badge tone="neutral">{f.language}</Badge>}
-                      <Badge tone="amber">entry</Badge>
+              <div>
+                <div className="flex items-center justify-between pb-2 text-[11px] font-semibold tracking-wider text-[#6E7681] uppercase">
+                  <span>File</span>
+                  <span>Language</span>
+                </div>
+                <div className="divide-y divide-[#1C242E]">
+                  {entryPoints.map((f) => (
+                    <div
+                      key={f.id}
+                      className="mo-row-hover flex cursor-pointer items-center justify-between gap-3 py-2.5 text-xs"
+                      onClick={() => onOpenFile(f.id)}
+                      role="button"
+                      tabIndex={0}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter" || e.key === " ") {
+                          e.preventDefault();
+                          onOpenFile(f.id);
+                        }
+                      }}
+                    >
+                      <span className="mo-code min-w-0 truncate font-medium text-[#E6EDF3]">
+                        {f.label}
+                      </span>
+                      <div className="flex shrink-0 items-center gap-3">
+                        {f.language && <span className="text-[#8B949E]">{f.language}</span>}
+                        <span className="text-[#2EA09E]">entry</span>
+                      </div>
                     </div>
-                  </div>
-                ))}
+                  ))}
+                </div>
               </div>
             )}
           </Card>
 
           <Card className="flex flex-col justify-between p-5">
             <div>
-              <div className="mb-3 border-b border-[#232D3A] pb-2.5">
+              <div className="mb-3 border-b border-[#1C242E] pb-2.5">
                 <h3 className="text-xs font-bold tracking-wider text-[#8B949E] uppercase">
                   Analysis Summary
                 </h3>
               </div>
-              <div className="divide-y divide-[#232D3A]/50">
+              <div className="flex items-center justify-between pb-2 text-[11px] font-semibold tracking-wider text-[#6E7681] uppercase">
+                <span>Metric</span>
+                <span>Total</span>
+              </div>
+              <div className="divide-y divide-[#1C242E]">
                 {[
                   ["Analyzed source files", summary.file_count],
                   ["Architecture nodes", architecture_map.nodes.length],
@@ -565,9 +584,9 @@ export default function Overview({
                     className="flex items-center justify-between py-2.5 text-xs"
                   >
                     <span className="font-medium text-[#8B949E]">{label}</span>
-                    <Badge tone="ui">
+                    <span className="font-semibold text-[#E6EDF3] tabular-nums">
                       {typeof value === "number" ? value.toLocaleString() : "–"}
-                    </Badge>
+                    </span>
                   </div>
                 ))}
               </div>
@@ -585,7 +604,7 @@ export default function Overview({
         {/* External Packages */}
         {externalPkgs.length > 0 && (
           <Card className="p-5">
-            <div className="mb-3 flex items-center justify-between border-b border-[#232D3A] pb-2.5">
+            <div className="mb-3 flex items-center justify-between border-b border-[#1C242E] pb-2.5">
               <h3 className="text-xs font-bold tracking-wider text-[#8B949E] uppercase">
                 External Dependencies
               </h3>

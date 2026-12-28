@@ -44,7 +44,7 @@ function computeScore(health) {
         score,
         label,
         tone: "emerald",
-        stroke: "#6ee7b7",
+        stroke: "#2EA09E",
         desc: "Measured complexity, coupling, duplication, dead-code, and modularity indicators are well balanced.",
       };
     }
@@ -52,16 +52,16 @@ function computeScore(health) {
       return {
         score,
         label,
-        tone: "amber",
-        stroke: "#fcd34d",
+        tone: "ui",
+        stroke: "#E6EDF3",
         desc: "Moderate complexity, duplication, or coupling hotspots detected. Targeted refactoring is recommended.",
       };
     }
     return {
       score,
       label,
-      tone: "rose",
-      stroke: "#fda4af",
+      tone: "neutral",
+      stroke: "#8B949E",
       desc: "High complexity, coupling concentration, or maintainability hotspots detected. Review prioritized findings below.",
     };
   }
@@ -88,7 +88,7 @@ function computeScore(health) {
       score,
       label: "Healthy Architecture",
       tone: "emerald",
-      stroke: "#6ee7b7",
+      stroke: "#2EA09E",
       desc: "The codebase is well-structured with balanced module coupling and manageable class sizes.",
     };
   }
@@ -96,42 +96,67 @@ function computeScore(health) {
     return {
       score,
       label: "Fair Coupling",
-      tone: "amber",
-      stroke: "#fcd34d",
+      tone: "ui",
+      stroke: "#E6EDF3",
       desc: "Some modules exhibit elevated fan-in or large class surfaces. Worth targeted review.",
     };
   }
   return {
     score,
     label: "Review Recommended",
-    tone: "rose",
-    stroke: "#fda4af",
+    tone: "neutral",
+    stroke: "#8B949E",
     desc: "High fan-in concentration or oversized classes detected. Consider modular refactoring.",
   };
 }
 
-function MetricListCard({ title, items, emptyText, renderBadge }) {
+function MetricListCard({ title, leftHeader, rightHeader, items, emptyText, getValue, emphasize = false }) {
+  const maxVal = items.reduce((m, item) => Math.max(m, Number(getValue(item)) || 0), 0);
   return (
     <Card className="p-5">
-      <div className="mb-3 border-b border-[#232D3A]/70 pb-2.5 text-xs font-bold tracking-wider text-[#8B949E] uppercase">
+      <div className="mb-3 border-b border-[#1C242E] pb-2.5 text-xs font-bold tracking-wider text-[#8B949E] uppercase">
         {title}
       </div>
       {items.length === 0 ? (
         <div className="py-4 text-xs text-[#6E7681]">{emptyText}</div>
       ) : (
-        <div className="divide-y divide-[#232D3A]/50">
-          {items.map((item) => (
-            <div
-              key={item.id}
-              className="flex items-center justify-between gap-3 py-2.5 text-xs"
-            >
-              <span className="mo-code min-w-0 flex-1 font-medium break-all text-[#E6EDF3]">
-                {item.is_async ? "async " : ""}
-                {item.label}
-              </span>
-              {renderBadge(item)}
-            </div>
-          ))}
+        <div>
+          <div className="flex items-center justify-between pb-2 text-[11px] font-semibold tracking-wider text-[#6E7681] uppercase">
+            <span>{leftHeader}</span>
+            <span>{rightHeader}</span>
+          </div>
+          <div className="divide-y divide-[#1C242E]">
+            {items.map((item) => {
+              const val = Number(getValue(item)) || 0;
+              const pct = maxVal > 0 ? Math.max(2, Math.round((val / maxVal) * 100)) : 0;
+              return (
+                <div key={item.id} className="py-2.5 text-xs">
+                  <div className="flex items-center justify-between gap-4">
+                    <span className="mo-code min-w-0 flex-1 font-medium break-all text-[#E6EDF3]">
+                      {item.is_async ? "async " : ""}
+                      {item.label}
+                    </span>
+                    <span
+                      className={`shrink-0 font-semibold tabular-nums ${
+                        emphasize ? "text-[#2EA09E]" : "text-[#E6EDF3]"
+                      }`}
+                    >
+                      {val.toLocaleString()}
+                    </span>
+                  </div>
+                  <div className="mt-1.5 h-[2px] w-full overflow-hidden rounded-full bg-[#171E27]">
+                    <div
+                      className="h-full rounded-full"
+                      style={{
+                        width: `${pct}%`,
+                        backgroundColor: "rgba(46, 160, 158, 0.30)",
+                      }}
+                    />
+                  </div>
+                </div>
+              );
+            })}
+          </div>
         </div>
       )}
     </Card>
@@ -193,8 +218,8 @@ export default function CodeHealth({ sessionId, preloadedHealth = null, onOpenFi
     return (
       <div className="mo-view-enter flex-1 overflow-y-auto bg-transparent px-5 py-6 sm:px-8">
         <div className="mx-auto max-w-4xl">
-          <div className="flex items-center gap-2.5 rounded-[12px] border border-rose-700/60 bg-rose-950/40 px-4 py-3 text-xs text-rose-200">
-            <AlertCircle className="h-4 w-4 shrink-0 text-rose-300" />
+          <div className="flex items-center gap-2.5 rounded-[12px] bg-[#11161D] px-4 py-3 text-xs text-[#E6EDF3]">
+            <AlertCircle className="h-4 w-4 shrink-0 text-[#8B949E]" />
             <span>{error}</span>
           </div>
         </div>
@@ -270,7 +295,7 @@ export default function CodeHealth({ sessionId, preloadedHealth = null, onOpenFi
                   return (
                     <div
                       key={cat}
-                      className="rounded-[8px] border border-[#232D3A]/70 bg-[#0B0F14]/60 px-2.5 py-1.5"
+                      className="rounded-[8px] bg-[#0B0F14] px-2.5 py-1.5"
                     >
                       <div className="flex items-center justify-between text-[10px] font-semibold uppercase tracking-wide text-[#6E7681]">
                         <span>{cat.replace("_", " ")}</span>
@@ -280,7 +305,7 @@ export default function CodeHealth({ sessionId, preloadedHealth = null, onOpenFi
                       </div>
                       <div className="mt-1 h-1 w-full overflow-hidden rounded-full bg-[#171E27]">
                         <div
-                          className="h-full rounded-full bg-[#52D1C6]"
+                          className="h-full rounded-full bg-[#2EA09E]"
                           style={{ width: `${pct}%` }}
                         />
                       </div>
@@ -313,14 +338,14 @@ export default function CodeHealth({ sessionId, preloadedHealth = null, onOpenFi
         {health?.complexity && (
           <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
             <Card className="p-5">
-              <div className="mb-3 flex items-center justify-between border-b border-[#232D3A]/70 pb-2.5">
+              <div className="mb-3 flex items-center justify-between border-b border-[#1C242E] pb-2.5">
                 <div className="flex items-center gap-2 text-xs font-bold tracking-wider text-[#8B949E] uppercase">
-                  <Gauge className="h-3.5 w-3.5 text-[#52D1C6]" />
+                  <Gauge className="h-3.5 w-3.5 text-[#2EA09E]" />
                   Cyclomatic Complexity ({health.complexity.total_functions_measured} functions)
                   <InfoButton helpId="metric-complexity" />
                 </div>
                 {health.complexity.approximate_languages?.length > 0 && (
-                  <Badge tone="amber">
+                  <Badge tone="neutral">
                     Approx: {health.complexity.approximate_languages.join(", ")}
                   </Badge>
                 )}
@@ -328,14 +353,14 @@ export default function CodeHealth({ sessionId, preloadedHealth = null, onOpenFi
 
               <div className="mb-4 grid grid-cols-4 gap-2 text-center">
                 {[
-                  { k: "low", lbl: "Low (≤5)", toneCls: "text-emerald-300" },
-                  { k: "moderate", lbl: "Mod (6-10)", toneCls: "text-sky-300" },
-                  { k: "high", lbl: "High (11-20)", toneCls: "text-amber-300" },
-                  { k: "critical", lbl: "Crit (21+)", toneCls: "text-rose-300" },
+                  { k: "low", lbl: "Low (≤5)", toneCls: "text-[#2EA09E]" },
+                  { k: "moderate", lbl: "Mod (6-10)", toneCls: "text-[#E6EDF3]" },
+                  { k: "high", lbl: "High (11-20)", toneCls: "text-[#8B949E]" },
+                  { k: "critical", lbl: "Crit (21+)", toneCls: "text-[#E6EDF3]" },
                 ].map((b) => (
                   <div
                     key={b.k}
-                    className="rounded-[8px] border border-[#232D3A]/60 bg-[#0B0F14]/55 px-2 py-2"
+                    className="rounded-[8px] bg-[#0B0F14] px-2 py-2"
                   >
                     <div className={`text-lg font-bold tabular-nums ${b.toneCls}`}>
                       {health.complexity.distribution?.[b.k] ?? 0}
@@ -350,7 +375,7 @@ export default function CodeHealth({ sessionId, preloadedHealth = null, onOpenFi
                   No measurable functions found in supported languages.
                 </div>
               ) : (
-                <div className="max-h-64 divide-y divide-[#232D3A]/50 overflow-y-auto pr-1">
+                <div className="max-h-64 divide-y divide-[#1C242E] overflow-y-auto pr-1">
                   {health.complexity.high_complexity_functions.slice(0, 12).map((fn) => (
                     <div
                       key={`${fn.fqn}:${fn.line_start}`}
@@ -403,9 +428,9 @@ export default function CodeHealth({ sessionId, preloadedHealth = null, onOpenFi
             </Card>
 
             <Card className="p-5">
-              <div className="mb-3 flex items-center justify-between border-b border-[#232D3A]/70 pb-2.5">
+              <div className="mb-3 flex items-center justify-between border-b border-[#1C242E] pb-2.5">
                 <div className="flex items-center gap-2 text-xs font-bold tracking-wider text-[#8B949E] uppercase">
-                  <Flame className="h-3.5 w-3.5 text-amber-300" />
+                  <Flame className="h-3.5 w-3.5 text-[#2EA09E]" />
                   Maintainability Hotspots ({health.hotspots?.length ?? 0})
                   <InfoButton helpId="metric-hotspots" />
                 </div>
@@ -415,7 +440,7 @@ export default function CodeHealth({ sessionId, preloadedHealth = null, onOpenFi
                   No elevated maintainability hotspots detected.
                 </div>
               ) : (
-                <div className="max-h-80 divide-y divide-[#232D3A]/50 overflow-y-auto pr-1">
+                <div className="max-h-80 divide-y divide-[#1C242E] overflow-y-auto pr-1">
                   {health.hotspots.slice(0, 15).map((h, idx) => (
                     <div key={`${h.file}:${h.line_start}:${idx}`} className="py-2.5 text-xs">
                       <div className="flex items-center justify-between gap-2">
@@ -462,23 +487,36 @@ export default function CodeHealth({ sessionId, preloadedHealth = null, onOpenFi
             </Card>
 
             <Card className="p-5">
-              <div className="mb-3 flex items-center justify-between border-b border-[#232D3A]/70 pb-2.5">
+              <div className="mb-3 flex items-center justify-between border-b border-[#1C242E] pb-2.5">
                 <div className="flex items-center gap-2 text-xs font-bold tracking-wider text-[#8B949E] uppercase">
-                  <Ghost className="h-3.5 w-3.5 text-[#8BB6CC]" />
+                  <Ghost className="h-3.5 w-3.5 text-[#2EA09E]" />
                   Conservative Dead Code ({health.dead_code?.total_findings ?? 0})
                   <InfoButton helpId="metric-dead-code" />
                 </div>
                 {health.dead_code?.counts_by_confidence && (
-                  <div className="flex items-center gap-1">
-                    <Badge tone="rose">
-                      {health.dead_code.counts_by_confidence.confirmed} confirmed
-                    </Badge>
-                    <Badge tone="amber">
-                      {health.dead_code.counts_by_confidence.likely} likely
-                    </Badge>
-                    <Badge tone="neutral">
-                      {health.dead_code.counts_by_confidence.potential} potential
-                    </Badge>
+                  <div className="flex items-center gap-5 text-xs">
+                    {[
+                      { key: "confirmed", label: "confirmed" },
+                      { key: "likely", label: "likely" },
+                      { key: "potential", label: "potential" },
+                    ].map(({ key, label }) => {
+                      const count = health.dead_code.counts_by_confidence[key] ?? 0;
+                      const active = count > 0;
+                      return (
+                        <div key={key} className="flex items-baseline gap-1.5">
+                          <span
+                            className={`font-semibold tabular-nums ${
+                              active ? "text-[#E6EDF3]" : "text-[#6E7681]"
+                            }`}
+                          >
+                            {count}
+                          </span>
+                          <span className={active ? "text-[#8B949E]" : "text-[#6E7681]"}>
+                            {label}
+                          </span>
+                        </div>
+                      );
+                    })}
                   </div>
                 )}
               </div>
@@ -487,7 +525,7 @@ export default function CodeHealth({ sessionId, preloadedHealth = null, onOpenFi
                   No unused imports, unreachable statements, or unreferenced internal symbols found.
                 </div>
               ) : (
-                <div className="max-h-72 divide-y divide-[#232D3A]/50 overflow-y-auto pr-1">
+                <div className="max-h-72 divide-y divide-[#1C242E] overflow-y-auto pr-1">
                   {health.dead_code.findings.slice(0, 20).map((f, idx) => (
                     <div key={`${f.file}:${f.line_start}:${idx}`} className="py-2 text-xs">
                       <div className="flex items-center justify-between gap-2">
@@ -533,9 +571,9 @@ export default function CodeHealth({ sessionId, preloadedHealth = null, onOpenFi
             </Card>
 
             <Card className="p-5">
-              <div className="mb-3 flex items-center justify-between border-b border-[#232D3A]/70 pb-2.5">
+              <div className="mb-3 flex items-center justify-between border-b border-[#1C242E] pb-2.5">
                 <div className="flex items-center gap-2 text-xs font-bold tracking-wider text-[#8B949E] uppercase">
-                  <Copy className="h-3.5 w-3.5 text-[#52D1C6]" />
+                  <Copy className="h-3.5 w-3.5 text-[#2EA09E]" />
                   Duplicate Code Groups ({health.duplicates?.total_groups ?? 0})
                   <InfoButton helpId="metric-duplicates" />
                 </div>
@@ -550,7 +588,7 @@ export default function CodeHealth({ sessionId, preloadedHealth = null, onOpenFi
                   No repeated code blocks (≥6 normalized lines) detected.
                 </div>
               ) : (
-                <div className="max-h-72 divide-y divide-[#232D3A]/50 overflow-y-auto pr-1">
+                <div className="max-h-72 divide-y divide-[#1C242E] overflow-y-auto pr-1">
                   {health.duplicates.groups.slice(0, 15).map((grp) => (
                     <div key={grp.id} className="py-2.5 text-xs">
                       <div className="flex flex-wrap items-center gap-1.5">
@@ -570,7 +608,7 @@ export default function CodeHealth({ sessionId, preloadedHealth = null, onOpenFi
                               e.stopPropagation();
                               openFindingSource(loc.file, loc.line_start, loc.line_end);
                             }}
-                            className="mo-code inline-flex cursor-pointer items-center gap-1 rounded-[6px] border border-[#232D3A] bg-[#0B0F14]/70 px-2 py-0.5 text-[10.5px] text-[#8B949E] transition-colors hover:border-[#2EA09E] hover:text-[#E6EDF3]"
+                            className="mo-code inline-flex cursor-pointer items-center gap-1 rounded-[6px] bg-[#0B0F14] px-2 py-0.5 text-[10.5px] text-[#8B949E] transition-colors hover:bg-[#171E27] hover:text-[#E6EDF3]"
                           >
                             {loc.file}:L{loc.line_start}–{loc.line_end}
                           </button>
@@ -588,48 +626,45 @@ export default function CodeHealth({ sessionId, preloadedHealth = null, onOpenFi
         <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
           <MetricListCard
             title="Most Imported Files (High Fan-In)"
+            leftHeader="File"
+            rightHeader="Imports"
             items={health.top_imported_files}
             emptyText="No internal file imports detected."
-            renderBadge={(f) => <Badge tone="ui">{f.imported_by}× imported</Badge>}
+            getValue={(f) => f.imported_by}
           />
 
           <MetricListCard
             title="Files with Most Imports (High Fan-Out)"
+            leftHeader="File"
+            rightHeader="Deps"
             items={health.top_dependent_files}
             emptyText="No outgoing file dependencies detected."
-            renderBadge={(f) => (
-              <Badge tone="neutral">
-                {f.depends_on} {f.depends_on === 1 ? "dep" : "deps"}
-              </Badge>
-            )}
+            getValue={(f) => f.depends_on}
           />
 
           <MetricListCard
             title="Most Called Functions"
+            leftHeader="Function"
+            rightHeader="Callers"
             items={health.top_called_functions}
             emptyText="No cross-function call edges detected."
-            renderBadge={(f) => (
-              <Badge tone="emerald">
-                {f.callers} {f.callers === 1 ? "caller" : "callers"}
-              </Badge>
-            )}
+            getValue={(f) => f.callers}
+            emphasize
           />
 
           <MetricListCard
             title="Largest Classes (Method Count)"
+            leftHeader="Class"
+            rightHeader="Methods"
             items={health.complex_classes}
             emptyText="No classes detected."
-            renderBadge={(c) => (
-              <Badge tone={c.method_count > 12 ? "amber" : "neutral"}>
-                {c.method_count} {c.method_count === 1 ? "method" : "methods"}
-              </Badge>
-            )}
+            getValue={(c) => c.method_count}
           />
         </div>
 
         {health.external_packages.length > 0 && (
           <Card className="p-5">
-            <div className="mb-3 border-b border-[#232D3A]/70 pb-2.5 text-xs font-bold tracking-wider text-[#8B949E] uppercase">
+            <div className="mb-3 border-b border-[#1C242E] pb-2.5 text-xs font-bold tracking-wider text-[#8B949E] uppercase">
               External Packages ({health.summary.external_package_count})
             </div>
             <div className="flex flex-wrap gap-2">
@@ -648,8 +683,8 @@ export default function CodeHealth({ sessionId, preloadedHealth = null, onOpenFi
         )}
 
         {health.summary.truncated && (
-          <div className="flex items-center gap-2.5 rounded-[12px] border border-amber-700/60 bg-amber-950/35 px-4 py-3 text-xs text-amber-100">
-            <AlertTriangle className="h-4 w-4 shrink-0 text-amber-300" />
+          <div className="flex items-center gap-2.5 rounded-[12px] bg-[#11161D] px-4 py-3 text-xs text-[#E6EDF3]">
+            <AlertTriangle className="h-4 w-4 shrink-0 text-[#8B949E]" />
             <span>
               Repository was truncated during analysis. Metrics reflect the first{" "}
               {(health.summary?.file_count ?? 0).toLocaleString()} files only.
