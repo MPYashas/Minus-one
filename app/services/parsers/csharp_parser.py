@@ -315,9 +315,13 @@ def parse_csharp_source(source: str, rel_path: str) -> dict[str, Any]:
 
             if ctype == "using_directive":
                 name_node = None
+                alias_name: str | None = None
                 for ch in child.children:
                     if ch.is_named and ch.type in ("identifier", "qualified_name", "name_equals"):
                         if ch.type == "name_equals":
+                            alias_name = safe_name(
+                                compact_text(ch, source_bytes, MAX_IDENTIFIER_CHARS).rstrip("=").strip()
+                            ) or None
                             continue
                         name_node = ch
                 if name_node is not None:
@@ -325,13 +329,16 @@ def parse_csharp_source(source: str, rel_path: str) -> dict[str, Any]:
                     if mod:
                         ln, _ = line_span(child)
                         is_static = any(node_text(c, source_bytes) == "static" for c in child.children)
-                        result["imports"].append({
+                        imp_entry: dict[str, Any] = {
                             "module": mod,
                             "name": mod.rsplit(".", 1)[-1][:MAX_IDENTIFIER_CHARS],
                             "type": "cs_using_static" if is_static else "cs_using",
-                            "wildcard": not is_static,
+                            "wildcard": not is_static and alias_name is None,
                             "line": ln,
-                        })
+                        }
+                        if alias_name:
+                            imp_entry["alias"] = alias_name
+                        result["imports"].append(imp_entry)
                 continue
 
             if ctype in ("file_scoped_namespace_declaration", "namespace_declaration"):

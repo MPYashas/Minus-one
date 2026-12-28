@@ -33,11 +33,18 @@ def build_graphs(
     file_infos: list[dict],
     project_metadata: dict | None = None,
 ) -> tuple[Graph, Graph, Graph]:
-    return (
-        _build_architecture_map(file_infos, project_metadata),
-        _build_dependency_graph(file_infos, project_metadata),
-        _build_knowledge_graph(file_infos),
+    arch_graph = _build_architecture_map(file_infos, project_metadata)
+    dep_graph = _build_dependency_graph(file_infos, project_metadata)
+    imported_files_by_source: dict[str, set[str]] = {}
+    for edge in dep_graph.edges:
+        if edge.type == "imports" and not edge.target.startswith("pkg:"):
+            imported_files_by_source.setdefault(edge.source, set()).add(edge.target)
+    knowledge_graph = _build_knowledge_graph(
+        file_infos,
+        imported_files_by_source,
+        project_metadata,
     )
+    return (arch_graph, dep_graph, knowledge_graph)
 
 
 _JS_LIKE_LANGS = frozenset({"javascript", "jsx", "typescript", "tsx"})
@@ -644,19 +651,229 @@ def _build_dependency_graph(
     return Graph(nodes=list(nodes_map.values()), edges=edges)
 
 
-def _build_knowledge_graph(file_infos: list[dict]) -> Graph:
+def _extract_rust_use_items(use_path: str) -> list[tuple[str, str | None, bool]]:
+    """Expand a Rust `use` expression into `(path_expr, alias, is_wildcard)` tuples."""
+    raw = use_path.strip()
+    if not raw:
+        return []
+    out: list[tuple[str, str | None, bool]] = []
+    if "{" in raw and "}" in raw:
+        prefix, rest_part = raw.split("{", 1)
+        inner = rest_part.rsplit("}", 1)[0]
+        prefix = prefix.strip().rstrip("::")
+        for item in inner.split(","):
+            part = item.strip()
+            if not part:
+                continue
+            path_part, alias = (p.strip() for p in part.split(" as ", 1)) if " as " in part else (part, None)
+            if path_part == "self":
+                if prefix:
+                    out.append((prefix, alias, False))
+            elif path_part == "*":
+                if prefix:
+                    out.append((f"{prefix}::*", None, True))
+            else:
+                full = f"{prefix}::{path_part}" if prefix else path_part
+                out.append((full, alias, False))
+        return out
+
+    path_part, alias = (p.strip() for p in raw.split(" as ", 1)) if " as " in raw else (raw, None)
+    is_wild = path_part.endswith("::*") or path_part == "*"
+    out.append((path_part, None if is_wild else alias, is_wild))
+    return out
+
+
+def _build_knowledge_graph(
+    file_infos: list[dict],
+    imported_files_by_source: dict[str, set[str]] | None = None,
+    project_metadata: dict | None = None,
+) -> Graph:
     nodes_map: dict[str, Node] = {}
     edge_keys: set[tuple[str, str, str]] = set()
-    all_symbols: dict[str, str] = {}
-    local_symbols: dict[tuple[str, str], str] = {}
-    method_owner_symbols: dict[str, str] = {}
-    file_import_bindings: dict[tuple[str, str], tuple[str, str]] = {}
+    all_symbols: dict[str, list[str]] = {}
+    local_symbols: dict[tuple[str, str], list[str]] = {}
+    method_owner_symbols: dict[str, list[str]] = {}
+    file_import_bindings: dict[tuple[str, str], list[tuple[str, str]]] = {}
+    file_namespace_bindings: dict[tuple[str, str], list[str]] = {}
+    wildcard_import_files: dict[str, set[str]] = {}
+    same_package_files: dict[str, set[str]] = {}
+    imported_files_map = imported_files_by_source or {}
+
+    def _add_candidate(mapping: dict[Any, list[str]], key: Any, fqn: str) -> None:
+        bucket = mapping.setdefault(key, [])
+        if fqn not in bucket:
+            bucket.append(fqn)
+
+    def _add_import_binding(src_file: str, local_name: str, tgt_file: str, imp_name: str) -> None:
+        bucket = file_import_bindings.setdefault((src_file, local_name), [])
+        entry = (tgt_file, imp_name)
+        if entry not in bucket:
+            bucket.append(entry)
+
+    def _add_namespace_binding(src_file: str, ns_name: str, tgt_files: list[str]) -> None:
+        if not ns_name or not tgt_files:
+            return
+        bucket = file_namespace_bindings.setdefault((src_file, ns_name), [])
+        for tf in tgt_files:
+            if tf not in bucket:
+                bucket.append(tf)
+
     file_set_kg = {info["file"] for info in file_infos}
     py_module_to_file = {
         info["module"]: info["file"]
         for info in file_infos
         if info.get("language_id") == "python" and info.get("module")
     }
+    go_prefixes = _go_module_prefixes(project_metadata)
+    dir_to_go_files: dict[str, list[str]] = {}
+    go_file_meta: dict[str, tuple[str, str | None]] = {}
+    for info in file_infos:
+        if info.get("language_id") == "go":
+            rel = info["file"]
+            p = PurePosixPath(rel)
+            go_dir = "" if len(p.parts) <= 1 else str(p.parent)
+            dir_to_go_files.setdefault(go_dir, []).append(rel)
+            go_file_meta[rel] = (go_dir, info.get("go_package"))
+
+    for src_f, (go_dir, src_pkg) in go_file_meta.items():
+        peers = {
+            peer for peer in dir_to_go_files.get(go_dir, [])
+            if peer != src_f and (not src_pkg or go_file_meta[peer][1] == src_pkg)
+        }
+        if peers:
+            same_package_files[src_f] = peers
+
+    # Java package & class FQN lookups
+    java_pkg_to_files: dict[str, list[str]] = {}
+    java_class_to_file: dict[str, str] = {}
+    for info in file_infos:
+        if info.get("language_id") != "java":
+            continue
+        rel = info["file"]
+        pkg = info.get("package")
+        if pkg:
+            java_pkg_to_files.setdefault(pkg, []).append(rel)
+        for cls in info.get("classes", []):
+            if cls.get("fqn"):
+                java_class_to_file.setdefault(cls["fqn"], rel)
+
+    for info in file_infos:
+        if info.get("language_id") == "java" and info.get("package"):
+            rel = info["file"]
+            peers = {p for p in java_pkg_to_files.get(info["package"], []) if p != rel}
+            if peers:
+                same_package_files[rel] = peers
+
+    # C# namespace, type FQN, and .csproj ProjectReference lookups
+    cs_ns_to_files: dict[str, list[str]] = {}
+    cs_type_to_files: dict[str, list[str]] = {}
+    for info in file_infos:
+        if info.get("language_id") != "csharp":
+            continue
+        rel = info["file"]
+        ns = info.get("package")
+        if ns:
+            cs_ns_to_files.setdefault(ns, []).append(rel)
+        for cls in info.get("classes", []):
+            c_ns = cls.get("namespace") or ns
+            if c_ns:
+                bucket = cs_ns_to_files.setdefault(c_ns, [])
+                if rel not in bucket:
+                    bucket.append(rel)
+            if cls.get("fqn"):
+                cs_type_to_files.setdefault(cls["fqn"], []).append(rel)
+
+    cs_proj_dirs: list[str] = []
+    cs_proj_allowed_dirs: dict[str, set[str]] = {}
+    if project_metadata and project_metadata.get("csharp_projects"):
+        known_proj_dirs = {
+            (p.get("dir") or "").strip("/") or "."
+            for p in project_metadata["csharp_projects"]
+        }
+        cs_proj_dirs = sorted(known_proj_dirs, key=lambda d: (0 if d == "." else -len(d), d))
+        for proj in project_metadata["csharp_projects"]:
+            s_dir = (proj.get("dir") or "").strip("/") or "."
+            allowed = {s_dir}
+            base_parts = () if s_dir == "." else PurePosixPath(s_dir).parts
+            for ref in proj.get("project_references") or []:
+                norm = ref.replace("\\", "/")
+                stack = list(base_parts)
+                valid = True
+                for part in PurePosixPath(norm).parent.parts:
+                    if part in ("", "."):
+                        continue
+                    if part == "..":
+                        if not stack:
+                            valid = False
+                            break
+                        stack.pop()
+                    else:
+                        stack.append(part)
+                if valid:
+                    t_dir = "/".join(stack) if stack else "."
+                    if t_dir in known_proj_dirs:
+                        allowed.add(t_dir)
+            cs_proj_allowed_dirs[s_dir] = allowed
+
+    def _cs_file_proj_dir(rel_path: str) -> str | None:
+        if not cs_proj_dirs:
+            return None
+        file_dir = str(PurePosixPath(rel_path).parent) if "/" in rel_path else "."
+        for pdir in cs_proj_dirs:
+            if pdir == "." or file_dir == pdir or file_dir.startswith(pdir + "/"):
+                return pdir
+        return None
+
+    def _filter_cs_by_project(src_file: str, candidates: list[str]) -> list[str]:
+        src_pdir = _cs_file_proj_dir(src_file)
+        if not src_pdir or src_pdir not in cs_proj_allowed_dirs:
+            return candidates
+        allowed = cs_proj_allowed_dirs[src_pdir]
+        return [c for c in candidates if _cs_file_proj_dir(c) in allowed]
+
+    for info in file_infos:
+        if info.get("language_id") == "csharp" and info.get("package"):
+            rel = info["file"]
+            peers = [p for p in cs_ns_to_files.get(info["package"], []) if p != rel]
+            peers = _filter_cs_by_project(rel, peers)
+            if peers:
+                same_package_files[rel] = set(peers)
+
+    # C/C++ #include bindings and header -> implementation file mapping
+    _C_CPP_HEADER_EXTS = {".h", ".hpp", ".hh", ".hxx"}
+    _C_CPP_IMPL_EXTS = {".c", ".cpp", ".cc", ".cxx", ".c++"}
+    c_cpp_basename_to_files: dict[str, list[str]] = {}
+    for info in file_infos:
+        c_cpp_basename_to_files.setdefault(PurePosixPath(info["file"]).name, []).append(info["file"])
+    c_cpp_included_headers: dict[str, set[str]] = {}
+    header_to_impls: dict[str, set[str]] = {}
+    for info in file_infos:
+        if info.get("language_id") not in ("c", "cpp"):
+            continue
+        src_f = info["file"]
+        src_ext = PurePosixPath(src_f).suffix.lower()
+        for imp in info.get("imports", []):
+            if imp.get("type") != "include":
+                continue
+            inc_file = _resolve_include_to_file(
+                src_f,
+                imp.get("module", ""),
+                imp.get("include_kind"),
+                file_set_kg,
+                c_cpp_basename_to_files,
+            )
+            if not inc_file:
+                continue
+            c_cpp_included_headers.setdefault(src_f, set()).add(inc_file)
+            inc_ext = PurePosixPath(inc_file).suffix.lower()
+            if src_ext in _C_CPP_IMPL_EXTS and inc_ext in _C_CPP_HEADER_EXTS:
+                header_to_impls.setdefault(inc_file, set()).add(src_f)
+
+    for src_f, hdrs in c_cpp_included_headers.items():
+        scope = wildcard_import_files.setdefault(src_f, set())
+        scope.update(hdrs)
+        for hdr in hdrs:
+            scope.update(header_to_impls.get(hdr, set()))
 
     for info in file_infos:
         src_f = info["file"]
@@ -673,16 +890,130 @@ def _build_knowledge_graph(file_infos: list[dict]) -> Graph:
                     target_f = py_module_to_file.get(sub_mod)
                     if target_f:
                         local_name = asname or imp_name
-                        file_import_bindings[(src_f, local_name)] = (target_f, "*")
+                        _add_import_binding(src_f, local_name, target_f, "*")
                         continue
                 if not target_f:
                     continue
                 if imp_type == "import":
                     if imp_name:
-                        file_import_bindings[(src_f, imp_name)] = (target_f, "*")
+                        _add_import_binding(src_f, imp_name, target_f, "*")
                 elif imp_type == "from_import" and imp_name:
                     local_name = asname or imp_name
-                    file_import_bindings[(src_f, local_name)] = (target_f, imp_name)
+                    _add_import_binding(src_f, local_name, target_f, imp_name)
+            continue
+
+        if lang_id == "go":
+            for imp in info.get("imports", []):
+                if imp.get("type") != "go_import":
+                    continue
+                mod = imp.get("module", "")
+                alias = imp.get("alias")
+                if alias == "_":
+                    continue
+                target_files = _resolve_go_import_to_files(mod, go_prefixes, dir_to_go_files)
+                if not target_files:
+                    continue
+                if imp.get("wildcard") or alias == ".":
+                    wildcard_import_files.setdefault(src_f, set()).update(target_files)
+                    continue
+                if alias:
+                    local_pkg = alias
+                else:
+                    pkg_names = {go_file_meta[tf][1] for tf in target_files if go_file_meta.get(tf, (None, None))[1]}
+                    local_pkg = next(iter(pkg_names)) if len(pkg_names) == 1 else (imp.get("name") or mod.rsplit("/", 1)[-1])
+                _add_namespace_binding(src_f, local_pkg, target_files)
+            continue
+
+        if lang_id == "rust":
+            for imp in info.get("imports", []):
+                itype = imp.get("type")
+                mod = imp.get("module", "")
+                if itype == "rust_mod":
+                    tgt = _resolve_rust_mod_to_file(src_f, mod, file_set_kg)
+                    if tgt:
+                        _add_namespace_binding(src_f, mod, [tgt])
+                elif itype == "rust_use":
+                    for path_expr, alias, is_wild in _extract_rust_use_items(mod):
+                        target_files = _resolve_rust_use_to_files(src_f, path_expr, file_set_kg)
+                        if not target_files:
+                            continue
+                        if is_wild:
+                            wildcard_import_files.setdefault(src_f, set()).update(target_files)
+                            continue
+                        parts = [p for p in path_expr.strip().rstrip("::").split("::") if p and p != "*"]
+                        if not parts:
+                            continue
+                        leaf = parts[-1]
+                        local_name = alias or leaf
+                        # Bind as namespace if target file's module stem (or mod.rs parent) matches leaf
+                        ns_targets = [
+                            tf for tf in target_files
+                            if PurePosixPath(tf).stem == leaf
+                            or (PurePosixPath(tf).name == "mod.rs" and PurePosixPath(tf).parent.name == leaf)
+                        ]
+                        if ns_targets:
+                            _add_namespace_binding(src_f, local_name, ns_targets)
+                        for tf in target_files:
+                            _add_import_binding(src_f, local_name, tf, leaf)
+            continue
+
+        if lang_id == "java":
+            for imp in info.get("imports", []):
+                itype = imp.get("type")
+                mod = imp.get("module", "")
+                imp_name = imp.get("name", "")
+                is_wild = bool(imp.get("wildcard"))
+                if not mod:
+                    continue
+                if itype == "import":
+                    if is_wild:
+                        target_files = java_pkg_to_files.get(mod, [])
+                        if target_files:
+                            wildcard_import_files.setdefault(src_f, set()).update(target_files)
+                    else:
+                        target_f = java_class_to_file.get(mod)
+                        if target_f and imp_name:
+                            _add_import_binding(src_f, imp_name, target_f, imp_name)
+                            _add_namespace_binding(src_f, imp_name, [target_f])
+                elif itype == "static_import":
+                    if is_wild:
+                        target_f = java_class_to_file.get(mod)
+                        if target_f:
+                            wildcard_import_files.setdefault(src_f, set()).add(target_f)
+                    elif "." in mod and imp_name:
+                        cls_fqn = mod.rsplit(".", 1)[0]
+                        target_f = java_class_to_file.get(cls_fqn)
+                        if target_f:
+                            _add_import_binding(src_f, imp_name, target_f, imp_name)
+            continue
+
+        if lang_id == "csharp":
+            for imp in info.get("imports", []):
+                itype = imp.get("type")
+                mod = imp.get("module", "")
+                alias = imp.get("alias")
+                if not mod:
+                    continue
+                if itype == "cs_using":
+                    if alias:
+                        type_targets = _filter_cs_by_project(src_f, cs_type_to_files.get(mod, []))
+                        if type_targets:
+                            short_t = mod.rsplit(".", 1)[-1]
+                            for tf in type_targets:
+                                _add_import_binding(src_f, alias, tf, short_t)
+                            _add_namespace_binding(src_f, alias, type_targets)
+                        else:
+                            ns_targets = _filter_cs_by_project(src_f, cs_ns_to_files.get(mod, []))
+                            if ns_targets:
+                                _add_namespace_binding(src_f, alias, ns_targets)
+                    else:
+                        ns_targets = _filter_cs_by_project(src_f, cs_ns_to_files.get(mod, []))
+                        if ns_targets:
+                            wildcard_import_files.setdefault(src_f, set()).update(ns_targets)
+                elif itype == "cs_using_static":
+                    type_targets = _filter_cs_by_project(src_f, cs_type_to_files.get(mod, []))
+                    if type_targets:
+                        wildcard_import_files.setdefault(src_f, set()).update(type_targets)
             continue
 
         if lang_id not in _JS_LIKE_LANGS:
@@ -698,7 +1029,7 @@ def _build_knowledge_graph(file_infos: list[dict]) -> Graph:
                 local_name = b.get("local")
                 imported_name = b.get("imported")
                 if local_name and imported_name:
-                    file_import_bindings[(src_f, local_name)] = (target_f, imported_name)
+                    _add_import_binding(src_f, local_name, target_f, imported_name)
 
     def add_node(node: Node) -> bool:
         if node.id in nodes_map:
@@ -767,10 +1098,10 @@ def _build_knowledge_graph(file_infos: list[dict]) -> Graph:
                 metadata=cls_meta,
             )):
                 break
-            all_symbols.setdefault(cls["name"][:512], fqn)
-            local_symbols[(info["file"], cls["name"][:512])] = fqn
+            _add_candidate(all_symbols, cls["name"][:512], fqn)
+            _add_candidate(local_symbols, (info["file"], cls["name"][:512]), fqn)
             if cls.get("namespace"):
-                all_symbols[f"{cls['namespace']}::{cls['name']}"[:512]] = fqn
+                _add_candidate(all_symbols, f"{cls['namespace']}::{cls['name']}"[:512], fqn)
             add_edge(file_id, fqn, "defines")
             for base in cls.get("bases", [])[:32]:
                 add_edge(fqn, f"ref:{base[:512]}", "inherits")
@@ -779,8 +1110,8 @@ def _build_knowledge_graph(file_infos: list[dict]) -> Graph:
             for method in cls.get("methods", [])[:32]:
                 mname = method["name"][:256]
                 if mname != "constructor":
-                    method_owner_symbols.setdefault(mname, fqn)
-                    all_symbols.setdefault(f"{cls['name']}.{mname}"[:512], fqn)
+                    _add_candidate(method_owner_symbols, mname, fqn)
+                    _add_candidate(all_symbols, f"{cls['name']}.{mname}"[:512], fqn)
                 method_fqn = method.get("fqn") or f"{fqn}.{mname}"
                 if info.get("language_id") not in ("java", "csharp") and method_fqn not in file_fn_fqns:
                     for call in method.get("calls", [])[:32]:
@@ -822,21 +1153,15 @@ def _build_knowledge_graph(file_infos: list[dict]) -> Graph:
             )):
                 break
             short_key = function["name"][:512]
-            # Prefer real definitions over header declarations when indexing symbol targets
-            if short_key not in all_symbols or not function.get("is_declaration"):
-                all_symbols[short_key] = fqn
-            local_symbols.setdefault((info["file"], short_key), fqn)
-            if function.get("raw_name") and (
-                function["raw_name"][:512] not in all_symbols or not function.get("is_declaration")
-            ):
-                all_symbols[function["raw_name"][:512]] = fqn
+            _add_candidate(all_symbols, short_key, fqn)
+            _add_candidate(local_symbols, (info["file"], short_key), fqn)
+            if function.get("raw_name"):
+                _add_candidate(all_symbols, function["raw_name"][:512], fqn)
             if function.get("namespace"):
                 qual_key = f"{function['namespace']}::{function['name']}"[:512]
-                if qual_key not in all_symbols or not function.get("is_declaration"):
-                    all_symbols[qual_key] = fqn
+                _add_candidate(all_symbols, qual_key, fqn)
                 dot_key = f"{function['namespace']}.{function['name']}"[:512]
-                if dot_key not in all_symbols or not function.get("is_declaration"):
-                    all_symbols[dot_key] = fqn
+                _add_candidate(all_symbols, dot_key, fqn)
             add_edge(file_id, fqn, "defines")
             for call in function.get("calls", [])[:32]:
                 add_edge(fqn, f"ref:{call[:512]}", "calls")
@@ -861,12 +1186,33 @@ def _build_knowledge_graph(file_infos: list[dict]) -> Graph:
                 },
             )):
                 break
-            all_symbols[variable["name"][:512]] = fqn
+            _add_candidate(all_symbols, variable["name"][:512], fqn)
             add_edge(file_id, fqn, "defines")
             if len(nodes_map) >= MAX_GRAPH_NODES or len(edge_keys) >= MAX_GRAPH_EDGES:
                 break
         if len(nodes_map) >= MAX_GRAPH_NODES or len(edge_keys) >= MAX_GRAPH_EDGES:
             break
+
+    def _filter_candidates(candidates: list[str], edge_type: str) -> list[str]:
+        valid: list[str] = []
+        for c in candidates:
+            if c in nodes_map and c not in valid:
+                valid.append(c)
+        if edge_type == "inherits":
+            valid = [c for c in valid if nodes_map[c].type == "class"]
+        if len(valid) > 1:
+            # Prefer real definitions over header declarations before checking ambiguity
+            definitions = [c for c in valid if not nodes_map[c].metadata.get("is_declaration")]
+            if definitions:
+                valid = definitions
+        return valid
+
+    def _select_unambiguous_candidate(candidates: list[str], edge_type: str) -> tuple[str | None, bool]:
+        """Return `(resolved_fqn, is_ambiguous)` without picking arbitrarily among >1 candidates."""
+        valid = _filter_candidates(candidates, edge_type)
+        if len(valid) == 1:
+            return valid[0], False
+        return None, len(valid) > 1
 
     resolved_edges = []
     seen_resolved: set[tuple[str, str, str]] = set()
@@ -874,36 +1220,141 @@ def _build_knowledge_graph(file_infos: list[dict]) -> Graph:
         if target.startswith("ref:"):
             ref_name = target[4:]
             source_file = nodes_map[source].metadata.get("file") if source in nodes_map else None
-            resolved_target = (
-                local_symbols.get((source_file, ref_name)) if source_file else None
+            resolved_target: str | None = None
+            ambiguous = False
+
+            # 1. Same-file / local symbol resolution
+            if source_file:
+                local_cands = local_symbols.get((source_file, ref_name), [])
+                if local_cands:
+                    resolved_target, ambiguous = _select_unambiguous_candidate(local_cands, edge_type)
+
+            # 2. Same-package scope (e.g. Go sibling files in the same package directory)
+            if resolved_target is None and not ambiguous and source_file:
+                pkg_peers = same_package_files.get(source_file, set())
+                if pkg_peers:
+                    peer_cands = [
+                        c for c in all_symbols.get(ref_name, [])
+                        if c in nodes_map and nodes_map[c].metadata.get("file") in pkg_peers
+                    ]
+                    resolved_target, ambiguous = _select_unambiguous_candidate(peer_cands, edge_type)
+
+            # 3. Explicit import / namespace binding resolution
+            if resolved_target is None and not ambiguous and source_file:
+                bindings = file_import_bindings.get((source_file, ref_name))
+                if bindings:
+                    bind_cands: list[str] = []
+                    for tgt_file, imp_name in bindings:
+                        imp_cands = (
+                            local_symbols.get((tgt_file, imp_name), [])
+                            if imp_name not in ("default", "*")
+                            else []
+                        )
+                        if imp_cands:
+                            bind_cands.extend(imp_cands)
+                        else:
+                            allowed_types = ("class",) if edge_type == "inherits" else ("function", "class")
+                            for (f_key, _sym_name), sym_fqns in local_symbols.items():
+                                if f_key == tgt_file:
+                                    for sym_fqn in sym_fqns:
+                                        if sym_fqn in nodes_map and nodes_map[sym_fqn].type in allowed_types:
+                                            bind_cands.append(sym_fqn)
+                                            break
+                    resolved_target, ambiguous = _select_unambiguous_candidate(bind_cands, edge_type)
+                elif "." in ref_name or "::" in ref_name:
+                    sep = "::" if "::" in ref_name else "."
+                    ns_alias, member_sym = ref_name.split(sep, 1)
+                    ns_cands: list[str] = []
+                    # 3a. Namespace bindings (Go package/alias, Rust mod/use, Java/C# class/alias)
+                    ns_files = file_namespace_bindings.get((source_file, ns_alias), [])
+                    if ns_files:
+                        ns_file_set = set(ns_files)
+                        qual_cands = [
+                            c for c in all_symbols.get(ref_name, [])
+                            if c in nodes_map and nodes_map[c].metadata.get("file") in ns_file_set
+                        ]
+                        if qual_cands:
+                            ns_cands.extend(qual_cands)
+                        else:
+                            for c in all_symbols.get(member_sym, []):
+                                if c in nodes_map and nodes_map[c].metadata.get("file") in ns_file_set:
+                                    ns_cands.append(c)
+                    # 3b. Rust direct crate::/self::/super:: qualified paths
+                    elif sep == "::" and ns_alias in ("crate", "self", "super") and "::" in ref_name:
+                        mod_path, leaf_sym = ref_name.rsplit("::", 1)
+                        rust_targets = set(_resolve_rust_use_to_files(source_file, mod_path, file_set_kg))
+                        if rust_targets:
+                            for c in all_symbols.get(leaf_sym, []):
+                                if c in nodes_map and nodes_map[c].metadata.get("file") in rust_targets:
+                                    ns_cands.append(c)
+                    # 3c. Star/symbol import bindings (`mod_alias.member` or `Type::method`)
+                    else:
+                        for tgt_file, imp_name in file_import_bindings.get((source_file, ns_alias), []):
+                            if imp_name == "*":
+                                ns_cands.extend(local_symbols.get((tgt_file, member_sym), []))
+                            elif sep == "::":
+                                for cand_key in (f"{imp_name}.{member_sym}", member_sym):
+                                    imp_cands = local_symbols.get((tgt_file, cand_key), [])
+                                    if imp_cands:
+                                        ns_cands.extend(imp_cands)
+                                        break
+                    if ns_cands:
+                        resolved_target, ambiguous = _select_unambiguous_candidate(ns_cands, edge_type)
+
+            # 4. Imported-file scope (correct edge direction: source_file -> imported_file)
+            imported_files = (
+                (imported_files_map.get(source_file, set()) | wildcard_import_files.get(source_file, set()))
+                if source_file
+                else set()
             )
-            if resolved_target is None and source_file:
-                binding = file_import_bindings.get((source_file, ref_name))
-                if binding:
-                    tgt_file, imp_name = binding
-                    if imp_name not in ("default", "*"):
-                        resolved_target = local_symbols.get((tgt_file, imp_name))
-                    if resolved_target is None:
-                        # Fallback to first matching class/function in target file for default imports
-                        for (f_key, _sym_name), sym_fqn in local_symbols.items():
-                            if f_key == tgt_file and sym_fqn in nodes_map and nodes_map[sym_fqn].type in ("function", "class"):
-                                resolved_target = sym_fqn
-                                break
-                elif "." in ref_name:
-                    mod_alias, member_sym = ref_name.split(".", 1)
-                    mod_binding = file_import_bindings.get((source_file, mod_alias))
-                    if mod_binding and mod_binding[1] == "*":
-                        resolved_target = local_symbols.get((mod_binding[0], member_sym))
-            if resolved_target is None:
-                resolved_target = all_symbols.get(ref_name)
-            if resolved_target is None and "." in ref_name:
-                # Member call fallback: `obj.method` -> `method` if unambiguous class method or function
-                member_name = ref_name.rsplit(".", 1)[-1]
-                resolved_target = (
-                    (local_symbols.get((source_file, member_name)) if source_file else None)
-                    or all_symbols.get(member_name)
-                    or method_owner_symbols.get(member_name)
+            if source_file and imported_files and _cs_file_proj_dir(source_file) is not None:
+                imported_files = set(_filter_cs_by_project(source_file, list(imported_files)))
+            if resolved_target is None and not ambiguous and imported_files:
+                scoped_cands = [
+                    c for c in all_symbols.get(ref_name, [])
+                    if c in nodes_map and nodes_map[c].metadata.get("file") in imported_files
+                ]
+                resolved_target, ambiguous = _select_unambiguous_candidate(scoped_cands, edge_type)
+
+            # 5. Global fallback only when exactly one valid candidate exists
+            def _cs_filter_symbols(cands: list[str]) -> list[str]:
+                if source_file and _cs_file_proj_dir(source_file) is not None:
+                    return [
+                        c for c in cands
+                        if c in nodes_map and _filter_cs_by_project(source_file, [nodes_map[c].metadata.get("file", "")])
+                    ]
+                return cands
+
+            if resolved_target is None and not ambiguous:
+                resolved_target, ambiguous = _select_unambiguous_candidate(
+                    _cs_filter_symbols(all_symbols.get(ref_name, [])),
+                    edge_type,
                 )
+
+            # Member call fallback: `obj.method` -> `method` (local -> imported scope -> unique global)
+            if resolved_target is None and not ambiguous and "." in ref_name:
+                member_name = ref_name.rsplit(".", 1)[-1]
+                if source_file:
+                    local_members = local_symbols.get((source_file, member_name), [])
+                    if local_members:
+                        resolved_target, ambiguous = _select_unambiguous_candidate(local_members, edge_type)
+                if resolved_target is None and not ambiguous and imported_files:
+                    scoped_member = [
+                        c for c in all_symbols.get(member_name, []) + method_owner_symbols.get(member_name, [])
+                        if c in nodes_map and nodes_map[c].metadata.get("file") in imported_files
+                    ]
+                    resolved_target, ambiguous = _select_unambiguous_candidate(scoped_member, edge_type)
+                if resolved_target is None and not ambiguous:
+                    resolved_target, ambiguous = _select_unambiguous_candidate(
+                        _cs_filter_symbols(all_symbols.get(member_name, [])),
+                        edge_type,
+                    )
+                if resolved_target is None and not ambiguous:
+                    resolved_target, ambiguous = _select_unambiguous_candidate(
+                        _cs_filter_symbols(method_owner_symbols.get(member_name, [])),
+                        edge_type,
+                    )
+
             if resolved_target is None:
                 continue
             target = resolved_target

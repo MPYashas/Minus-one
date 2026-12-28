@@ -30,6 +30,8 @@ MAX_FUNCTIONS_REPORTED = 250
 MAX_DEAD_CODE_FINDINGS = 120
 MAX_DUPLICATE_GROUPS = 40
 MAX_HOTSPOTS = 60
+MAX_CYCLE_GRAPH_NODES = 10_000
+MAX_CIRCULAR_DEPENDENCY_GROUPS = 50
 
 _PY_DECISION_NODES = (
     ast.If,
@@ -1024,6 +1026,121 @@ def _compute_unified_score(
     return score, breakdown
 
 
+def _detect_circular_dependencies(
+    dep_nodes: list[Any],
+    dep_edges: list[Any],
+) -> dict[str, Any]:
+    """Detect genuine multi-file directed cycles via iterative Tarjan's SCC algorithm."""
+    file_ids = sorted(
+        n.id
+        for n in dep_nodes
+        if getattr(n, "type", None) == "file" and not str(getattr(n, "id", "")).startswith("pkg:")
+    )[:MAX_CYCLE_GRAPH_NODES]
+
+    if not file_ids or not dep_edges:
+        return {
+            "total_cycles": 0,
+            "affected_file_count": 0,
+            "cycles": [],
+            "truncated": False,
+        }
+
+    file_set = set(file_ids)
+    adj_sets: dict[str, set[str]] = {fid: set() for fid in file_ids}
+    for edge in dep_edges:
+        if getattr(edge, "type", "imports") != "imports":
+            continue
+        src = getattr(edge, "source", "")
+        tgt = getattr(edge, "target", "")
+        if src == tgt or src.startswith("pkg:") or tgt.startswith("pkg:"):
+            continue
+        if src in file_set and tgt in file_set:
+            adj_sets[src].add(tgt)
+
+    adj: dict[str, list[str]] = {fid: sorted(nbrs) for fid, nbrs in adj_sets.items()}
+
+    # Iterative Tarjan's Strongly Connected Components: O(V + E) time & space, recursion-safe.
+    index_counter = 0
+    indices: dict[str, int] = {}
+    lowlink: dict[str, int] = {}
+    on_stack: set[str] = set()
+    tarjan_stack: list[str] = []
+    sccs: list[list[str]] = []
+
+    for start in file_ids:
+        if start in indices:
+            continue
+        call_stack: list[tuple[str, int]] = [(start, 0)]
+        indices[start] = index_counter
+        lowlink[start] = index_counter
+        index_counter += 1
+        tarjan_stack.append(start)
+        on_stack.add(start)
+
+        while call_stack:
+            v, nbr_idx = call_stack[-1]
+            nbrs = adj[v]
+            if nbr_idx < len(nbrs):
+                call_stack[-1] = (v, nbr_idx + 1)
+                w = nbrs[nbr_idx]
+                if w not in indices:
+                    indices[w] = index_counter
+                    lowlink[w] = index_counter
+                    index_counter += 1
+                    tarjan_stack.append(w)
+                    on_stack.add(w)
+                    call_stack.append((w, 0))
+                elif w in on_stack:
+                    if indices[w] < lowlink[v]:
+                        lowlink[v] = indices[w]
+            else:
+                call_stack.pop()
+                if call_stack:
+                    parent = call_stack[-1][0]
+                    if lowlink[v] < lowlink[parent]:
+                        lowlink[parent] = lowlink[v]
+                if lowlink[v] == indices[v]:
+                    component: list[str] = []
+                    while True:
+                        node = tarjan_stack.pop()
+                        on_stack.remove(node)
+                        component.append(node)
+                        if node == v:
+                            break
+                    if len(component) >= 2:
+                        sccs.append(sorted(component))
+
+    sccs.sort(key=lambda comp: (-len(comp), comp[0]))
+
+    cycle_entries: list[dict[str, Any]] = []
+    for idx, comp in enumerate(sccs[:MAX_CIRCULAR_DEPENDENCY_GROUPS], start=1):
+        comp_set = set(comp)
+        internal_edges = sum(
+            1 for f in comp for nbr in adj[f] if nbr in comp_set
+        )
+        if len(comp) == 2:
+            chain_desc = f"{comp[0]} <-> {comp[1]}"
+        else:
+            preview = " -> ".join(comp[:4])
+            chain_desc = f"{preview} -> ..." if len(comp) > 4 else f"{preview} -> {comp[0]}"
+        cycle_entries.append({
+            "id": f"cycle-{idx}",
+            "files": comp,
+            "file_count": len(comp),
+            "edge_count": internal_edges,
+            "severity": "high" if len(comp) >= 4 else "moderate",
+            "explanation": f"{len(comp)} files form a circular dependency cycle: {chain_desc}.",
+            "suggestion": "Break the cycle by extracting shared abstractions into a separate module or inverting one import.",
+        })
+
+    return {
+        "total_cycles": len(sccs),
+        "affected_file_count": sum(len(c) for c in sccs),
+        "cycles": cycle_entries,
+        "truncated": len(sccs) > MAX_CIRCULAR_DEPENDENCY_GROUPS,
+    }
+
+
 def compute_advanced_health_report(
     result: AnalysisResult,
     *,
@@ -1127,6 +1244,7 @@ def compute_advanced_health_report(
     complexity_report = _analyze_complexity(analysis_sources, parsed_files, python_asts, cfg)
     dead_code_report = _analyze_dead_code(result, analysis_sources, parsed_files, python_asts)
     duplicate_report = _analyze_duplicates(analysis_sources, python_asts, cfg)
+    circular_report = _detect_circular_dependencies(dep_nodes, dep_edges)
     hotspots = _build_hotspots(
         complexity_report,
         dead_code_report,
@@ -1203,10 +1321,12 @@ def compute_advanced_health_report(
         "complexity": complexity_report,
         "dead_code": dead_code_report,
         "duplicates": duplicate_report,
+        "circular_dependencies": circular_report,
         "hotspots": hotspots,
         "methodology": {
             "complexity": "Exact Python AST decision-point count; comment/string-stripped approximate count for JS/TS/Java/Go/Rust/C#/C/C++.",
             "dead_code": "Conservative static check: unreachable statements (confirmed), unused imports/locals (likely), unreferenced internal symbols (potential).",
             "duplicates": f"Bounded O(N) normalized {cfg.duplicate_min_lines}-line block hashing (structural AST-backed for Python, lexical for other languages).",
+            "circular_dependencies": "Iterative Tarjan strongly connected components (O(V + E)) over repository file import edges, excluding external pkg:* nodes and self-loops.",
         },
     }
