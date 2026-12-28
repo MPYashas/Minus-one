@@ -23,6 +23,7 @@ class Edge(BaseModel):
     target: str = Field(min_length=1, max_length=2048)
     type: str = Field(min_length=1, max_length=64)
     weight: int = Field(default=1, ge=1, le=1_000_000)
+    metadata: dict[str, Any] = Field(default_factory=dict)
 
 
 class Graph(BaseModel):

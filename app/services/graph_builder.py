@@ -29,6 +29,26 @@ def classify_layer(path: str) -> str:
     return "Core"
 
 
+def _compact_edge_meta(
+    resolution_tier: str,
+    confidence: str,
+    evidence_file: str | None = None,
+    evidence_line: int | None = None,
+    via: str | None = None,
+) -> dict[str, Any]:
+    meta: dict[str, Any] = {
+        "resolution_tier": resolution_tier,
+        "confidence": confidence,
+    }
+    if evidence_file:
+        meta["evidence_file"] = evidence_file
+    if isinstance(evidence_line, int) and evidence_line > 0:
+        meta["evidence_line"] = evidence_line
+    if via:
+        meta["via"] = via[:160]
+    return meta
+
+
 def build_graphs(
     file_infos: list[dict],
     project_metadata: dict | None = None,
@@ -510,6 +530,7 @@ def _build_dependency_graph(
 ) -> Graph:
     nodes_map: dict[str, Node] = {}
     edges_map: dict[tuple[str, str], int] = {}
+    edge_meta_map: dict[tuple[str, str], dict[str, Any]] = {}
     external_packages: set[str] = set()
     module_to_file = {}
     package_to_files: dict[str, list[str]] = {}
@@ -557,42 +578,58 @@ def _build_dependency_graph(
             module = imported["module"]
             itype = imported.get("type")
             target_files: list[str] = []
+            dep_tier = "explicit_import"
+            dep_conf = "verified"
             if info.get("language_id") == "cobol" and imported.get("kind") in ("copybook", "call"):
                 cf = _resolve_cobol_import_to_file(imported, cobol_lookup)
                 if cf:
                     target_files.append(cf)
+                    dep_tier = f"cobol_{imported.get('kind')}"
+                    dep_conf = "approximate"
             elif info.get("language_id") == "fortran" and imported.get("kind") in ("use", "include"):
                 ff = _resolve_fortran_import_to_file(imported, source_file, fortran_lookup)
                 if ff:
                     target_files.append(ff)
+                    dep_tier = f"fortran_{imported.get('kind')}"
+                    dep_conf = "approximate"
             elif itype == "include":
                 inc_file = _resolve_include_to_file(
                     source_file, module, imported.get("include_kind"), file_set, basename_to_files
                 )
                 if inc_file:
                     target_files.append(inc_file)
+                    dep_tier = "include"
             elif itype == "go_import":
                 target_files.extend(_resolve_go_import_to_files(module, go_prefixes, dir_to_go_files))
+                dep_tier = "go_import"
             elif itype == "rust_mod":
                 rm = _resolve_rust_mod_to_file(source_file, module, file_set)
                 if rm:
                     target_files.append(rm)
+                    dep_tier = "rust_mod"
             elif itype == "rust_use":
                 target_files.extend(_resolve_rust_use_to_files(source_file, module, file_set))
+                dep_tier = "rust_use"
             elif info.get("language_id") in _JS_LIKE_LANGS and module.startswith(("./", "../")):
                 jf = _resolve_js_import_to_file(source_file, module, file_set)
                 if jf:
                     target_files.append(jf)
+                    dep_tier = "relative_import"
             elif imported.get("wildcard") and module in package_to_files:
                 target_files.extend(package_to_files[module])
+                dep_tier = "wildcard_package"
+                dep_conf = "inferred"
             else:
                 tf = _resolve_import_to_file(module, module_to_file)
                 if tf:
                     target_files.append(tf)
+                    dep_tier = "wildcard_package" if imported.get("wildcard") else "explicit_import"
+                    dep_conf = "inferred" if imported.get("wildcard") else "verified"
                 elif itype == "static_import" and "." in module:
                     tf = _resolve_import_to_file(module.rsplit(".", 1)[0], module_to_file)
                     if tf:
                         target_files.append(tf)
+                        dep_tier = "static_import"
 
             if target_files:
                 for tf in target_files:
@@ -602,6 +639,13 @@ def _build_dependency_graph(
                             edges_map[edge_key] += 1
                         elif len(edges_map) < MAX_GRAPH_EDGES:
                             edges_map[edge_key] = 1
+                            edge_meta_map[edge_key] = _compact_edge_meta(
+                                dep_tier,
+                                dep_conf,
+                                evidence_file=source_file,
+                                evidence_line=imported.get("line"),
+                                via=f"{itype or 'import'}:{module[:128]}",
+                            )
                 continue
 
             if itype == "include":
@@ -630,6 +674,13 @@ def _build_dependency_graph(
                 edges_map[edge_key] += 1
             elif len(edges_map) < MAX_GRAPH_EDGES:
                 edges_map[edge_key] = 1
+                edge_meta_map[edge_key] = _compact_edge_meta(
+                    "external_package",
+                    "verified",
+                    evidence_file=source_file,
+                    evidence_line=imported.get("line"),
+                    via=f"{itype or 'import'}:{package}",
+                )
 
     for package in sorted(external_packages):
         package_id = f"pkg:{package}"
@@ -644,7 +695,13 @@ def _build_dependency_graph(
             )
 
     edges = [
-        Edge(source=source, target=target, type="imports", weight=weight)
+        Edge(
+            source=source,
+            target=target,
+            type="imports",
+            weight=weight,
+            metadata=edge_meta_map.get((source, target), {}),
+        )
         for (source, target), weight in edges_map.items()
         if source in nodes_map and target in nodes_map
     ]
@@ -697,6 +754,8 @@ def _build_knowledge_graph(
     file_namespace_bindings: dict[tuple[str, str], list[str]] = {}
     wildcard_import_files: dict[str, set[str]] = {}
     same_package_files: dict[str, set[str]] = {}
+    binding_evidence: dict[tuple[str, str], tuple[str, int | None]] = {}
+    c_cpp_impl_targets: dict[str, set[str]] = {}
     imported_files_map = imported_files_by_source or {}
 
     def _add_candidate(mapping: dict[Any, list[str]], key: Any, fqn: str) -> None:
@@ -704,21 +763,39 @@ def _build_knowledge_graph(
         if fqn not in bucket:
             bucket.append(fqn)
 
-    def _add_import_binding(src_file: str, local_name: str, tgt_file: str, imp_name: str) -> None:
+    def _add_import_binding(
+        src_file: str,
+        local_name: str,
+        tgt_file: str,
+        imp_name: str,
+        via: str | None = None,
+        line: int | None = None,
+    ) -> None:
         bucket = file_import_bindings.setdefault((src_file, local_name), [])
         entry = (tgt_file, imp_name)
         if entry not in bucket:
             bucket.append(entry)
+        if via and (src_file, local_name) not in binding_evidence:
+            binding_evidence[(src_file, local_name)] = (via, line)
 
-    def _add_namespace_binding(src_file: str, ns_name: str, tgt_files: list[str]) -> None:
+    def _add_namespace_binding(
+        src_file: str,
+        ns_name: str,
+        tgt_files: list[str],
+        via: str | None = None,
+        line: int | None = None,
+    ) -> None:
         if not ns_name or not tgt_files:
             return
         bucket = file_namespace_bindings.setdefault((src_file, ns_name), [])
         for tf in tgt_files:
             if tf not in bucket:
                 bucket.append(tf)
+        if via and (src_file, ns_name) not in binding_evidence:
+            binding_evidence[(src_file, ns_name)] = (via, line)
 
     file_set_kg = {info["file"] for info in file_infos}
+    file_lang_map = {info["file"]: info.get("language_id") for info in file_infos}
     py_module_to_file = {
         info["module"]: info["file"]
         for info in file_infos
@@ -872,8 +949,11 @@ def _build_knowledge_graph(
     for src_f, hdrs in c_cpp_included_headers.items():
         scope = wildcard_import_files.setdefault(src_f, set())
         scope.update(hdrs)
+        impls_for_src = c_cpp_impl_targets.setdefault(src_f, set())
         for hdr in hdrs:
-            scope.update(header_to_impls.get(hdr, set()))
+            impls = header_to_impls.get(hdr, set())
+            scope.update(impls)
+            impls_for_src.update(impls)
 
     for info in file_infos:
         src_f = info["file"]
@@ -896,10 +976,16 @@ def _build_knowledge_graph(
                     continue
                 if imp_type == "import":
                     if imp_name:
-                        _add_import_binding(src_f, imp_name, target_f, "*")
+                        _add_import_binding(
+                            src_f, imp_name, target_f, "*",
+                            via=f"import {mod}", line=imp.get("line"),
+                        )
                 elif imp_type == "from_import" and imp_name:
                     local_name = asname or imp_name
-                    _add_import_binding(src_f, local_name, target_f, imp_name)
+                    _add_import_binding(
+                        src_f, local_name, target_f, imp_name,
+                        via=f"from {mod} import {imp_name}", line=imp.get("line"),
+                    )
             continue
 
         if lang_id == "go":
@@ -921,7 +1007,10 @@ def _build_knowledge_graph(
                 else:
                     pkg_names = {go_file_meta[tf][1] for tf in target_files if go_file_meta.get(tf, (None, None))[1]}
                     local_pkg = next(iter(pkg_names)) if len(pkg_names) == 1 else (imp.get("name") or mod.rsplit("/", 1)[-1])
-                _add_namespace_binding(src_f, local_pkg, target_files)
+                _add_namespace_binding(
+                    src_f, local_pkg, target_files,
+                    via=f"import {mod}", line=imp.get("line"),
+                )
             continue
 
         if lang_id == "rust":
@@ -931,7 +1020,10 @@ def _build_knowledge_graph(
                 if itype == "rust_mod":
                     tgt = _resolve_rust_mod_to_file(src_f, mod, file_set_kg)
                     if tgt:
-                        _add_namespace_binding(src_f, mod, [tgt])
+                        _add_namespace_binding(
+                            src_f, mod, [tgt],
+                            via=f"mod {mod}", line=imp.get("line"),
+                        )
                 elif itype == "rust_use":
                     for path_expr, alias, is_wild in _extract_rust_use_items(mod):
                         target_files = _resolve_rust_use_to_files(src_f, path_expr, file_set_kg)
@@ -952,9 +1044,15 @@ def _build_knowledge_graph(
                             or (PurePosixPath(tf).name == "mod.rs" and PurePosixPath(tf).parent.name == leaf)
                         ]
                         if ns_targets:
-                            _add_namespace_binding(src_f, local_name, ns_targets)
+                            _add_namespace_binding(
+                                src_f, local_name, ns_targets,
+                                via=f"use {path_expr}", line=imp.get("line"),
+                            )
                         for tf in target_files:
-                            _add_import_binding(src_f, local_name, tf, leaf)
+                            _add_import_binding(
+                                src_f, local_name, tf, leaf,
+                                via=f"use {path_expr}", line=imp.get("line"),
+                            )
             continue
 
         if lang_id == "java":
@@ -1214,12 +1312,16 @@ def _build_knowledge_graph(
             return valid[0], False
         return None, len(valid) > 1
 
-    resolved_edges = []
-    seen_resolved: set[tuple[str, str, str]] = set()
+    _CONF_RANK = {"verified": 3, "inferred": 2, "approximate": 1, "unknown": 0}
+    resolved_edges: list[Edge] = []
+    seen_resolved: dict[tuple[str, str, str], int] = {}
     for source, target, edge_type in sorted(edge_keys):
+        edge_meta: dict[str, Any] = {}
         if target.startswith("ref:"):
             ref_name = target[4:]
             source_file = nodes_map[source].metadata.get("file") if source in nodes_map else None
+            source_line = nodes_map[source].metadata.get("line") if source in nodes_map else None
+            source_lang = file_lang_map.get(source_file, "") if source_file else ""
             resolved_target: str | None = None
             ambiguous = False
 
@@ -1228,8 +1330,13 @@ def _build_knowledge_graph(
                 local_cands = local_symbols.get((source_file, ref_name), [])
                 if local_cands:
                     resolved_target, ambiguous = _select_unambiguous_candidate(local_cands, edge_type)
+                    if resolved_target:
+                        edge_meta = _compact_edge_meta(
+                            "local", "verified", source_file, source_line,
+                            f"same-file symbol '{ref_name}'",
+                        )
 
-            # 2. Same-package scope (e.g. Go sibling files in the same package directory)
+            # 2. Same-package scope (e.g. Go/Java/C# sibling files)
             if resolved_target is None and not ambiguous and source_file:
                 pkg_peers = same_package_files.get(source_file, set())
                 if pkg_peers:
@@ -1238,6 +1345,11 @@ def _build_knowledge_graph(
                         if c in nodes_map and nodes_map[c].metadata.get("file") in pkg_peers
                     ]
                     resolved_target, ambiguous = _select_unambiguous_candidate(peer_cands, edge_type)
+                    if resolved_target:
+                        edge_meta = _compact_edge_meta(
+                            "same_package", "verified", source_file, source_line,
+                            f"same-package peer '{ref_name}'",
+                        )
 
             # 3. Explicit import / namespace binding resolution
             if resolved_target is None and not ambiguous and source_file:
@@ -1261,6 +1373,14 @@ def _build_knowledge_graph(
                                             bind_cands.append(sym_fqn)
                                             break
                     resolved_target, ambiguous = _select_unambiguous_candidate(bind_cands, edge_type)
+                    if resolved_target:
+                        via_desc, imp_line = binding_evidence.get(
+                            (source_file, ref_name),
+                            (f"explicit import '{ref_name}'", None),
+                        )
+                        edge_meta = _compact_edge_meta(
+                            "explicit_import", "verified", source_file, imp_line or source_line, via_desc,
+                        )
                 elif "." in ref_name or "::" in ref_name:
                     sep = "::" if "::" in ref_name else "."
                     ns_alias, member_sym = ref_name.split(sep, 1)
@@ -1300,6 +1420,14 @@ def _build_knowledge_graph(
                                         break
                     if ns_cands:
                         resolved_target, ambiguous = _select_unambiguous_candidate(ns_cands, edge_type)
+                        if resolved_target:
+                            via_desc, imp_line = binding_evidence.get(
+                                (source_file, ns_alias),
+                                (f"qualified reference '{ref_name}'", None),
+                            )
+                            edge_meta = _compact_edge_meta(
+                                "namespace_binding", "verified", source_file, imp_line or source_line, via_desc,
+                            )
 
             # 4. Imported-file scope (correct edge direction: source_file -> imported_file)
             imported_files = (
@@ -1315,6 +1443,23 @@ def _build_knowledge_graph(
                     if c in nodes_map and nodes_map[c].metadata.get("file") in imported_files
                 ]
                 resolved_target, ambiguous = _select_unambiguous_candidate(scoped_cands, edge_type)
+                if resolved_target:
+                    tgt_file = nodes_map[resolved_target].metadata.get("file")
+                    if source_lang in ("c", "cpp") and tgt_file in c_cpp_impl_targets.get(source_file, set()):
+                        edge_meta = _compact_edge_meta(
+                            "include_to_impl", "verified", source_file, source_line,
+                            f"#include -> implementation '{ref_name}'",
+                        )
+                    elif source_lang in ("fortran", "cobol"):
+                        edge_meta = _compact_edge_meta(
+                            "imported_file_scope", "approximate", source_file, source_line,
+                            f"module/copybook scope for '{ref_name}'",
+                        )
+                    else:
+                        edge_meta = _compact_edge_meta(
+                            "imported_file_scope", "inferred", source_file, source_line,
+                            f"imported/wildcard scope for '{ref_name}'",
+                        )
 
             # 5. Global fallback only when exactly one valid candidate exists
             def _cs_filter_symbols(cands: list[str]) -> list[str]:
@@ -1330,6 +1475,11 @@ def _build_knowledge_graph(
                     _cs_filter_symbols(all_symbols.get(ref_name, [])),
                     edge_type,
                 )
+                if resolved_target:
+                    edge_meta = _compact_edge_meta(
+                        "unique_global_fallback", "approximate", source_file, source_line,
+                        f"unique repository candidate for '{ref_name}'",
+                    )
 
             # Member call fallback: `obj.method` -> `method` (local -> imported scope -> unique global)
             if resolved_target is None and not ambiguous and "." in ref_name:
@@ -1354,15 +1504,25 @@ def _build_knowledge_graph(
                         _cs_filter_symbols(method_owner_symbols.get(member_name, [])),
                         edge_type,
                     )
+                if resolved_target:
+                    edge_meta = _compact_edge_meta(
+                        "member_fallback", "approximate", source_file, source_line,
+                        f"member fallback '{ref_name}' -> '{member_name}'",
+                    )
 
             if resolved_target is None:
                 continue
             target = resolved_target
         if source in nodes_map and target in nodes_map:
             rkey = (source, target, edge_type)
+            new_rank = _CONF_RANK.get(edge_meta.get("confidence", "unknown"), 0)
             if rkey not in seen_resolved:
-                seen_resolved.add(rkey)
-                resolved_edges.append(Edge(source=source, target=target, type=edge_type))
+                seen_resolved[rkey] = len(resolved_edges)
+                resolved_edges.append(Edge(source=source, target=target, type=edge_type, metadata=edge_meta))
+            elif new_rank > _CONF_RANK.get(resolved_edges[seen_resolved[rkey]].metadata.get("confidence", "unknown"), 0):
+                resolved_edges[seen_resolved[rkey]] = Edge(
+                    source=source, target=target, type=edge_type, metadata=edge_meta,
+                )
 
     return Graph(nodes=list(nodes_map.values()), edges=resolved_edges)
 
