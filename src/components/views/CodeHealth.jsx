@@ -17,18 +17,49 @@ import {
   Flame,
 } from "lucide-react";
 import { getHealth } from "../../api";
-import { Badge, Card, EmptyState, PageHeader, Skeleton } from "../ui/Primitives";
+import { Badge, Card, PageHeader, Skeleton } from "../ui/Primitives";
 import { InfoButton } from "../ui/ContextualHelp";
+import CodeStructureExplorer from "../CodeStructureExplorer";
 
 const STAT_CONFIG = [
-  { key: "file_count", label: "Files", icon: Files },
-  { key: "class_count", label: "Classes", icon: Box },
-  { key: "function_count", label: "Functions", icon: Code2 },
-  { key: "import_count", label: "Imports", icon: Link2 },
-  { key: "external_package_count", label: "Ext. Packages", icon: Package },
-  { key: "dependency_edge_count", label: "Dep. Edges", icon: GitFork },
-  { key: "knowledge_edge_count", label: "Knowledge Edges", icon: Workflow },
+  { key: "file_count", label: "Files", icon: Files, color: "#7895B8" },
+  { key: "class_count", label: "Classes", icon: Box, color: "#3B82F6" },
+  { key: "function_count", label: "Functions", icon: Code2, color: "#2EA09E" },
+  { key: "import_count", label: "Imports", icon: Link2, color: "#22D3EE" },
+  { key: "external_package_count", label: "Ext. Packages", icon: Package, color: "#F59E0B" },
+  { key: "dependency_edge_count", label: "Dep. Edges", icon: GitFork, color: "#A78BFA" },
+  { key: "knowledge_edge_count", label: "Knowledge Edges", icon: Workflow, color: "#65B891" },
 ];
+
+const BREAKDOWN_BAR_COLORS = {
+  complexity: "#3B82F6",
+  coupling: "#2EA09E",
+  duplication: "#F59E0B",
+  dead_code: "#65B891",
+  modularity: "#7895B8",
+};
+
+const COMPLEXITY_LEVEL_COLORS = {
+  low: "#65B891",
+  moderate: "#F59E0B",
+  high: "#E87979",
+  critical: "#DC5555",
+};
+
+function getComplexityColor(cc) {
+  if (cc >= 21) return COMPLEXITY_LEVEL_COLORS.critical;
+  if (cc >= 11) return COMPLEXITY_LEVEL_COLORS.high;
+  if (cc >= 6) return COMPLEXITY_LEVEL_COLORS.moderate;
+  return COMPLEXITY_LEVEL_COLORS.low;
+}
+
+function getHotspotColor(severity) {
+  const s = String(severity || "").toLowerCase();
+  if (s === "critical") return "#DC5555";
+  if (s === "high") return "#E87979";
+  if (s === "medium") return "#F59E0B";
+  return "#7895B8";
+}
 
 function computeScore(health) {
   if (!health) {
@@ -110,12 +141,13 @@ function computeScore(health) {
   };
 }
 
-function MetricListCard({ title, leftHeader, rightHeader, items, emptyText, getValue, emphasize = false }) {
+function MetricListCard({ title, leftHeader, rightHeader, items, emptyText, getValue, emphasize = false, icon: HeaderIcon = GitFork, iconColor = "#2EA09E" }) {
   const maxVal = items.reduce((m, item) => Math.max(m, Number(getValue(item)) || 0), 0);
   return (
     <Card className="p-5">
-      <div className="mb-3 border-b border-[#1C242E] pb-2.5 text-xs font-bold tracking-wider text-[#8B949E] uppercase">
-        {title}
+      <div className="mb-3 flex items-center gap-2 border-b border-[#1C242E] pb-2.5 text-xs font-bold tracking-wider text-[#8B949E] uppercase">
+        <HeaderIcon className="h-3.5 w-3.5 shrink-0" style={{ color: iconColor }} />
+        <span>{title}</span>
       </div>
       {items.length === 0 ? (
         <div className="py-4 text-xs text-[#6E7681]">{emptyText}</div>
@@ -163,7 +195,15 @@ function MetricListCard({ title, leftHeader, rightHeader, items, emptyText, getV
   );
 }
 
-export default function CodeHealth({ sessionId, preloadedHealth = null, onOpenFile }) {
+export default function CodeHealth({
+  sessionId,
+  preloadedHealth = null,
+  data = null,
+  fileIndex = null,
+  repoName = "Repository",
+  onOpenFile,
+  onNavigate,
+}) {
   const [health, setHealth] = useState(() => preloadedHealth);
   const [loading, setLoading] = useState(() => !preloadedHealth);
   const [error, setError] = useState(null);
@@ -245,6 +285,12 @@ export default function CodeHealth({ sessionId, preloadedHealth = null, onOpenFi
         <Card className="flex flex-col items-start gap-5 p-6 sm:flex-row sm:items-center">
           <div className="relative flex h-24 w-24 shrink-0 items-center justify-center">
             <svg className="h-24 w-24 -rotate-90" viewBox="0 0 84 84">
+              <defs>
+                <linearGradient id="ch-score-ring-grad" x1="0%" y1="0%" x2="100%" y2="100%">
+                  <stop offset="0%" stopColor="#2EA09E" />
+                  <stop offset="100%" stopColor="#65B891" />
+                </linearGradient>
+              </defs>
               <circle
                 cx="42"
                 cy="42"
@@ -258,7 +304,7 @@ export default function CodeHealth({ sessionId, preloadedHealth = null, onOpenFi
                 cy="42"
                 r="34"
                 fill="none"
-                stroke={stroke}
+                stroke={score >= 80 ? "url(#ch-score-ring-grad)" : stroke}
                 strokeWidth="6"
                 strokeLinecap="round"
                 strokeDasharray={circumference}
@@ -273,6 +319,12 @@ export default function CodeHealth({ sessionId, preloadedHealth = null, onOpenFi
 
           <div className="flex-1">
             <div className="flex flex-wrap items-center gap-2.5">
+              {score >= 80 && (
+                <span
+                  className="inline-block h-2 w-2 shrink-0 rounded-full bg-[#65B891]"
+                  aria-hidden="true"
+                />
+              )}
               <h2 className="text-lg font-bold text-[#E6EDF3]">{label}</h2>
               <Badge tone={tone}>{score} / 100</Badge>
               <InfoButton helpId="metric-health-score" context={{ score }} />
@@ -305,8 +357,11 @@ export default function CodeHealth({ sessionId, preloadedHealth = null, onOpenFi
                       </div>
                       <div className="mt-1 h-1 w-full overflow-hidden rounded-full bg-[#171E27]">
                         <div
-                          className="h-full rounded-full bg-[#2EA09E]"
-                          style={{ width: `${pct}%` }}
+                          className="h-full rounded-full"
+                          style={{
+                            width: `${pct}%`,
+                            backgroundColor: BREAKDOWN_BAR_COLORS[cat] || "#2EA09E",
+                          }}
                         />
                       </div>
                     </div>
@@ -319,13 +374,22 @@ export default function CodeHealth({ sessionId, preloadedHealth = null, onOpenFi
 
         {/* Summary Stat Strip */}
         <div className="mo-stagger grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-7">
-          {STAT_CONFIG.map(({ key, label: lbl, icon: Icon }) => (
+          {STAT_CONFIG.map(({ key, label: lbl, icon: Icon, color }) => (
             <Card key={key} className="p-3.5 sm:p-4">
               <div className="flex items-center justify-between gap-1.5">
                 <span className="truncate text-[10px] font-bold tracking-wide text-[#6E7681] uppercase whitespace-nowrap">
                   {lbl}
                 </span>
-                <Icon className="h-3.5 w-3.5 shrink-0 text-[#8B949E]" />
+                <span
+                  className="flex h-6 w-6 shrink-0 items-center justify-center rounded-[7px] border"
+                  style={{
+                    color,
+                    borderColor: `${color}30`,
+                    backgroundColor: `${color}14`,
+                  }}
+                >
+                  <Icon className="h-3.5 w-3.5" />
+                </span>
               </div>
               <div className="mt-2.5 text-2xl font-bold text-[#E6EDF3] tabular-nums">
                 {(health.summary[key] ?? 0).toLocaleString()}
@@ -340,7 +404,7 @@ export default function CodeHealth({ sessionId, preloadedHealth = null, onOpenFi
             <Card className="p-5">
               <div className="mb-3 flex items-center justify-between border-b border-[#1C242E] pb-2.5">
                 <div className="flex items-center gap-2 text-xs font-bold tracking-wider text-[#8B949E] uppercase">
-                  <Gauge className="h-3.5 w-3.5 text-[#2EA09E]" />
+                  <Gauge className="h-3.5 w-3.5 text-[#3B82F6]" />
                   Cyclomatic Complexity ({health.complexity.total_functions_measured} functions)
                   <InfoButton helpId="metric-complexity" />
                 </div>
@@ -353,19 +417,22 @@ export default function CodeHealth({ sessionId, preloadedHealth = null, onOpenFi
 
               <div className="mb-4 grid grid-cols-4 gap-2 text-center">
                 {[
-                  { k: "low", lbl: "Low (≤5)", toneCls: "text-[#2EA09E]" },
-                  { k: "moderate", lbl: "Mod (6-10)", toneCls: "text-[#E6EDF3]" },
-                  { k: "high", lbl: "High (11-20)", toneCls: "text-[#8B949E]" },
-                  { k: "critical", lbl: "Crit (21+)", toneCls: "text-[#E6EDF3]" },
+                  { k: "low", lbl: "Low (≤5)", color: COMPLEXITY_LEVEL_COLORS.low },
+                  { k: "moderate", lbl: "Mod (6-10)", color: COMPLEXITY_LEVEL_COLORS.moderate },
+                  { k: "high", lbl: "High (11-20)", color: COMPLEXITY_LEVEL_COLORS.high },
+                  { k: "critical", lbl: "Crit (21+)", color: COMPLEXITY_LEVEL_COLORS.critical },
                 ].map((b) => (
                   <div
                     key={b.k}
-                    className="rounded-[8px] bg-[#0B0F14] px-2 py-2"
+                    className="rounded-[8px] border bg-[#0B0F14] px-2 py-2"
+                    style={{ borderColor: `${b.color}28` }}
                   >
-                    <div className={`text-lg font-bold tabular-nums ${b.toneCls}`}>
+                    <div className="text-lg font-bold tabular-nums" style={{ color: b.color }}>
                       {health.complexity.distribution?.[b.k] ?? 0}
                     </div>
-                    <div className="text-[10px] text-[#6E7681]">{b.lbl}</div>
+                    <div className="text-[10px] font-medium" style={{ color: b.color, opacity: 0.85 }}>
+                      {b.lbl}
+                    </div>
                   </div>
                 ))}
               </div>
@@ -395,17 +462,16 @@ export default function CodeHealth({ sessionId, preloadedHealth = null, onOpenFi
                         </div>
                       </div>
                       <div className="flex shrink-0 items-center gap-1.5">
-                        <Badge
-                          tone={
-                            fn.complexity >= 21
-                              ? "rose"
-                              : fn.complexity >= 11
-                              ? "amber"
-                              : "neutral"
-                          }
+                        <span
+                          className="rounded-[5px] border px-1.5 py-0.5 text-[10.5px] font-semibold tabular-nums"
+                          style={{
+                            color: getComplexityColor(fn.complexity),
+                            borderColor: `${getComplexityColor(fn.complexity)}38`,
+                            backgroundColor: `${getComplexityColor(fn.complexity)}14`,
+                          }}
                         >
                           CC {fn.complexity}
-                        </Badge>
+                        </span>
                         {onOpenFile && fn.file && (
                           <button
                             type="button"
@@ -430,7 +496,7 @@ export default function CodeHealth({ sessionId, preloadedHealth = null, onOpenFi
             <Card className="p-5">
               <div className="mb-3 flex items-center justify-between border-b border-[#1C242E] pb-2.5">
                 <div className="flex items-center gap-2 text-xs font-bold tracking-wider text-[#8B949E] uppercase">
-                  <Flame className="h-3.5 w-3.5 text-[#2EA09E]" />
+                  <Flame className="h-3.5 w-3.5 text-[#F59E0B]" />
                   Maintainability Hotspots ({health.hotspots?.length ?? 0})
                   <InfoButton helpId="metric-hotspots" />
                 </div>
@@ -440,48 +506,58 @@ export default function CodeHealth({ sessionId, preloadedHealth = null, onOpenFi
                   No elevated maintainability hotspots detected.
                 </div>
               ) : (
-                <div className="max-h-80 divide-y divide-[#1C242E] overflow-y-auto pr-1">
-                  {health.hotspots.slice(0, 15).map((h, idx) => (
-                    <div key={`${h.file}:${h.line_start}:${idx}`} className="py-2.5 text-xs">
-                      <div className="flex items-center justify-between gap-2">
-                        <div className="flex min-w-0 items-center gap-1.5">
-                          <Badge
-                            tone={
-                              h.severity === "high"
-                                ? "rose"
-                                : h.severity === "medium"
-                                ? "amber"
-                                : "neutral"
-                            }
-                          >
-                            {h.severity}
-                          </Badge>
-                          <Badge tone="ui">{h.category}</Badge>
-                          <span className="mo-code truncate font-semibold text-[#E6EDF3]">
-                            {h.symbol}
-                          </span>
+                <div className="max-h-80 space-y-2 overflow-y-auto pr-1">
+                  {health.hotspots.slice(0, 15).map((h, idx) => {
+                    const hsColor = getHotspotColor(h.severity);
+                    return (
+                      <div
+                        key={`${h.file}:${h.line_start}:${idx}`}
+                        className="rounded-[8px] border border-[#1C242E] border-l-2 bg-[#0B0F14] px-3 py-2.5 text-xs"
+                        style={{ borderLeftColor: hsColor }}
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="flex min-w-0 items-center gap-1.5">
+                            <span
+                              className="inline-block h-1.5 w-1.5 shrink-0 rounded-full"
+                              style={{ backgroundColor: hsColor }}
+                            />
+                            <span
+                              className="rounded-[5px] border px-1.5 py-0.5 text-[10px] font-semibold uppercase"
+                              style={{
+                                color: hsColor,
+                                borderColor: `${hsColor}38`,
+                                backgroundColor: `${hsColor}14`,
+                              }}
+                            >
+                              {h.severity}
+                            </span>
+                            <Badge tone="ui">{h.category}</Badge>
+                            <span className="mo-code truncate font-semibold text-[#E6EDF3]">
+                              {h.symbol}
+                            </span>
+                          </div>
+                          {onOpenFile && h.file && (
+                            <button
+                              type="button"
+                              title="Open in Source Explorer"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                openFindingSource(h.file, h.line_start, h.line_end, h.symbol);
+                              }}
+                              className="shrink-0 cursor-pointer rounded-[6px] p-1 text-[#6E7681] transition-colors hover:bg-[#171E27] hover:text-[#E6EDF3]"
+                              aria-label={`Open ${h.file} in Source Viewer`}
+                            >
+                              <ExternalLink className="h-3.5 w-3.5" />
+                            </button>
+                          )}
                         </div>
-                        {onOpenFile && h.file && (
-                          <button
-                            type="button"
-                            title="Open in Source Explorer"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              openFindingSource(h.file, h.line_start, h.line_end, h.symbol);
-                            }}
-                            className="shrink-0 cursor-pointer rounded-[6px] p-1 text-[#6E7681] transition-colors hover:bg-[#171E27] hover:text-[#E6EDF3]"
-                            aria-label={`Open ${h.file} in Source Viewer`}
-                          >
-                            <ExternalLink className="h-3.5 w-3.5" />
-                          </button>
-                        )}
+                        <p className="mt-1 text-[11.5px] text-[#8B949E]">{h.explanation}</p>
+                        <p className="mo-code mt-0.5 text-[10.5px] text-[#6E7681]">
+                          {h.file}:L{h.line_start} · {h.suggestion}
+                        </p>
                       </div>
-                      <p className="mt-1 text-[11.5px] text-[#8B949E]">{h.explanation}</p>
-                      <p className="mt-0.5 text-[10.5px] text-[#6E7681]">
-                        {h.file}:L{h.line_start} · {h.suggestion}
-                      </p>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
               )}
             </Card>
@@ -489,7 +565,7 @@ export default function CodeHealth({ sessionId, preloadedHealth = null, onOpenFi
             <Card className="p-5">
               <div className="mb-3 flex items-center justify-between border-b border-[#1C242E] pb-2.5">
                 <div className="flex items-center gap-2 text-xs font-bold tracking-wider text-[#8B949E] uppercase">
-                  <Ghost className="h-3.5 w-3.5 text-[#2EA09E]" />
+                  <Ghost className="h-3.5 w-3.5 text-[#65B891]" />
                   Conservative Dead Code ({health.dead_code?.total_findings ?? 0})
                   <InfoButton helpId="metric-dead-code" />
                 </div>
@@ -573,7 +649,7 @@ export default function CodeHealth({ sessionId, preloadedHealth = null, onOpenFi
             <Card className="p-5">
               <div className="mb-3 flex items-center justify-between border-b border-[#1C242E] pb-2.5">
                 <div className="flex items-center gap-2 text-xs font-bold tracking-wider text-[#8B949E] uppercase">
-                  <Copy className="h-3.5 w-3.5 text-[#2EA09E]" />
+                  <Copy className="h-3.5 w-3.5 text-[#A78BFA]" />
                   Duplicate Code Groups ({health.duplicates?.total_groups ?? 0})
                   <InfoButton helpId="metric-duplicates" />
                 </div>
@@ -622,6 +698,16 @@ export default function CodeHealth({ sessionId, preloadedHealth = null, onOpenFi
           </div>
         )}
 
+        {/* Interactive Code Structure Explorer */}
+        <CodeStructureExplorer
+          repoName={repoName}
+          fileIndex={fileIndex}
+          data={data}
+          health={health}
+          onOpenFile={onOpenFile}
+          onNavigate={onNavigate}
+        />
+
         {/* Coupling Metrics */}
         <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
           <MetricListCard
@@ -631,6 +717,8 @@ export default function CodeHealth({ sessionId, preloadedHealth = null, onOpenFi
             items={health.top_imported_files}
             emptyText="No internal file imports detected."
             getValue={(f) => f.imported_by}
+            icon={Link2}
+            iconColor="#2EA09E"
           />
 
           <MetricListCard
@@ -640,6 +728,8 @@ export default function CodeHealth({ sessionId, preloadedHealth = null, onOpenFi
             items={health.top_dependent_files}
             emptyText="No outgoing file dependencies detected."
             getValue={(f) => f.depends_on}
+            icon={GitFork}
+            iconColor="#2EA09E"
           />
 
           <MetricListCard
@@ -650,6 +740,8 @@ export default function CodeHealth({ sessionId, preloadedHealth = null, onOpenFi
             emptyText="No cross-function call edges detected."
             getValue={(f) => f.callers}
             emphasize
+            icon={Code2}
+            iconColor="#2EA09E"
           />
 
           <MetricListCard
@@ -659,6 +751,8 @@ export default function CodeHealth({ sessionId, preloadedHealth = null, onOpenFi
             items={health.complex_classes}
             emptyText="No classes detected."
             getValue={(c) => c.method_count}
+            icon={Box}
+            iconColor="#2EA09E"
           />
         </div>
 

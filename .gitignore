@@ -16,3 +16,6 @@ coverage/
 *.log
 .DS_Store
 .minusone_data/
+*.db
+*.db-shm
+*.db-wal

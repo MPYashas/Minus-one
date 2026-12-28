@@ -41,6 +41,8 @@ export default function SimplifiedExplorer({
   onOpenFile,
   onNavigateToView,
   onSelectSymbolId,
+  externalSearchCommand = null,
+  onSearchStateChange = null,
 }) {
   const [scope, setScope] = useState({
     level: initialScope?.level || "application",
@@ -59,6 +61,7 @@ export default function SimplifiedExplorer({
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedNode, setSelectedNode] = useState(null);
   const [focusRequest, setFocusRequest] = useState(null);
+  const [pinnedNodeId, setPinnedNodeId] = useState(null);
 
   const cacheRef = useRef(viewCache);
   cacheRef.current = viewCache;
@@ -124,6 +127,10 @@ export default function SimplifiedExplorer({
   const data = viewState.data;
   const rawGraph = data?.graph || { nodes: [], edges: [] };
 
+  useEffect(() => {
+    onSearchStateChange?.({ nodes: rawGraph.nodes });
+  }, [rawGraph.nodes, onSearchStateChange]);
+
   const simplifiedGraph = useMemo(() => {
     return simplifyGraphData(rawGraph.nodes, rawGraph.edges, {
       hideExternal,
@@ -132,6 +139,7 @@ export default function SimplifiedExplorer({
       focusSelected,
       selectedNodeId: selectedNode?.id,
       searchQuery,
+      pinnedNodeId,
     });
   }, [
     rawGraph,
@@ -141,6 +149,7 @@ export default function SimplifiedExplorer({
     focusSelected,
     selectedNode,
     searchQuery,
+    pinnedNodeId,
   ]);
 
   const transitionTo = useCallback((nextScope) => {
@@ -193,12 +202,31 @@ export default function SimplifiedExplorer({
     );
   };
 
-  const handleSelectNode = (node) => {
-    setSelectedNode(node);
-    if (node && node.type !== "module_group" && onSelectSymbolId) {
-      onSelectSymbolId(node.id, node);
+  const handleSelectNode = useCallback(
+    (node) => {
+      setSelectedNode(node);
+      if (node && node.type !== "module_group" && onSelectSymbolId) {
+        onSelectSymbolId(node.id, node);
+      }
+    },
+    [onSelectSymbolId]
+  );
+
+  useEffect(() => {
+    if (!externalSearchCommand?.item) return;
+    const item = externalSearchCommand.item;
+    const hit =
+      (item.node && rawGraph.nodes.find((n) => n.id === item.node.id)) ||
+      rawGraph.nodes.find((n) => n.id === item.id);
+    if (hit) {
+      setPinnedNodeId(hit.id);
+      handleSelectNode(hit);
+      setFocusRequest({ nodeId: hit.id, ts: externalSearchCommand.ts });
+    } else if (item.drillTarget) {
+      setPinnedNodeId(item.id);
+      transitionTo(item.drillTarget);
     }
-  };
+  }, [externalSearchCommand, rawGraph.nodes, handleSelectNode, transitionTo]);
 
   const breadcrumbs = data?.breadcrumbs || [{ level: "application", label: "Application", id: null }];
   const selConn = selectedNode?.metadata?.connectivity;

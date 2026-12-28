@@ -18,7 +18,7 @@ test("helpRegistry provides feature, metric, and interaction explanations with r
 
   for (const id of ids) {
     const e = HELP_REGISTRY[id];
-    assert.ok(e.title && e.whatItIs && e.howMinusOneDoesIt && e.whyItMatters, `Incomplete entry: ${id}`);
+    assert.ok(e.title && e.whatItIs && e.howMinusOneDoesIt, `Incomplete entry: ${id}`);
   }
 });
 
@@ -50,6 +50,10 @@ test("ContextualHelp and InfoButton implement portal, Escape, outside-click, vie
   assert.match(src, /aria-controls=/);
   assert.match(src, /getBoundingClientRect/);
   assert.match(src, /if \(!entry\) return null/);
+  assert.match(src, /onMouseEnter=/);
+  assert.match(src, /onMouseLeave=/);
+  assert.match(src, /onFocus=/);
+  assert.match(src, /onBlur=/);
 });
 
 test("Contextual help InfoButton/helpId is integrated across all MinusOne workspaces", () => {

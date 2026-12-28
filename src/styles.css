@@ -13,10 +13,15 @@
 }
 
 @layer base {
-  html,
+  html {
+    min-height: 100%;
+    overflow-x: clip;
+    background-color: #0B0F14;
+  }
+
   body,
   #root {
-    height: 100%;
+    min-height: 100%;
     font-family: var(--font-sans);
     background-color: #0B0F14;
     color: #E6EDF3;
@@ -640,36 +645,48 @@
 }
 
 /* ── 5-Level Carbon Surface Material System (No Glassmorphism) ─────────── */
-/* Level 01: Main workspace */
-.mo-glass-l1 {
+/* ── Controlled 4-Level Glassmorphism System ─────────────────────────────── */
+/* Level 0 — Solid Carbon: permanent cards, dashboards, graph canvases, sidebar */
+.mo-glass-level-0,
+.mo-glass-l1,
+.mo-glass-l2 {
   background: var(--bg-surface);
 }
 
-/* Level 02: Cards (elevated surfaces, flat contrast, zero border) */
 .mo-glass-l2 {
   position: relative;
-  background: var(--bg-surface);
   border-radius: 12px;
   color: var(--text-primary);
 }
 
-/* Level 03: Floating elements (popovers, origin menus, tooltips) */
+/* Level 1 — Subtle Glass: Quick Workspace shortcuts & floating utility controls */
+.mo-glass-level-1,
 .mo-glass-l3 {
-  background: var(--bg-elevated);
+  background: rgba(17, 22, 29, 0.78);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+  border: 1px solid rgba(139, 148, 158, 0.16);
   border-radius: 12px;
-  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.45);
+  box-shadow: 0 10px 24px rgba(2, 8, 14, 0.38);
 }
 
-/* Level 04: Modals and command palette */
+/* Level 2 — Medium Glass: dropdowns, search suggestions & info popovers */
+.mo-glass-level-2,
 .mo-glass-l4 {
-  background: var(--bg-elevated);
-  border-radius: 16px;
-  box-shadow: 0 20px 48px rgba(0, 0, 0, 0.6);
+  background: rgba(17, 22, 29, 0.86);
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
+  border: 1px solid rgba(46, 160, 158, 0.24);
+  border-radius: 14px;
+  box-shadow: 0 18px 44px rgba(2, 8, 14, 0.62);
 }
 
-/* Level 05: Focus overlays & dimmed backdrop */
+/* Level 3 — Strong Glass: large modal overlays & focused workspace interactions */
+.mo-glass-level-3,
 .mo-glass-l5-backdrop {
-  background: rgba(11, 15, 20, 0.78);
+  background: rgba(11, 15, 20, 0.76);
+  -webkit-backdrop-filter: blur(20px);
+  backdrop-filter: blur(20px);
 }
 
 /* ── Subtle Card Elevation (no glow, no 3D tilt) ─────────────────────────── */

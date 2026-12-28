@@ -117,6 +117,8 @@ export default function WorkflowExplorer({
   activeSymbolContext,
   onSelectSymbolId,
   onNavigateToView,
+  externalSearchCommand = null,
+  onSearchStateChange = null,
 }) {
   const [listState, setListState] = useState(() =>
     preloadedWorkflows
@@ -326,6 +328,71 @@ export default function WorkflowExplorer({
       setFocusRequest({ nodeId: matched.id, ts: Date.now() });
     }
   }, [activeWorkflow]);
+
+  useEffect(() => {
+    onSearchStateChange?.({
+      workflows: listState.payload?.workflows || [],
+      activeWorkflow: activeWorkflow || null,
+    });
+  }, [listState.payload, activeWorkflow, onSearchStateChange]);
+
+  useEffect(() => {
+    if (!externalSearchCommand?.item) return;
+    const item = externalSearchCommand.item;
+    if (item.node && item.workflowId === activeWorkflow?.id) {
+      setAbstractionLevel("detail");
+      setNodeFilter("all");
+      setSelectedNode(item.node);
+      setFocusRequest({ nodeId: item.node.id, ts: externalSearchCommand.ts });
+      return;
+    }
+    if (item.workflowId) {
+      const target = { workflowId: item.workflowId, nodeId: item.node?.id, ts: externalSearchCommand.ts };
+      if (item.workflowId === selectedWfId && activeWorkflow) {
+        const entryNode =
+          (target.nodeId && activeWorkflow.nodes.find((n) => n.id === target.nodeId)) ||
+          activeWorkflow.nodes.find((n) => n.type === "start") ||
+          activeWorkflow.nodes[0];
+        if (entryNode) {
+          setAbstractionLevel("detail");
+          setNodeFilter("all");
+          setSelectedNode(entryNode);
+          setFocusRequest({ nodeId: entryNode.id, ts: externalSearchCommand.ts });
+        }
+      } else {
+        pendingTargetRef.current = target;
+        setSelectedWfId(item.workflowId);
+      }
+      return;
+    }
+    if (item.functionFqn) {
+      const workflows = listState.payload?.workflows || [];
+      const target = {
+        functionFqn: item.functionFqn,
+        functionName: item.label,
+        file: item.file,
+        line: item.line,
+      };
+      if (activeWorkflow) {
+        const hit = findMatchingNode(activeWorkflow.nodes, target);
+        if (hit) {
+          setAbstractionLevel("detail");
+          setNodeFilter("all");
+          setSelectedNode(hit);
+          setFocusRequest({ nodeId: hit.id, ts: externalSearchCommand.ts });
+          return;
+        }
+      }
+      const wfMatch =
+        workflows.find((w) => w.entry_point === item.label && (!item.file || w.file === item.file)) ||
+        workflows.find((w) => w.file === item.file) ||
+        workflows[0];
+      if (wfMatch) {
+        pendingTargetRef.current = target;
+        setSelectedWfId(wfMatch.id);
+      }
+    }
+  }, [externalSearchCommand, activeWorkflow, selectedWfId, listState.payload]);
 
   // Fetch detailed node info when selectedNode changes
   useEffect(() => {

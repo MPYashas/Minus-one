@@ -120,6 +120,16 @@ export default function SmartDropdown({
         e.stopPropagation();
         setOpen(false);
         triggerRef.current?.focus();
+      } else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+        const items = Array.from(menuRef.current?.querySelectorAll('[role="option"]:not([disabled])') || []);
+        if (!items.length) return;
+        e.preventDefault();
+        const curIdx = items.indexOf(document.activeElement);
+        const nextIdx =
+          e.key === "ArrowDown"
+            ? curIdx < 0 ? 0 : (curIdx + 1) % items.length
+            : curIdx <= 0 ? items.length - 1 : curIdx - 1;
+        items[nextIdx]?.focus();
       }
     };
 
@@ -186,7 +196,7 @@ export default function SmartDropdown({
               zIndex: 170,
               visibility: coords.ready ? "visible" : "hidden",
             }}
-            className="overflow-hidden rounded-[12px] border border-[#2EA09E]/80 bg-[#11161D]/95 shadow-[0_18px_42px_rgba(2,8,14,0.72)]"
+            className="mo-glass-level-2 overflow-hidden rounded-[12px] border border-[#2EA09E]/80 bg-[#11161D]/95 shadow-[0_18px_42px_rgba(2,8,14,0.72)]"
           >
             {searchable && (
               <div className="border-b border-[#232D3A]/70 p-2">
@@ -217,13 +227,15 @@ export default function SmartDropdown({
                       key={opt.id}
                       type="button"
                       role="option"
+                      disabled={Boolean(opt.disabled)}
                       aria-selected={selected}
                       onClick={() => {
+                        if (opt.disabled) return;
                         onChange?.(opt.id);
                         setOpen(false);
                         triggerRef.current?.focus();
                       }}
-                      className={`flex w-full cursor-pointer items-center justify-between gap-2 rounded-[8px] px-2.5 py-2 text-left text-xs transition-colors focus-visible:ring-2 focus-visible:ring-[#2EA09E]/75 focus-visible:outline-none ${
+                      className={`flex w-full cursor-pointer items-center justify-between gap-2 rounded-[8px] px-2.5 py-2 text-left text-xs transition-colors focus-visible:ring-2 focus-visible:ring-[#2EA09E]/75 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-45 disabled:hover:bg-transparent disabled:hover:text-[#8B949E] ${
                         selected
                           ? "bg-[#162C33] font-semibold text-[#E6EDF3] ring-1 ring-[#2EA09E]/60"
                           : "text-[#8B949E] hover:bg-[#171E27]/85 hover:text-[#E6EDF3]"

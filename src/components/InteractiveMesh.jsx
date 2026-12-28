@@ -141,12 +141,12 @@ export default function InteractiveMesh({ performanceMode = "normal" }) {
     };
 
     const applyCanvasSize = (forceNodeSync = false) => {
-      const nextW = window.innerWidth;
-      const nextH = window.innerHeight;
+      const nextW = document.documentElement?.clientWidth || window.innerWidth;
+      const nextH = document.documentElement?.clientHeight || window.innerHeight;
       const isGraph = modeRef.current === "graph";
       const targetDpr = isGraph ? 1 : Math.min(window.devicePixelRatio || 1, 1.5);
-      const pixelW = Math.max(1, Math.floor(nextW * targetDpr));
-      const pixelH = Math.max(1, Math.floor(nextH * targetDpr));
+      const pixelW = Math.max(1, Math.round(nextW * targetDpr));
+      const pixelH = Math.max(1, Math.round(nextH * targetDpr));
 
       const sizeChanged =
         pixelW !== canvas.width ||

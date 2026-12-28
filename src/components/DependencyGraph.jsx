@@ -19,12 +19,19 @@ import {
 } from "../utils/graphSimplification";
 import ExportMenu from "./ExportMenu";
 import { SegmentedPillControl, ToggleSwitch } from "./ui/MotionPrimitives";
+import SmartDropdown from "./ui/SmartDropdown";
 
 const DEP_FILTERS = [
   { id: "all", label: "All Nodes" },
   { id: "internal", label: "Internal Files" },
   { id: "packages", label: "External Packages" },
   { id: "entry", label: "Entry Points" },
+];
+
+const IMPORTANCE_FILTERS = [
+  { id: "all", label: "All Importance" },
+  { id: "moderate_plus", label: "Moderate+ Conn." },
+  { id: "high_only", label: "High Connectivity" },
 ];
 
 export default function DependencyGraph({
@@ -46,6 +53,18 @@ export default function DependencyGraph({
   const [importanceFilter, setImportanceFilter] = useState("all");
   const [relationshipFilter, setRelationshipFilter] = useState("all");
   const [focusSelected, setFocusSelected] = useState(false);
+
+  const linkFilterOptions = useMemo(
+    () => [
+      { id: "all", label: "All Links" },
+      { id: "imports", label: "Imports" },
+      { id: "direct", label: "Direct (Selected)", disabled: !selectedNodeId },
+      { id: "indirect", label: "Indirect (Selected)", disabled: !selectedNodeId },
+      { id: "incoming", label: "Incoming (Selected)", disabled: !selectedNodeId },
+      { id: "outgoing", label: "Outgoing (Selected)", disabled: !selectedNodeId },
+    ],
+    [selectedNodeId]
+  );
 
   useEffect(() => {
     onNodeSelectRef.current = onNodeSelect;
@@ -72,12 +91,16 @@ export default function DependencyGraph({
     let nodes = graph.nodes;
     let edges = graph.edges;
 
+    const pinnedId = focusRequest?.nodeId || null;
+
     if (kindFilter === "internal") {
       const fileIds = new Set(nodes.filter((n) => n.type === "file").map((n) => n.id));
+      if (pinnedId) fileIds.add(pinnedId);
       nodes = nodes.filter((n) => fileIds.has(n.id));
       edges = edges.filter((e) => fileIds.has(e.source) && fileIds.has(e.target));
     } else if (kindFilter === "packages") {
       const pkgIds = new Set(nodes.filter((n) => n.type === "package").map((n) => n.id));
+      if (pinnedId) pkgIds.add(pinnedId);
       const relEdges = edges.filter((e) => pkgIds.has(e.target) || pkgIds.has(e.source));
       const keep = new Set(pkgIds);
       relEdges.forEach((e) => {
@@ -88,6 +111,7 @@ export default function DependencyGraph({
       edges = relEdges;
     } else if (kindFilter === "entry") {
       const entryIds = new Set(nodes.filter((n) => n.metadata?.is_entry_point).map((n) => n.id));
+      if (pinnedId) entryIds.add(pinnedId);
       const relEdges = edges.filter((e) => entryIds.has(e.source) || entryIds.has(e.target));
       const keep = new Set(entryIds);
       relEdges.forEach((e) => {
@@ -105,6 +129,7 @@ export default function DependencyGraph({
       focusSelected,
       selectedNodeId,
       searchQuery: filter,
+      pinnedNodeId: pinnedId,
     });
     nodes = simplified.nodes;
     edges = simplified.edges;
@@ -118,7 +143,7 @@ export default function DependencyGraph({
         edges: edges.length,
       },
     };
-  }, [graph, filter, kindFilter, hideExternal, importanceFilter, relationshipFilter, focusSelected, selectedNodeId]);
+  }, [graph, filter, kindFilter, hideExternal, importanceFilter, relationshipFilter, focusSelected, selectedNodeId, focusRequest]);
 
   useEffect(() => {
     if (!containerRef.current || !graph?.nodes?.length) return;
@@ -414,16 +439,12 @@ export default function DependencyGraph({
 
   useEffect(() => {
     if (!focusRequest?.nodeId) return;
-    if (!filteredNodes.some((n) => n.id === focusRequest.nodeId)) {
-      if (kindFilter !== "all") setKindFilter("all");
-      if (filter) setFilter("");
-      return;
-    }
+    if (!filteredNodes.some((n) => n.id === focusRequest.nodeId)) return;
     const timer = window.setTimeout(() => {
       controlsRef.current?.focusNode?.(focusRequest.nodeId);
     }, 440);
     return () => window.clearTimeout(timer);
-  }, [focusRequest, filteredNodes, kindFilter, filter]);
+  }, [focusRequest, filteredNodes]);
 
   if (!graph?.nodes?.length) {
     return (
@@ -464,30 +485,21 @@ export default function DependencyGraph({
               interactionKey="dep_hide_ext"
             />
 
-            <select
+            <SmartDropdown
               value={importanceFilter}
-              onChange={(e) => setImportanceFilter(e.target.value)}
-              aria-label="Filter by connectivity"
-              className="cursor-pointer rounded-[6px] bg-[#0B0F14]/80 px-2 py-1 text-[11px] font-medium text-[#E6EDF3] focus:outline-none"
-            >
-              <option value="all">All Importance</option>
-              <option value="moderate_plus">Moderate+ Conn.</option>
-              <option value="high_only">High Connectivity</option>
-            </select>
+              onChange={setImportanceFilter}
+              options={IMPORTANCE_FILTERS}
+              minWidth={170}
+              align="right"
+            />
 
-            <select
+            <SmartDropdown
               value={relationshipFilter}
-              onChange={(e) => setRelationshipFilter(e.target.value)}
-              aria-label="Filter by dependency direction"
-              className="cursor-pointer rounded-[6px] bg-[#0B0F14]/80 px-2 py-1 text-[11px] font-medium text-[#E6EDF3] focus:outline-none"
-            >
-              <option value="all">All Links</option>
-              <option value="imports">Imports</option>
-              <option value="direct" disabled={!selectedNodeId}>Direct (Selected)</option>
-              <option value="indirect" disabled={!selectedNodeId}>Indirect (Selected)</option>
-              <option value="incoming" disabled={!selectedNodeId}>Incoming (Selected)</option>
-              <option value="outgoing" disabled={!selectedNodeId}>Outgoing (Selected)</option>
-            </select>
+              onChange={setRelationshipFilter}
+              options={linkFilterOptions}
+              minWidth={175}
+              align="right"
+            />
 
             {selectedNodeId && (
               <ToggleSwitch

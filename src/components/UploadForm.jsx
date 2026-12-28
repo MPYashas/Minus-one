@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
+import gsap from "gsap";
 import {
   Folder,
   FolderOpen,
@@ -12,6 +13,7 @@ import {
   Clock,
   Trash2,
   RotateCcw,
+  ChevronDown,
 } from "lucide-react";
 import MinusOneLogoReveal from "../animation-lab/MinusOneLogoReveal";
 import DecodingHeadline from "./DecodingHeadline";
@@ -79,10 +81,181 @@ export default function UploadForm({
   const fileInputRef = useRef(null);
   const folderInputRef = useRef(null);
   const surfaceRef = useRef(null);
+  const uploadSectionRef = useRef(null);
+  const runwayRef = useRef(null);
+  const stickyStageRef = useRef(null);
+  const brandStageRef = useRef(null);
+  const logoScrollRef = useRef(null);
+  const headlineScrollRef = useRef(null);
+  const introExtrasRef = useRef(null);
+  const cueBtnRef = useRef(null);
+  const uploadStageRef = useRef(null);
   const toast = useToast();
-  const { track: trackUploadInteraction } = useMotion("upload_dropzone");
+  const { track: trackUploadInteraction, prefersReducedMotion, intensity } = useMotion("upload_dropzone");
   const { pulsing: fileReceivedPulse, trigger: triggerFileReceivedPulse } = useSuccessPulse(500);
   const { ref: browseMagRef, magneticProps: browseMagProps } = useMagnetic({ enabled: true, maxOffset: 5 });
+
+  const animateScroll = !isProcessing && !prefersReducedMotion && intensity !== "minimal";
+
+  // Coordinated entrance for subtitle + scroll cue (overlaps logo & headline reveal)
+  useEffect(() => {
+    if (!animateScroll) return undefined;
+    const extras = introExtrasRef.current;
+    if (!extras) return undefined;
+    const tween = gsap.fromTo(
+      extras,
+      { autoAlpha: 0, y: 12 },
+      { autoAlpha: 1, y: 0, duration: 0.6, delay: 0.45, ease: "power2.out", clearProps: "transform" }
+    );
+    return () => tween.kill();
+  }, [animateScroll]);
+
+  // Single rAF-smoothed scroll-progress driver (zero React re-renders per frame, zero negative margins)
+  useEffect(() => {
+    const runwayEl = runwayRef.current;
+    const stickyEl = stickyStageRef.current;
+    const brandEl = brandStageRef.current;
+    const logoEl = logoScrollRef.current;
+    const headEl = headlineScrollRef.current;
+    const extrasEl = introExtrasRef.current;
+    const cueEl = cueBtnRef.current;
+    const uploadEl = uploadStageRef.current;
+
+    if (!animateScroll) {
+      if (runwayEl) runwayEl.style.minHeight = "";
+      if (stickyEl) stickyEl.style.transform = "";
+      if (brandEl) brandEl.style.transform = "";
+      if (logoEl) logoEl.style.transform = "";
+      if (headEl) headEl.style.transform = "";
+      if (extrasEl) {
+        extrasEl.style.opacity = "";
+        extrasEl.style.transform = "";
+      }
+      if (uploadEl) {
+        uploadEl.style.opacity = "1";
+        uploadEl.style.transform = "";
+        uploadEl.style.pointerEvents = "auto";
+        uploadEl.style.visibility = "visible";
+        uploadEl.removeAttribute("inert");
+        uploadEl.removeAttribute("aria-hidden");
+      }
+      return undefined;
+    }
+
+    let targetP = 0;
+    let currentP = 0;
+    let rafId = null;
+
+    const getTransitionDist = () => {
+      const vh = Math.max(420, document.documentElement?.clientHeight || window.innerHeight || 800);
+      return vh * 0.68;
+    };
+
+    const syncRunwayHeight = () => {
+      if (!runwayEl || !uploadEl) return;
+      const dist = getTransitionDist();
+      const contentH = uploadEl.offsetHeight || 640;
+      const vh = Math.max(420, document.documentElement?.clientHeight || window.innerHeight || 800);
+      runwayEl.style.minHeight = `${Math.max(vh - 42 + dist, dist + contentH + 24)}px`;
+    };
+
+    const applyDOM = (p, scrollY) => {
+      const vh = Math.max(420, document.documentElement?.clientHeight || window.innerHeight || 800);
+      const dist = vh * 0.68;
+      const introPhase = Math.max(0, Math.min(1, (p - 0.15) / 0.5));
+      const easedIntro = 1 - Math.pow(1 - introPhase, 3);
+
+      // Center brand stage at p=0, glide smoothly to top-centre (y=0) by p=0.65
+      const startCenterY = Math.max(40, (vh - 42) * 0.5 - 150);
+      const brandY = (1 - easedIntro) * startCenterY;
+
+      if (brandEl) {
+        brandEl.style.transform = `translate3d(0, ${brandY.toFixed(2)}px, 0)`;
+      }
+      if (logoEl) {
+        const s = 1 - easedIntro * 0.58; // 1.0 -> 0.42 (origin-top)
+        logoEl.style.transform = `scale(${s.toFixed(4)})`;
+      }
+      if (headEl) {
+        const logoH = logoEl?.offsetHeight || 160;
+        const logoShrinkOffset = -(logoH * 0.58 * easedIntro) - easedIntro * 2;
+        const hs = 1 - easedIntro * 0.36; // 1.0 -> 0.64
+        headEl.style.transform = `translate3d(0, ${logoShrinkOffset.toFixed(2)}px, 0) scale(${hs.toFixed(4)})`;
+      }
+      if (extrasEl) {
+        const exOp = Math.max(0, 1 - Math.max(0, (p - 0.12) / 0.3));
+        extrasEl.style.opacity = exOp.toFixed(3);
+        extrasEl.style.pointerEvents = exOp > 0.1 ? "auto" : "none";
+      }
+      if (cueEl) {
+        const cueOp = Math.max(0, 1 - p / 0.2);
+        cueEl.style.opacity = cueOp.toFixed(3);
+        cueEl.style.pointerEvents = cueOp > 0.1 ? "auto" : "none";
+      }
+
+      // Allow settled page (including long Recent Repositories) to scroll naturally past 100%
+      const extraScroll = Math.max(0, scrollY - dist);
+      if (stickyEl) {
+        stickyEl.style.transform = `translate3d(0, ${(-extraScroll).toFixed(2)}px, 0)`;
+      }
+
+      const uploadPhase = Math.max(0, Math.min(1, (p - 0.18) / 0.52));
+      const easedUpload = 1 - Math.pow(1 - uploadPhase, 3);
+      if (uploadEl) {
+        const uY = (1 - easedUpload) * 32;
+        uploadEl.style.opacity = easedUpload.toFixed(3);
+        uploadEl.style.transform = `translate3d(0, ${uY.toFixed(2)}px, 0)`;
+        const interactive = easedUpload > 0.15;
+        uploadEl.style.pointerEvents = interactive ? "auto" : "none";
+        uploadEl.style.visibility = easedUpload > 0.01 ? "visible" : "hidden";
+        if (interactive) {
+          uploadEl.removeAttribute("inert");
+          uploadEl.removeAttribute("aria-hidden");
+        } else {
+          uploadEl.setAttribute("inert", "");
+          uploadEl.setAttribute("aria-hidden", "true");
+        }
+      }
+    };
+
+    const tick = () => {
+      rafId = null;
+      const diff = targetP - currentP;
+      if (Math.abs(diff) < 0.001) {
+        currentP = targetP;
+        applyDOM(currentP, window.scrollY);
+        return;
+      }
+      currentP += diff * 0.18;
+      applyDOM(currentP, window.scrollY);
+      rafId = window.requestAnimationFrame(tick);
+    };
+
+    const syncImmediate = () => {
+      syncRunwayHeight();
+      const dist = getTransitionDist();
+      targetP = Math.max(0, Math.min(1, window.scrollY / dist));
+      currentP = targetP;
+      applyDOM(currentP, window.scrollY);
+    };
+
+    const onScroll = () => {
+      const dist = getTransitionDist();
+      targetP = Math.max(0, Math.min(1, window.scrollY / dist));
+      if (rafId === null) {
+        rafId = window.requestAnimationFrame(tick);
+      }
+    };
+
+    syncImmediate();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    window.addEventListener("resize", syncImmediate, { passive: true });
+    return () => {
+      window.removeEventListener("scroll", onScroll);
+      window.removeEventListener("resize", syncImmediate);
+      if (rafId !== null) window.cancelAnimationFrame(rafId);
+    };
+  }, [animateScroll, savedSessions.length, mode, selectedSource]);
 
   const displayError = error || localError;
 
@@ -238,7 +411,7 @@ export default function UploadForm({
   const folderOpen = isDragging || isDropHovered;
 
   return (
-    <div className="mo-midnight-grid relative flex min-h-screen flex-col overflow-x-hidden text-[#E6EDF3]">
+    <div className="relative flex min-h-screen w-full flex-col overflow-x-clip bg-transparent text-[#E6EDF3]">
 
       {/* Permanent Top Navigation */}
       <header
@@ -273,10 +446,8 @@ export default function UploadForm({
       </header>
 
       {/* Main Content */}
-      <main
-        className="relative z-20 mx-auto flex w-full max-w-4xl flex-1 flex-col items-center justify-center px-5 py-4 sm:py-6"
-      >
-        {isProcessing ? (
+      {isProcessing ? (
+        <main className="relative z-20 mx-auto flex w-full max-w-4xl flex-1 flex-col items-center justify-center px-5 py-4 sm:py-6">
           <ExtractionLoader
             embedded
             sourceLabel={sourceLabel}
@@ -290,29 +461,88 @@ export default function UploadForm({
             onRetry={onRetry}
             onBack={onBackToUpload}
           />
-        ) : (
-          <>
-            {/* Scene 3 Heading */}
-            <MaskReveal
-              className={`mb-5 max-w-2xl text-center transition-opacity duration-300 ${
-                isDragging ? "opacity-45" : "opacity-100"
+        </main>
+      ) : (
+        <div ref={runwayRef} className="relative z-20 flex w-full flex-1 flex-col">
+          {/* Single Sticky Full-Viewport Stage */}
+          <div
+            ref={stickyStageRef}
+            data-testid="cinematic-intro"
+            className={
+              animateScroll
+                ? "sticky top-0 z-20 flex min-h-[calc(100svh-42px)] w-full flex-col items-center px-5 pb-10"
+                : "flex w-full flex-col items-center px-5 pt-6 pb-10"
+            }
+          >
+            <div
+              ref={brandStageRef}
+              className={`pointer-events-none z-30 mx-auto flex w-full max-w-4xl flex-col items-center text-center will-change-transform ${
+                animateScroll ? "absolute inset-x-0 top-6 px-5" : "relative"
               }`}
             >
-              <div className="mb-3 flex justify-center">
-                <MinusOneLogoReveal sizeClassName="w-[min(52vw,252px)] sm:w-[min(40vw,288px)]" />
+              <div
+                ref={logoScrollRef}
+                className="mb-4 flex w-full origin-top justify-center will-change-transform"
+              >
+                <MinusOneLogoReveal
+                  sizeClassName={
+                    animateScroll
+                      ? "w-full max-w-[520px] sm:max-w-[660px] lg:max-w-[740px]"
+                      : "w-full max-w-[260px] sm:max-w-[300px]"
+                  }
+                />
               </div>
-              <DecodingHeadline />
-              <p className="mt-2 text-sm leading-relaxed text-[#8B949E] sm:text-base">
-                Upload your repository and discover how everything connects.
-              </p>
-            </MaskReveal>
 
-            {/* Carbon Upload Card */}
-            <div
-              className={`mo-upload-frame w-full max-w-[560px] ${
-                isDragging ? "mo-upload-frame--drag scale-[1.015]" : ""
-              } ${fileReceivedPulse ? "mo-success-pulse" : ""}`}
+              <div
+                ref={headlineScrollRef}
+                className="origin-top will-change-transform"
+              >
+                <DecodingHeadline />
+              </div>
+
+              {animateScroll ? (
+                <div ref={introExtrasRef} className="mt-3 flex flex-col items-center">
+                  <p className="max-w-xl text-sm leading-relaxed text-[#8B949E] sm:text-base">
+                    Upload your repository and discover how everything connects.
+                  </p>
+                  <button
+                    ref={cueBtnRef}
+                    type="button"
+                    onClick={() => {
+                      const vh = Math.max(420, document.documentElement?.clientHeight || window.innerHeight || 800);
+                      window.scrollTo({ top: vh * 0.68, behavior: "smooth" });
+                    }}
+                    aria-label="Scroll to repository upload"
+                    className="pointer-events-auto mt-10 inline-flex cursor-pointer flex-col items-center gap-1 text-[10.5px] font-semibold tracking-widest text-[#6E7681] uppercase transition-colors hover:text-[#2EA09E] focus-visible:outline-none"
+                  >
+                    <span>Scroll to upload</span>
+                    <ChevronDown className="h-4 w-4 text-[#2EA09E]" />
+                  </button>
+                </div>
+              ) : (
+                <p className="mt-2 max-w-xl text-sm leading-relaxed text-[#8B949E]">
+                  Upload your repository and discover how everything connects.
+                </p>
+              )}
+            </div>
+
+            {/* Upload Workspace Section (~40px visible gap below settled headline, zero negative margins) */}
+            <main
+              ref={uploadStageRef}
+              className={`relative z-20 mx-auto flex w-full max-w-4xl flex-col items-center will-change-transform ${
+                animateScroll ? "pt-[162px] sm:pt-[190px]" : "mt-10"
+              }`}
             >
+              <section
+                ref={uploadSectionRef}
+                aria-label="Repository Upload"
+                className="flex w-full flex-col items-center"
+              >
+                <div
+                  className={`mo-upload-frame w-full max-w-[640px] rounded-[18px] border border-[#232D3A] ${
+                    isDragging ? "mo-upload-frame--drag scale-[1.015]" : ""
+                  } ${fileReceivedPulse ? "mo-success-pulse" : ""}`}
+                >
               <div
                 ref={surfaceRef}
                 onMouseMove={handleSurfaceMouseMove}
@@ -592,7 +822,7 @@ export default function UploadForm({
             </div>
 
             {savedSessions.length > 0 && (
-              <div className="mo-glass-l2 mt-5 w-full rounded-[16px] p-4 sm:p-5">
+              <div className="mo-glass-l2 mt-6 w-full max-w-[640px] rounded-[18px] border border-[#232D3A] p-4 sm:p-5">
                 <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-2 text-xs font-bold tracking-wider text-[#8B949E] uppercase">
                     <Clock className="h-3.5 w-3.5 text-[#2EA09E]" />
@@ -718,9 +948,11 @@ export default function UploadForm({
                 </div>
               </div>
             )}
-          </>
-        )}
-      </main>
+            </section>
+          </main>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

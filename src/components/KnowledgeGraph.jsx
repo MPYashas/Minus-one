@@ -29,10 +29,10 @@ const FILTER_MODES = [
 ];
 
 const FUNCTION_MAP_COLORS = {
-  class: COLORS.class,       // #4FB3B0 — muted teal
-  function: COLORS.function, // #6EA8C7 — restrained blue
-  variable: COLORS.variable, // #7B9EB8 — slate blue
-  file: "#A9B8C2",           // light neutral slate
+  class: "#3B82F6",    // Blue
+  function: "#2EA09E", // Muted Teal
+  variable: "#F59E0B", // Amber
+  file: "#CBD5E1",     // Cool Light Gray / Slate
 };
 
 export default function KnowledgeGraph({
@@ -79,6 +79,8 @@ export default function KnowledgeGraph({
     let nodes = graph.nodes;
     let edges = graph.edges;
 
+    const pinnedId = focusRequest?.nodeId || null;
+
     if (mode === "calls") {
       const callEdges = edges.filter((e) => e.type === "calls" || e.type === "inherits");
       const ids = new Set();
@@ -86,12 +88,14 @@ export default function KnowledgeGraph({
         ids.add(typeof e.source === "string" ? e.source : e.source.id);
         ids.add(typeof e.target === "string" ? e.target : e.target.id);
       });
+      if (pinnedId) ids.add(pinnedId);
       if (ids.size > 0) {
         nodes = nodes.filter((n) => ids.has(n.id));
         edges = callEdges;
       }
     } else if (mode === "function" || mode === "class") {
       const matching = new Set(nodes.filter((n) => n.type === mode).map((n) => n.id));
+      if (pinnedId) matching.add(pinnedId);
       const relatedEdges = edges.filter((e) => {
         const s = typeof e.source === "string" ? e.source : e.source.id;
         const t = typeof e.target === "string" ? e.target : e.target.id;
@@ -116,6 +120,7 @@ export default function KnowledgeGraph({
       focusSelected,
       selectedNodeId,
       searchQuery: filter,
+      pinnedNodeId: pinnedId,
     });
     nodes = simplified.nodes;
     edges = simplified.edges;
@@ -130,7 +135,7 @@ export default function KnowledgeGraph({
         classes: nodes.filter((n) => n.type === "class").length,
       },
     };
-  }, [graph, filter, mode, importanceFilter, relationshipFilter, focusSelected, selectedNodeId]);
+  }, [graph, filter, mode, importanceFilter, relationshipFilter, focusSelected, selectedNodeId, focusRequest]);
 
   useEffect(() => {
     if (!containerRef.current || !graph?.nodes?.length) return;
@@ -479,16 +484,12 @@ export default function KnowledgeGraph({
 
   useEffect(() => {
     if (!focusRequest?.nodeId) return;
-    if (!filteredNodes.some((n) => n.id === focusRequest.nodeId)) {
-      if (mode !== "all") setMode("all");
-      if (filter) setFilter("");
-      return;
-    }
+    if (!filteredNodes.some((n) => n.id === focusRequest.nodeId)) return;
     const timer = window.setTimeout(() => {
       controlsRef.current?.focusNode?.(focusRequest.nodeId);
     }, 440);
     return () => window.clearTimeout(timer);
-  }, [focusRequest, filteredNodes, mode, filter]);
+  }, [focusRequest, filteredNodes]);
 
   if (!graph?.nodes?.length) {
     return (

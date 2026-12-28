@@ -486,6 +486,10 @@ function AppShell({ onMeshModeChange, onPhaseChange }) {
               repoName={repoIdentity.name}
               repoFullLabel={repoIdentity.fullLabel}
               repoSourceType={repoIdentity.sourceType}
+              savedSessions={savedSessions}
+              restoringSessionId={restoringSessionId}
+              onRestoreSession={handleRestoreSession}
+              onRefreshSessions={refreshSavedSessions}
               onReset={handleReset}
               onMeshModeChange={onMeshModeChange}
             />

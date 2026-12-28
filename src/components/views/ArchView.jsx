@@ -9,7 +9,9 @@ import SimplifiedExplorer from "../SimplifiedExplorer";
 import { SegmentedPillControl } from "../ui/MotionPrimitives";
 import { InfoButton } from "../ui/ContextualHelp";
 import { Skeleton } from "../ui/Primitives";
+import VisualSearchBar from "../ui/VisualSearchBar";
 import { useMotion } from "../../utils/motionSystem";
+import { buildModeSearchIndex } from "../../utils/visualSearch";
 
 const WorkflowExplorer = lazy(() => import("./WorkflowExplorer"));
 const DataFlowExplorer = lazy(() => import("./DataFlowExplorer"));
@@ -40,6 +42,7 @@ const TABS = [
 export default function ArchView({
   data,
   sessionId,
+  fileIndex = null,
   preloadedData = null,
   defaultTab = "knowledge",
   activeTab: controlledTab,
@@ -66,6 +69,11 @@ export default function ArchView({
   const [selectedNode, setSelectedNode] = useState(null);
   const [localFocus, setLocalFocus] = useState(null);
   const [isFullscreen, setIsFullscreen] = useState(false);
+  const [simplifiedSearchState, setSimplifiedSearchState] = useState(null);
+  const [workflowSearchState, setWorkflowSearchState] = useState(null);
+  const [dataflowSearchState, setDataflowSearchState] = useState(null);
+  const [explorerSearchCommand, setExplorerSearchCommand] = useState(null);
+  const [searchStatusMsg, setSearchStatusMsg] = useState(null);
   const fullscreenContainerRef = useRef(null);
   const modeContainerRef = useRef(null);
   const firstRenderRef = useRef(true);
@@ -170,6 +178,64 @@ export default function ArchView({
     }
   };
 
+  useEffect(() => {
+    setSearchStatusMsg(null);
+  }, [activeTab]);
+
+  const searchIndex = useMemo(
+    () =>
+      buildModeSearchIndex(activeTab, {
+        data,
+        fileIndex,
+        preloadedData,
+        simplifiedState: simplifiedSearchState,
+        workflowState: workflowSearchState,
+        dataflowState: dataflowSearchState,
+      }),
+    [
+      activeTab,
+      data,
+      fileIndex,
+      preloadedData,
+      simplifiedSearchState,
+      workflowSearchState,
+      dataflowSearchState,
+    ]
+  );
+
+  const handleSearchSelect = useCallback(
+    (item, mode) => {
+      setSearchStatusMsg(null);
+      if (!item) return;
+
+      if (mode === "knowledge" || mode === "dependencies" || mode === "architecture") {
+        const graph =
+          mode === "knowledge"
+            ? data?.knowledge_graph
+            : mode === "dependencies"
+            ? data?.dependency_graph
+            : data?.architecture_map;
+        const targetNode =
+          (item.node && graph?.nodes?.find((n) => n.id === item.node.id)) ||
+          graph?.nodes?.find((n) => n.id === item.id) ||
+          null;
+        if (!targetNode) {
+          setSearchStatusMsg("This entity is not represented in the current graph view.");
+          return;
+        }
+        setSelectedNode(targetNode);
+        onSelectDiagramNode?.(targetNode);
+        setLocalFocus({ nodeId: targetNode.id, ts: Date.now() });
+        return;
+      }
+
+      if (mode === "simplified" || mode === "workflows" || mode === "dataflow") {
+        setExplorerSearchCommand({ mode, item, ts: Date.now() });
+      }
+    },
+    [data, onSelectDiagramNode]
+  );
+
   return (
     <div
       ref={fullscreenContainerRef}
@@ -195,7 +261,7 @@ export default function ArchView({
                   ? "dependency-feature"
                   : activeTab === "architecture"
                   ? "architecture-feature"
-                  : "metric-callers-callees"
+                  : "function-map-feature"
               }
               size="sm"
             />
@@ -239,6 +305,13 @@ export default function ArchView({
             )}
           </div>
 
+          <VisualSearchBar
+            mode={activeTab}
+            searchIndex={searchIndex}
+            onSelectResult={handleSearchSelect}
+            statusMessage={searchStatusMsg}
+          />
+
           <button
             type="button"
             onClick={toggleFullscreen}
@@ -267,6 +340,8 @@ export default function ArchView({
                 onOpenFile={onOpenFile}
                 onNavigateToView={onNavigateToView}
                 onSelectSymbolId={onSelectSymbolId}
+                externalSearchCommand={explorerSearchCommand?.mode === "simplified" ? explorerSearchCommand : null}
+                onSearchStateChange={setSimplifiedSearchState}
               />
             )}
             {activeTab === "knowledge" && (
@@ -308,6 +383,8 @@ export default function ArchView({
                   onNavigate={onNavigate}
                   onNavigateToView={onNavigateToView}
                   onSelectSymbolId={onSelectSymbolId}
+                  externalSearchCommand={explorerSearchCommand?.mode === "workflows" ? explorerSearchCommand : null}
+                  onSearchStateChange={setWorkflowSearchState}
                 />
               </Suspense>
             )}
@@ -321,6 +398,8 @@ export default function ArchView({
                   onOpenFile={onOpenFile}
                   onNavigate={onNavigate}
                   onNavigateToView={onNavigateToView}
+                  externalSearchCommand={explorerSearchCommand?.mode === "dataflow" ? explorerSearchCommand : null}
+                  onSearchStateChange={setDataflowSearchState}
                 />
               </Suspense>
             )}

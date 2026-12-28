@@ -63,6 +63,7 @@ export function simplifyGraphData(
     focusSelected = false,
     selectedNodeId = null,
     searchQuery = "",
+    pinnedNodeId = null,
   } = {},
 ) {
   let nodes = rawNodes;
@@ -194,6 +195,27 @@ export function simplifyGraphData(
     }
     nodes = nodes.filter((n) => matchIds.has(n.id));
     edges = edges.filter((e) => matchIds.has(edgeSrc(e)) && matchIds.has(edgeTgt(e)));
+  }
+
+  // 6. Gracefully preserve a pinned/searched node if active filters hid it
+  if (pinnedNodeId && !nodes.some((n) => n.id === pinnedNodeId)) {
+    const pinnedNode = rawNodes.find((n) => n.id === pinnedNodeId);
+    if (pinnedNode) {
+      nodes = [...nodes, pinnedNode];
+      const visibleIds = new Set(nodes.map((n) => n.id));
+      const existingEdgeKeys = new Set(edges.map((e) => `${edgeSrc(e)}->${edgeTgt(e)}:${e.type || ""}`));
+      for (const e of rawEdges) {
+        const s = edgeSrc(e);
+        const t = edgeTgt(e);
+        if ((s === pinnedNodeId || t === pinnedNodeId) && visibleIds.has(s) && visibleIds.has(t)) {
+          const key = `${s}->${t}:${e.type || ""}`;
+          if (!existingEdgeKeys.has(key)) {
+            edges = [...edges, e];
+            existingEdgeKeys.add(key);
+          }
+        }
+      }
+    }
   }
 
   return { nodes, edges };

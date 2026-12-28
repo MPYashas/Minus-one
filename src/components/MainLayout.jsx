@@ -18,13 +18,13 @@ import {
   Code2,
   ArrowLeft,
   ArrowRight,
-  Gauge,
   FolderGit2,
 } from "lucide-react";
 import Overview from "./views/Overview";
+import QuickWorkspaceShortcuts from "./QuickWorkspaceShortcuts";
 import minusOneLogo from "../animation-lab/minusone-logo.png";
-import { Badge, Button, Skeleton } from "./ui/Primitives";
-import { CrossfadeIcon, OriginMenu, SegmentedPillControl } from "./ui/MotionPrimitives";
+import { Badge, Skeleton } from "./ui/Primitives";
+import { CrossfadeIcon } from "./ui/MotionPrimitives";
 import { InfoButton } from "./ui/ContextualHelp";
 import { useMotion } from "../utils/motionSystem";
 import { getFileIndex, resolveSymbolNavigation } from "../api";
@@ -101,6 +101,10 @@ export default function MainLayout({
   repoName = "",
   repoFullLabel = "",
   repoSourceType = "repo",
+  savedSessions = [],
+  restoringSessionId = null,
+  onRestoreSession,
+  onRefreshSessions,
   onReset,
   onMeshModeChange,
 }) {
@@ -135,12 +139,7 @@ export default function MainLayout({
   const searchInputRef = useRef(null);
   const searchFirstRenderRef = useRef(true);
 
-  // Motion intensity popover state
-  const [motionMenuOpen, setMotionMenuOpen] = useState(false);
-  const [motionMenuClosing, setMotionMenuClosing] = useState(false);
-  const motionWrapRef = useRef(null);
-  const motionTriggerRef = useRef(null);
-  const { intensity, setIntensity, tier: searchTier, track: trackSearch, prefersReducedMotion, getDuration } = useMotion("quick_jump");
+  const { intensity, tier: searchTier, track: trackSearch, prefersReducedMotion, getDuration } = useMotion("quick_jump");
 
   const activeSidebarId = GRAPH_VIEWS.has(activeView) ? "visuals" : activeView;
 
@@ -239,23 +238,10 @@ export default function MainLayout({
     return () => tween.kill();
   }, [searchOpen, prefersReducedMotion, intensity, getDuration]);
 
-  const closeMotionMenu = useCallback((restoreFocus = false) => {
-    if (!motionMenuOpen || motionMenuClosing) return;
-    setMotionMenuClosing(true);
-    window.setTimeout(() => {
-      setMotionMenuOpen(false);
-      setMotionMenuClosing(false);
-      if (restoreFocus) motionTriggerRef.current?.focus();
-    }, 150);
-  }, [motionMenuOpen, motionMenuClosing]);
-
   useEffect(() => {
     const onDocClick = (e) => {
       if (searchWrapRef.current && !searchWrapRef.current.contains(e.target)) {
         closeSearch();
-      }
-      if (motionWrapRef.current && !motionWrapRef.current.contains(e.target)) {
-        closeMotionMenu();
       }
     };
     const onKey = (e) => {
@@ -268,7 +254,6 @@ export default function MainLayout({
         }
       } else if (e.key === "Escape") {
         if (searchOpen) closeSearch(true);
-        if (motionMenuOpen) closeMotionMenu(true);
       }
     };
     document.addEventListener("mousedown", onDocClick);
@@ -277,7 +262,7 @@ export default function MainLayout({
       document.removeEventListener("mousedown", onDocClick);
       window.removeEventListener("keydown", onKey);
     };
-  }, [searchOpen, openSearch, closeSearch, motionMenuOpen, closeMotionMenu]);
+  }, [searchOpen, openSearch, closeSearch]);
 
   useEffect(() => {
     if (preloadedData?.fileIndex) {
@@ -768,6 +753,19 @@ export default function MainLayout({
           })}
         </nav>
 
+        {/* Quick Workspace Shortcuts */}
+        <div className="px-2.5 pb-2.5">
+          <QuickWorkspaceShortcuts
+            collapsed={collapsed}
+            currentSessionId={sessionId}
+            savedSessions={savedSessions}
+            restoringSessionId={restoringSessionId}
+            onRestoreSession={onRestoreSession}
+            onRefreshSessions={onRefreshSessions}
+            onAnalyzeRepo={onReset}
+          />
+        </div>
+
         {/* Sidebar Footer */}
         <div className="border-t border-[#1C242E] p-3">
           <button
@@ -1032,68 +1030,6 @@ export default function MainLayout({
                 </div>
               )}
             </div>
-
-            {/* Adaptive Motion Intensity Control */}
-            <div ref={motionWrapRef} className="relative">
-              <button
-                ref={motionTriggerRef}
-                type="button"
-                aria-expanded={motionMenuOpen}
-                aria-haspopup="menu"
-                onClick={() => {
-                  if (motionMenuOpen) closeMotionMenu();
-                  else {
-                    setMotionMenuClosing(false);
-                    setMotionMenuOpen(true);
-                  }
-                }}
-                title="Motion & animation intensity"
-                aria-label="Motion settings"
-                className="inline-flex cursor-pointer items-center gap-1.5 rounded-[10px] bg-[#171E27] p-1.5 text-xs text-[#8B949E] transition-colors hover:bg-[#1F2936] hover:text-[#E6EDF3]"
-              >
-                <Gauge className="h-3.5 w-3.5" />
-              </button>
-
-              <OriginMenu
-                open={motionMenuOpen}
-                closing={motionMenuClosing}
-                origin="top right"
-                ariaLabel="Motion Intensity Settings"
-                className="absolute right-0 z-50 mt-2 w-72 p-3"
-              >
-                <div className="text-[11px] font-bold tracking-wider text-[#6E7681] uppercase">
-                  Adaptive Motion
-                </div>
-                <p className="mt-1 text-[11px] leading-relaxed text-[#8B949E]">
-                  In Auto mode, familiar interactions become faster and quieter over time.
-                </p>
-                <div className="mt-2.5">
-                  <SegmentedPillControl
-                    value={intensity}
-                    onChange={setIntensity}
-                    interactionKey="motion_intensity_toggle"
-                    options={[
-                      { id: "auto", label: "Auto" },
-                      { id: "full", label: "Full" },
-                      { id: "reduced", label: "Fast" },
-                      { id: "minimal", label: "Minimal" },
-                    ]}
-                    className="w-full justify-between"
-                  />
-                </div>
-              </OriginMenu>
-            </div>
-
-            {activeView !== "ai" && (
-              <Button size="sm" variant="ghost" onClick={() => navigate("ai")}>
-                <Sparkles className="h-3.5 w-3.5" />
-                <span className="hidden sm:inline">Ask AI</span>
-              </Button>
-            )}
-            <Button size="sm" variant="secondary" onClick={onReset}>
-              <RotateCcw className="h-3.5 w-3.5" />
-              <span className="hidden sm:inline">New Repo</span>
-            </Button>
           </div>
         </header>
 

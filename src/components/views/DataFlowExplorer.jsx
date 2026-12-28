@@ -47,6 +47,8 @@ export default function DataFlowExplorer({
   onOpenFile,
   onNavigateToView,
   activeSymbolContext,
+  externalSearchCommand = null,
+  onSearchStateChange = null,
 }) {
   const [summaryState, setSummaryState] = useState(() =>
     preloadedDataflow
@@ -235,6 +237,13 @@ export default function DataFlowExplorer({
     [rawGraph, nodeTypeFilter]
   );
 
+  useEffect(() => {
+    onSearchStateChange?.({
+      nodes: rawGraph.nodes,
+      summary: summaryState.payload || null,
+    });
+  }, [rawGraph.nodes, summaryState.payload, onSearchStateChange]);
+
   const summary = summaryState.payload;
   const filteredList = useMemo(() => {
     const q = listSearch.trim().toLowerCase();
@@ -265,6 +274,24 @@ export default function DataFlowExplorer({
     },
     [rawGraph.nodes, filteredGraph.nodes]
   );
+
+  useEffect(() => {
+    if (!externalSearchCommand?.item) return;
+    const item = externalSearchCommand.item;
+    if (item.node && rawGraph.nodes.some((n) => n.id === item.node.id)) {
+      selectAndFocus(item.node);
+      return;
+    }
+    if (item.scopeTarget) {
+      if (item.scopeTarget.scope === "function" && item.scopeTarget.functionId) {
+        setScope("function");
+        setSelectedFunctionId(item.scopeTarget.functionId);
+      } else if (item.scopeTarget.scope === "file" && item.scopeTarget.fileId) {
+        setScope("file");
+        setSelectedFileId(item.scopeTarget.fileId);
+      }
+    }
+  }, [externalSearchCommand, rawGraph.nodes, selectAndFocus]);
 
   const openNodeSource = useCallback(
     (node) => {
