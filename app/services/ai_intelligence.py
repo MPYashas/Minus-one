@@ -343,20 +343,57 @@ def retrieve_relevant_context(
     dep_nodes = result.dependency_graph.nodes
     dep_edges = result.dependency_graph.edges
 
-    # Build lightweight adjacency for 1-hop relationship expansion
-    callers_of: dict[str, list[str]] = {}
-    callees_of: dict[str, list[str]] = {}
+    _VALID_CONFIDENCES = {"verified", "inferred", "approximate", "unknown"}
+
+    def _extract_edge_provenance(edge: Any) -> dict[str, Any]:
+        meta = getattr(edge, "metadata", None)
+        meta_dict = meta if isinstance(meta, dict) else {}
+        raw_conf = meta_dict.get("confidence")
+        confidence = raw_conf if isinstance(raw_conf, str) and raw_conf in _VALID_CONFIDENCES else "unknown"
+        prov: dict[str, Any] = {"confidence": confidence}
+        tier = meta_dict.get("resolution_tier")
+        if isinstance(tier, str) and tier:
+            prov["resolution_tier"] = _inline_meta(tier, 64)
+        ev_file = meta_dict.get("evidence_file")
+        if isinstance(ev_file, str) and ev_file:
+            prov["evidence_file"] = _inline_meta(ev_file, 160)
+        ev_line = meta_dict.get("evidence_line")
+        if isinstance(ev_line, int) and ev_line > 0:
+            prov["evidence_line"] = ev_line
+        via = meta_dict.get("via")
+        if isinstance(via, str) and via:
+            prov["via"] = _inline_meta(via, 160)
+        return prov
+
+    def _format_rel_target(target_id: str, prov: dict[str, Any]) -> str:
+        safe_id = _inline_meta(target_id, 160)
+        conf = prov.get("confidence", "unknown")
+        tier = prov.get("resolution_tier")
+        ev_file = prov.get("evidence_file")
+        ev_line = prov.get("evidence_line")
+        tag = f"{conf}: {tier}" if tier else conf
+        if ev_file and ev_line:
+            tag = f"{tag} @ {ev_file}:{ev_line}"
+        elif ev_file:
+            tag = f"{tag} @ {ev_file}"
+        return f"{safe_id} [{tag}]"
+
+    # Build lightweight adjacency for 1-hop relationship expansion with edge provenance
+    callers_of: dict[str, list[tuple[str, dict[str, Any]]]] = {}
+    callees_of: dict[str, list[tuple[str, dict[str, Any]]]] = {}
     for edge in kg_edges:
         if edge.type == "calls":
-            callees_of.setdefault(edge.source, []).append(edge.target)
-            callers_of.setdefault(edge.target, []).append(edge.source)
+            prov = _extract_edge_provenance(edge)
+            callees_of.setdefault(edge.source, []).append((edge.target, prov))
+            callers_of.setdefault(edge.target, []).append((edge.source, prov))
 
-    importers_of: dict[str, list[str]] = {}
-    imports_of: dict[str, list[str]] = {}
+    importers_of: dict[str, list[tuple[str, dict[str, Any]]]] = {}
+    imports_of: dict[str, list[tuple[str, dict[str, Any]]]] = {}
     for edge in dep_edges:
         if edge.type == "imports":
-            imports_of.setdefault(edge.source, []).append(edge.target)
-            importers_of.setdefault(edge.target, []).append(edge.source)
+            prov = _extract_edge_provenance(edge)
+            imports_of.setdefault(edge.source, []).append((edge.target, prov))
+            importers_of.setdefault(edge.target, []).append((edge.source, prov))
 
     scored_candidates: list[tuple[float, dict[str, Any]]] = []
     q_lower = (question or "").lower()
@@ -536,20 +573,65 @@ def retrieve_relevant_context(
 
     # 3. Cross-file relationship context for top matched symbols/files
     rel_notes: list[str] = []
+    relationship_details: list[dict[str, Any]] = []
     for sid in top_symbol_ids[:4]:
         cs = callers_of.get(sid, [])[:5]
         ce = callees_of.get(sid, [])[:5]
         if cs:
-            rel_notes.append(f"Callers of `{sid}`: {', '.join(cs)}")
+            rel_notes.append(
+                f"Callers of `{_inline_meta(sid, 160)}`: "
+                + ", ".join(_format_rel_target(nbr, prov) for nbr, prov in cs)
+            )
+            for nbr, prov in cs:
+                relationship_details.append({
+                    "direction": "caller",
+                    "source": _inline_meta(nbr, 160),
+                    "target": _inline_meta(sid, 160),
+                    "relationship": "calls",
+                    **prov,
+                })
         if ce:
-            rel_notes.append(f"Callees of `{sid}`: {', '.join(ce)}")
+            rel_notes.append(
+                f"Callees of `{_inline_meta(sid, 160)}`: "
+                + ", ".join(_format_rel_target(nbr, prov) for nbr, prov in ce)
+            )
+            for nbr, prov in ce:
+                relationship_details.append({
+                    "direction": "callee",
+                    "source": _inline_meta(sid, 160),
+                    "target": _inline_meta(nbr, 160),
+                    "relationship": "calls",
+                    **prov,
+                })
     for fp in top_files[:4]:
         imps = imports_of.get(fp, [])[:5]
         imp_by = importers_of.get(fp, [])[:5]
         if imps:
-            rel_notes.append(f"`{fp}` imports: {', '.join(imps)}")
+            rel_notes.append(
+                f"`{_inline_meta(fp, 160)}` imports: "
+                + ", ".join(_format_rel_target(nbr, prov) for nbr, prov in imps)
+            )
+            for nbr, prov in imps:
+                relationship_details.append({
+                    "direction": "imports",
+                    "source": _inline_meta(fp, 160),
+                    "target": _inline_meta(nbr, 160),
+                    "relationship": "imports",
+                    **prov,
+                })
         if imp_by:
-            rel_notes.append(f"`{fp}` imported by: {', '.join(imp_by)}")
+            rel_notes.append(
+                f"`{_inline_meta(fp, 160)}` imported by: "
+                + ", ".join(_format_rel_target(nbr, prov) for nbr, prov in imp_by)
+            )
+            for nbr, prov in imp_by:
+                relationship_details.append({
+                    "direction": "imported_by",
+                    "source": _inline_meta(nbr, 160),
+                    "target": _inline_meta(fp, 160),
+                    "relationship": "imports",
+                    **prov,
+                })
 
     # 4. Pull relevant precomputed workflow / dataflow / insights summaries if matched
     wf_bundle = workflow_store.get_workflows(session_id)
@@ -637,6 +719,7 @@ def retrieve_relevant_context(
         "snippets": selected,
         "references": references,
         "relationships": rel_notes,
+        "relationship_details": relationship_details,
         "matched_tokens": q_tokens,
         "bm25_results": bm25_results,
         "bm25_references": bm25_references,
