@@ -1,11 +1,16 @@
-import React, { useState, useRef, useEffect } from "react";
-import { Sparkles, Send, AlertCircle, RotateCcw, Copy, Check, FileCode2 } from "lucide-react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Sparkles, Send, AlertCircle, RotateCcw, Copy, Check, FileCode2, X } from "lucide-react";
 import { askAI, clearAIHistory, getAIHistory } from "../../api";
 import { Badge, Button, Card, PageHeader, Skeleton } from "../ui/Primitives";
 import { InfoButton } from "../ui/ContextualHelp";
 import { CrossfadeIcon, HoldToConfirmButton, MaskReveal } from "../ui/MotionPrimitives";
 import { useToast } from "../ui/ToastProvider";
 import { useSuccessPulse } from "../../utils/motionSystem";
+import {
+  buildReferenceResolver,
+  resolveSourceReference,
+  tokenizeTextWithReferences,
+} from "../../utils/aiSourceReferences";
 
 const SAMPLE_QUESTIONS = [
   "How is this project structured?",
@@ -15,31 +20,103 @@ const SAMPLE_QUESTIONS = [
   "Which files have the most dependencies?",
 ];
 
-function renderInline(text) {
-  const tokens = text.split(/(`[^`]+`|\*\*[^*]+\*\*)/g);
+function ReferenceButton({ rawText, resolved, onRefClick, children }) {
+  const targetDesc =
+    resolved.status === "ambiguous"
+      ? `${resolved.candidates.length} matches in workspace`
+      : resolved.lineStart
+      ? `${resolved.path}:${resolved.lineStart}`
+      : resolved.path;
+
+  return (
+    <button
+      type="button"
+      onClick={() => onRefClick?.(rawText)}
+      title={`Open ${targetDesc}`}
+      className="mo-code inline cursor-pointer rounded-[6px] border border-[#232D3A] bg-[#11161D] px-1.5 py-0.5 text-[12px] font-medium text-[#E6EDF3] underline decoration-[#2EA09E]/65 underline-offset-2 transition-colors hover:border-[#2EA09E]/70 hover:bg-[#171E27] hover:text-[#2EA09E]"
+    >
+      {children}
+    </button>
+  );
+}
+
+function renderProseSegment(text, resolver, onRefClick, keyPrefix) {
+  const segments = tokenizeTextWithReferences(text, resolver);
+  return segments.map((seg, idx) =>
+    seg.type === "ref" ? (
+      <ReferenceButton
+        key={`${keyPrefix}-${idx}`}
+        rawText={seg.value}
+        resolved={seg.resolved}
+        onRefClick={onRefClick}
+      >
+        {seg.value}
+      </ReferenceButton>
+    ) : (
+      <React.Fragment key={`${keyPrefix}-${idx}`}>{seg.value}</React.Fragment>
+    )
+  );
+}
+
+function renderInline(text, resolver, onRefClick) {
+  const tokens = text.split(/(`[^`]+`|\*\*[^*]+\*\*|\[[^\]]+\]\([^)]+\))/g);
   return tokens.map((tok, i) => {
     if (tok.startsWith("`") && tok.endsWith("`") && tok.length >= 2) {
+      const inner = tok.slice(1, -1);
+      const resolved = resolveSourceReference(inner, resolver);
+      if (resolved) {
+        return (
+          <ReferenceButton key={i} rawText={inner} resolved={resolved} onRefClick={onRefClick}>
+            {inner}
+          </ReferenceButton>
+        );
+      }
       return (
         <code
           key={i}
           className="mo-code rounded-[6px] border border-[#232D3A] bg-[#11161D] px-1.5 py-0.5 text-[12px] font-medium text-[#E6EDF3]"
         >
-          {tok.slice(1, -1)}
+          {inner}
         </code>
       );
     }
     if (tok.startsWith("**") && tok.endsWith("**") && tok.length >= 4) {
+      const inner = tok.slice(2, -2);
       return (
         <strong key={i} className="font-semibold text-[#E6EDF3]">
-          {tok.slice(2, -2)}
+          {renderProseSegment(inner, resolver, onRefClick, `b-${i}`)}
         </strong>
       );
     }
-    return <React.Fragment key={i}>{tok}</React.Fragment>;
+    if (tok.startsWith("[") && tok.endsWith(")")) {
+      const linkMatch = tok.match(/^\[([^\]]+)\]\(([^)]+)\)$/);
+      if (linkMatch) {
+        const [, label, target] = linkMatch;
+        const resolved =
+          resolveSourceReference(target, resolver) || resolveSourceReference(label, resolver);
+        if (resolved) {
+          return (
+            <ReferenceButton
+              key={i}
+              rawText={resolveSourceReference(target, resolver) ? target : label}
+              resolved={resolved}
+              onRefClick={onRefClick}
+            >
+              {label}
+            </ReferenceButton>
+          );
+        }
+      }
+    }
+    return (
+      <React.Fragment key={i}>
+        {renderProseSegment(tok, resolver, onRefClick, `p-${i}`)}
+      </React.Fragment>
+    );
   });
 }
 
-function renderMarkdown(text) {
+function renderMarkdown(text, resolver, onRefClick) {
   if (!text) return null;
   const parts = [];
   const lines = text.split("\n");
@@ -79,14 +156,14 @@ function renderMarkdown(text) {
       parts.push(
         <div key={keyCount++} className="ml-3 flex gap-2 py-0.5 text-[13px] leading-relaxed text-[#8B949E]">
           <span className="mt-2 h-1 w-1 shrink-0 rounded-full bg-[#E6EDF3]" />
-          <span>{renderInline(line.slice(2))}</span>
+          <span>{renderInline(line.slice(2), resolver, onRefClick)}</span>
         </div>
       );
     } else if (line.startsWith("### ") || line.startsWith("## ") || line.startsWith("# ")) {
       const clean = line.replace(/^#{1,3}\s+/, "");
       parts.push(
         <div key={keyCount++} className="mt-2.5 mb-1 text-sm font-bold text-[#E6EDF3]">
-          {renderInline(clean)}
+          {renderInline(clean, resolver, onRefClick)}
         </div>
       );
     } else if (line.trim() === "") {
@@ -94,7 +171,7 @@ function renderMarkdown(text) {
     } else {
       parts.push(
         <p key={keyCount++} className="text-[13px] leading-relaxed text-[#8B949E]">
-          {renderInline(line)}
+          {renderInline(line, resolver, onRefClick)}
         </p>
       );
     }
@@ -104,15 +181,46 @@ function renderMarkdown(text) {
   return <div className="space-y-1">{parts}</div>;
 }
 
-export default function AIAssistant({ sessionId, onOpenFile }) {
+export default function AIAssistant({ sessionId, data, fileIndex, onOpenFile }) {
   const [messages, setMessages] = useState([]);
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
   const [aiUnavailable, setAiUnavailable] = useState(false);
   const [copiedIdx, setCopiedIdx] = useState(null);
+  const [ambiguousMatch, setAmbiguousMatch] = useState(null);
   const messagesEndRef = useRef(null);
   const toast = useToast();
   const { pulsing: answerPulse, trigger: triggerAnswerPulse } = useSuccessPulse(550);
+
+  const referenceResolver = useMemo(
+    () => buildReferenceResolver({ sessionId, fileIndex, data }),
+    [sessionId, fileIndex, data]
+  );
+
+  useEffect(() => {
+    setAmbiguousMatch(null);
+  }, [sessionId]);
+
+  const handleReferenceClick = useCallback(
+    (rawRef) => {
+      if (!referenceResolver || referenceResolver.sessionId !== sessionId) {
+        toast.info("Reference is no longer valid for the active workspace.");
+        return;
+      }
+      const resolved = resolveSourceReference(rawRef, referenceResolver);
+      if (!resolved) {
+        toast.info("Referenced file or symbol was not found in the active repository.");
+        return;
+      }
+      if (resolved.status === "ambiguous") {
+        setAmbiguousMatch({ label: resolved.label || rawRef, candidates: resolved.candidates });
+        return;
+      }
+      setAmbiguousMatch(null);
+      onOpenFile?.(resolved.path, resolved.lineStart, resolved.lineEnd, resolved.symbolId);
+    },
+    [referenceResolver, sessionId, onOpenFile, toast]
+  );
 
   useEffect(() => {
     let cancelled = false;
@@ -288,7 +396,7 @@ export default function AIAssistant({ sessionId, onOpenFile }) {
                     {msg.model && <Badge tone="neutral">{msg.model}</Badge>}
                   </div>
                   <MaskReveal className="group relative max-w-[88%] rounded-[12px] rounded-bl-[4px] bg-[#0B0F14] px-4 py-3.5 pr-10">
-                    {renderMarkdown(msg.content)}
+                    {renderMarkdown(msg.content, referenceResolver, handleReferenceClick)}
                     {msg.references?.length > 0 && (
                       <div className="mt-3 border-t border-[#1C242E] pt-2.5">
                         <div className="mb-1.5 text-[10px] font-bold tracking-wider text-[#6E7681] uppercase">
@@ -299,7 +407,14 @@ export default function AIAssistant({ sessionId, onOpenFile }) {
                             <button
                               key={`${ref.file}-${ref.line_start}-${rIdx}`}
                               type="button"
-                              onClick={() => onOpenFile?.(ref.file, ref.line_start, ref.line_end)}
+                              onClick={() => {
+                                const check = resolveSourceReference(ref.file, referenceResolver);
+                                if (!check || check.status !== "resolved") {
+                                  toast.info("Referenced file is not present in the active workspace.");
+                                  return;
+                                }
+                                onOpenFile?.(check.path, ref.line_start, ref.line_end);
+                              }}
                               title={ref.reason || `Open ${ref.file}:${ref.line_start}`}
                               className="mo-code inline-flex cursor-pointer items-center gap-1.5 rounded-[8px] bg-[#11161D] px-2.5 py-1 text-[11px] font-medium text-[#8B949E] transition-colors hover:bg-[#171E27] hover:text-[#E6EDF3]"
                             >
@@ -349,6 +464,41 @@ export default function AIAssistant({ sessionId, onOpenFile }) {
 
             <div ref={messagesEndRef} />
           </div>
+
+          {ambiguousMatch && (
+            <div className="border-t border-[#232D3A] bg-[#11161D] px-4 py-2.5 sm:px-5">
+              <div className="mb-1.5 flex items-center justify-between gap-2 text-[11px] font-semibold text-[#E6EDF3]">
+                <span>
+                  Multiple matches for <code className="mo-code text-[#2EA09E]">{ambiguousMatch.label}</code> — select target:
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setAmbiguousMatch(null)}
+                  className="cursor-pointer rounded p-0.5 text-[#8B949E] hover:bg-[#171E27] hover:text-[#E6EDF3]"
+                  aria-label="Dismiss match selector"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {ambiguousMatch.candidates.map((cand, cIdx) => (
+                  <button
+                    key={`${cand.path}-${cand.symbolId || cand.lineStart || cIdx}`}
+                    type="button"
+                    onClick={() => {
+                      setAmbiguousMatch(null);
+                      onOpenFile?.(cand.path, cand.lineStart, cand.lineEnd, cand.symbolId);
+                    }}
+                    className="mo-code inline-flex cursor-pointer items-center gap-1.5 rounded-[8px] border border-[#232D3A] bg-[#0B0F14] px-2.5 py-1 text-[11px] text-[#E6EDF3] transition-colors hover:border-[#2EA09E]/70 hover:text-[#2EA09E]"
+                  >
+                    <FileCode2 className="h-3 w-3 shrink-0 text-[#2EA09E]" />
+                    <span>{cand.path}</span>
+                    {cand.lineStart ? <span className="text-[#6E7681]">:{cand.lineStart}</span> : null}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
 
           {/* Input Bar */}
           <div className="flex items-end gap-2.5 border-t border-[#232D3A]/70 bg-[#0B0F14]/60 px-4 py-3.5 sm:px-5">
