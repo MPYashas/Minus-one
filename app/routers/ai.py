@@ -35,9 +35,76 @@ router = APIRouter()
 
 # ── Schemas ──────────────────────────────────────────────────────────────────
 
+class SelectionContext(BaseModel):
+    repository_name: str | None = Field(default=None, max_length=200)
+    view_id: str | None = Field(default=None, max_length=60)
+    view_label: str | None = Field(default=None, max_length=100)
+    element_id: str | None = Field(default=None, max_length=500)
+    element_name: str | None = Field(default=None, max_length=300)
+    element_type: str | None = Field(default=None, max_length=60)
+    file_path: str | None = Field(default=None, max_length=500)
+    symbol_name: str | None = Field(default=None, max_length=300)
+    line_start: int | None = None
+    line_end: int | None = None
+    description: str | None = Field(default=None, max_length=1000)
+    layer: str | None = Field(default=None, max_length=100)
+    module: str | None = Field(default=None, max_length=300)
+    parent_class: str | None = Field(default=None, max_length=200)
+    relationships: dict[str, Any] | None = None
+    hierarchy: dict[str, Any] | None = None
+    metadata: dict[str, Any] | None = None
+
+
 class AskRequest(BaseModel):
     session_id: str = Field(min_length=1, max_length=100)
     question: str = Field(min_length=1, max_length=2000)
+    selection_context: SelectionContext | None = None
+
+
+def _format_selection_context(sel: SelectionContext | None) -> str:
+    if sel is None:
+        return ""
+    lines: list[str] = ["[Selected Element Context]"]
+    if sel.repository_name:
+        lines.append(f"Repository: {sel.repository_name}")
+    if sel.view_label or sel.view_id:
+        lines.append(f"Visualization View: {sel.view_label or sel.view_id}")
+    if sel.element_name:
+        lines.append(f"Element: {sel.element_name}")
+    if sel.element_type:
+        lines.append(f"Element Type: {sel.element_type}")
+    if sel.symbol_name and sel.symbol_name != sel.element_name:
+        lines.append(f"Symbol: {sel.symbol_name}")
+    if sel.element_id and sel.element_id != sel.element_name:
+        lines.append(f"Identifier: {sel.element_id}")
+    if sel.file_path:
+        loc = sel.file_path
+        if sel.line_start is not None:
+            loc += f":{sel.line_start}"
+            if sel.line_end is not None and sel.line_end != sel.line_start:
+                loc += f"-{sel.line_end}"
+        lines.append(f"File Location: {loc}")
+    if sel.layer:
+        lines.append(f"Architectural Layer: {sel.layer}")
+    if sel.module:
+        lines.append(f"Module: {sel.module}")
+    if sel.parent_class:
+        lines.append(f"Parent Class: {sel.parent_class}")
+    if sel.description:
+        lines.append(f"Description: {sel.description}")
+    if sel.relationships:
+        for rel_key, rel_vals in sel.relationships.items():
+            if isinstance(rel_vals, list) and rel_vals:
+                lines.append(f"{rel_key.replace('_', ' ').title()}: {', '.join(str(v) for v in rel_vals[:12])}")
+    if sel.hierarchy:
+        for h_key, h_vals in sel.hierarchy.items():
+            if isinstance(h_vals, list) and h_vals:
+                lines.append(f"{h_key.replace('_', ' ').title()}: {', '.join(str(v) for v in h_vals[:15])}")
+    if sel.metadata:
+        meta_parts = [f"{k}={v}" for k, v in list(sel.metadata.items())[:10]]
+        if meta_parts:
+            lines.append(f"Metadata: {', '.join(meta_parts)}")
+    return "\n".join(lines)
 
 
 class SourceReference(BaseModel):
@@ -338,9 +405,19 @@ async def ask(
     cached = insights_store.get_insights(request.session_id)
     base_context = (cached.get("ai_context") if cached else None) or _build_context(result)
     history = get_conversation_history(request.session_id)
+    retrieval_query = request.question
+    if request.selection_context:
+        hint_parts = [
+            request.selection_context.element_name or "",
+            request.selection_context.symbol_name or "",
+            request.selection_context.file_path or "",
+        ]
+        hints = " ".join(p for p in hint_parts if p).strip()
+        if hints:
+            retrieval_query = f"{request.question}\n{hints}"
     retrieval = retrieve_relevant_context(
         request.session_id,
-        request.question,
+        retrieval_query,
         result,
         history=history,
     )
@@ -352,6 +429,9 @@ async def ask(
         retrieval,
         history,
     )
+    selection_block = _format_selection_context(request.selection_context)
+    if selection_block:
+        context = f"{selection_block}\n\n{context}"
 
     refs = retrieval.get("hybrid_references")
     if refs is None:

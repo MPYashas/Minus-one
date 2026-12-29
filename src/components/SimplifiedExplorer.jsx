@@ -19,6 +19,7 @@ import { getSimplificationView } from "../api";
 import ProgressiveGraph from "./ProgressiveGraph";
 import WorkflowCanvas from "./WorkflowCanvas";
 import { Badge, Button, Card, EmptyState, Skeleton } from "./ui/Primitives";
+import AskAIButton from "./ui/AskAIButton";
 import { simplifyGraphData } from "../utils/graphSimplification";
 
 export const ABSTRACTION_STEPS = [
@@ -41,6 +42,7 @@ export default function SimplifiedExplorer({
   onOpenFile,
   onNavigateToView,
   onSelectSymbolId,
+  onAskAI,
   externalSearchCommand = null,
   onSearchStateChange = null,
 }) {
@@ -607,6 +609,18 @@ export default function SimplifiedExplorer({
             </div>
 
             <div className="flex flex-col gap-2 border-t border-[#232D3A]/75 bg-[#0B0F14]/55 p-3.5">
+              {onAskAI && (
+                <AskAIButton
+                  elementLabel={selectedNode.label}
+                  onClick={() =>
+                    onAskAI({
+                      viewId: "simplified",
+                      node: selectedNode,
+                      extra: { scopeLevel: scope.level },
+                    })
+                  }
+                />
+              )}
               {selectedNode.type === "module_group" && (
                 <>
                   <Button

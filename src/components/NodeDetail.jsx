@@ -17,6 +17,7 @@ import {
   ArrowRightLeft,
 } from "lucide-react";
 import { Badge, Button, Skeleton } from "./ui/Primitives";
+import AskAIButton from "./ui/AskAIButton";
 
 function MetaSection({ label, children }) {
   return (
@@ -49,6 +50,7 @@ export default function NodeDetail({
   onAnalyzeImpact,
   onNavigateToView,
   onSelectRelatedSymbol,
+  onAskAI,
 }) {
   if (!node) return null;
   const m = node.metadata || {};
@@ -296,8 +298,14 @@ export default function NodeDetail({
         )}
       </div>
 
-      {(sourceFile || showFnMap || showDepGraph || showWorkflow || (node.type !== "directory" && node.type !== "package")) && (
+      {(onAskAI || sourceFile || showFnMap || showDepGraph || showWorkflow || (node.type !== "directory" && node.type !== "package")) && (
         <div className="flex flex-col gap-2 border-t border-[#232D3A]/75 bg-[#0B0F14]/50 px-5 py-3.5">
+          {onAskAI && (
+            <AskAIButton
+              elementLabel={node.label}
+              onClick={() => onAskAI(node, symbolContext)}
+            />
+          )}
           {sourceFile && onOpenFile && (
             <Button
               size="sm"

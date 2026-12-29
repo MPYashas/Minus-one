@@ -25,6 +25,7 @@ import {
 import { getSourceFile, getWorkflowDetail, getWorkflowNode, getWorkflows } from "../../api";
 import WorkflowCanvas from "../WorkflowCanvas";
 import { Badge, Button, Card, EmptyState, Skeleton } from "../ui/Primitives";
+import AskAIButton from "../ui/AskAIButton";
 import { InfoButton } from "../ui/ContextualHelp";
 import { CrossfadeIcon, MaskReveal, SegmentedPillControl, ToggleSwitch } from "../ui/MotionPrimitives";
 import SmartDropdown from "../ui/SmartDropdown";
@@ -117,6 +118,7 @@ export default function WorkflowExplorer({
   activeSymbolContext,
   onSelectSymbolId,
   onNavigateToView,
+  onAskAI,
   externalSearchCommand = null,
   onSearchStateChange = null,
 }) {
@@ -1257,18 +1259,35 @@ export default function WorkflowExplorer({
               )}
 
               {/* Footer Actions */}
-              {selectedNode.file && (
+              {(onAskAI || selectedNode.file) && (
                 <div className="flex flex-col gap-2 border-t border-[#232D3A]/75 bg-[#0B0F14]/55 p-3.5">
-                  <Button
-                    size="sm"
-                    variant="primary"
-                    className="w-full"
-                    onClick={() => handleOpenExternalSource(selectedNode)}
-                  >
-                    <ExternalLink className="h-3.5 w-3.5" />
-                    Open in Source Viewer
-                    {selectedNode.line_start != null ? ` (L${selectedNode.line_start})` : ""}
-                  </Button>
+                  {onAskAI && (
+                    <AskAIButton
+                      elementLabel={selectedNode.label}
+                      onClick={() =>
+                        onAskAI({
+                          viewId: "workflows",
+                          node: selectedNode,
+                          extra: {
+                            workflowName: activeWorkflow?.name,
+                            workflowDescription: nodeDetail?.explanation || selectedNode.metadata?.explanation,
+                          },
+                        })
+                      }
+                    />
+                  )}
+                  {selectedNode.file && (
+                    <Button
+                      size="sm"
+                      variant="primary"
+                      className="w-full"
+                      onClick={() => handleOpenExternalSource(selectedNode)}
+                    >
+                      <ExternalLink className="h-3.5 w-3.5" />
+                      Open in Source Viewer
+                      {selectedNode.line_start != null ? ` (L${selectedNode.line_start})` : ""}
+                    </Button>
+                  )}
                   {onNavigateToView && (selectedNode.metadata?.callee_fqn || selectedNode.function) && (
                     <Button
                       size="sm"

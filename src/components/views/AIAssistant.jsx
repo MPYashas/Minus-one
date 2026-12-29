@@ -11,6 +11,7 @@ import {
   resolveSourceReference,
   tokenizeTextWithReferences,
 } from "../../utils/aiSourceReferences";
+import { toAISelectionPayload } from "../../utils/aiSelectionContext";
 
 const SAMPLE_QUESTIONS = [
   "How is this project structured?",
@@ -181,7 +182,14 @@ function renderMarkdown(text, resolver, onRefClick) {
   return <div className="space-y-1">{parts}</div>;
 }
 
-export default function AIAssistant({ sessionId, data, fileIndex, onOpenFile }) {
+export default function AIAssistant({
+  sessionId,
+  data,
+  fileIndex,
+  onOpenFile,
+  preloadedContext = null,
+  onClearPreloadedContext,
+}) {
   const [messages, setMessages] = useState([]);
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
@@ -191,6 +199,9 @@ export default function AIAssistant({ sessionId, data, fileIndex, onOpenFile }) 
   const messagesEndRef = useRef(null);
   const toast = useToast();
   const { pulsing: answerPulse, trigger: triggerAnswerPulse } = useSuccessPulse(550);
+
+  const activeContext =
+    preloadedContext && preloadedContext.sessionId === sessionId ? preloadedContext : null;
 
   const referenceResolver = useMemo(
     () => buildReferenceResolver({ sessionId, fileIndex, data }),
@@ -257,7 +268,8 @@ export default function AIAssistant({ sessionId, data, fileIndex, onOpenFile }) 
     setLoading(true);
 
     try {
-      const res = await askAI(sessionId, question);
+      const selectionPayload = toAISelectionPayload(activeContext);
+      const res = await askAI(sessionId, question, selectionPayload);
       setMessages((prev) => [
         ...prev,
         {
@@ -496,6 +508,54 @@ export default function AIAssistant({ sessionId, data, fileIndex, onOpenFile }) 
                     {cand.lineStart ? <span className="text-[#6E7681]">:{cand.lineStart}</span> : null}
                   </button>
                 ))}
+              </div>
+            </div>
+          )}
+
+          {activeContext && (
+            <div className="border-t border-[#2EA09E]/35 bg-[#11161D]/90 px-4 py-2.5 sm:px-5">
+              <div className="flex items-start justify-between gap-3">
+                <div className="min-w-0 flex-1 space-y-1">
+                  <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                    <Sparkles className="h-3.5 w-3.5 shrink-0 text-[#2EA09E]" />
+                    <span className="font-semibold text-[#E6EDF3]">Preloaded Context</span>
+                    <Badge tone="ui">{activeContext.elementType}</Badge>
+                    <Badge tone="neutral">{activeContext.viewLabel}</Badge>
+                    {activeContext.repositoryName && (
+                      <span className="text-[#8B949E]">
+                        Repo: <strong className="font-medium text-[#E6EDF3]">{activeContext.repositoryName}</strong>
+                      </span>
+                    )}
+                  </div>
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs">
+                    <span className="mo-code font-semibold text-[#2EA09E]">
+                      {activeContext.elementName}
+                    </span>
+                    {activeContext.filePath && (
+                      <span className="mo-code truncate text-[11px] text-[#8B949E]">
+                        {activeContext.filePath}
+                        {activeContext.lineStart != null
+                          ? `:${activeContext.lineStart}${
+                              activeContext.lineEnd && activeContext.lineEnd !== activeContext.lineStart
+                                ? `-${activeContext.lineEnd}`
+                                : ""
+                            }`
+                          : ""}
+                      </span>
+                    )}
+                  </div>
+                </div>
+                {onClearPreloadedContext && (
+                  <button
+                    type="button"
+                    onClick={onClearPreloadedContext}
+                    className="cursor-pointer rounded p-1 text-[#6E7681] transition-colors hover:bg-[#171E27] hover:text-[#E6EDF3]"
+                    title="Clear preloaded element context"
+                    aria-label="Clear preloaded element context"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                )}
               </div>
             </div>
           )}

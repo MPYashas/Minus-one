@@ -59,6 +59,7 @@ export default function ArchView({
   onNavigate,
   onNavigateToView,
   onSelectRelatedSymbol,
+  onAskAI,
 }) {
   const [internalTab, setInternalTab] = useState(defaultTab);
   const activeTab = controlledTab ?? internalTab;
@@ -340,6 +341,7 @@ export default function ArchView({
                 onOpenFile={onOpenFile}
                 onNavigateToView={onNavigateToView}
                 onSelectSymbolId={onSelectSymbolId}
+                onAskAI={onAskAI}
                 externalSearchCommand={explorerSearchCommand?.mode === "simplified" ? explorerSearchCommand : null}
                 onSearchStateChange={setSimplifiedSearchState}
               />
@@ -383,6 +385,7 @@ export default function ArchView({
                   onNavigate={onNavigate}
                   onNavigateToView={onNavigateToView}
                   onSelectSymbolId={onSelectSymbolId}
+                  onAskAI={onAskAI}
                   externalSearchCommand={explorerSearchCommand?.mode === "workflows" ? explorerSearchCommand : null}
                   onSearchStateChange={setWorkflowSearchState}
                 />
@@ -398,6 +401,7 @@ export default function ArchView({
                   onOpenFile={onOpenFile}
                   onNavigate={onNavigate}
                   onNavigateToView={onNavigateToView}
+                  onAskAI={onAskAI}
                   externalSearchCommand={explorerSearchCommand?.mode === "dataflow" ? explorerSearchCommand : null}
                   onSearchStateChange={setDataflowSearchState}
                 />
@@ -424,6 +428,13 @@ export default function ArchView({
               onAnalyzeImpact={(nodeId) => onNavigate?.("impact", { nodeId })}
               onNavigateToView={onNavigateToView}
               onSelectRelatedSymbol={onSelectRelatedSymbol}
+              onAskAI={(selected, symCtx) =>
+                onAskAI?.({
+                  viewId: activeTab,
+                  node: selected,
+                  symbolContext: symCtx,
+                })
+              }
             />
           </aside>
         )}

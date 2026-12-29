@@ -342,11 +342,15 @@ export async function getCallgraph(sessionId) {
   return request(`/api/insights/${encodeURIComponent(sessionId)}/callgraph`, {}, 30_000);
 }
 
-export async function askAI(sessionId, question) {
+export async function askAI(sessionId, question, selectionContext = null) {
+  const payload = { session_id: sessionId, question };
+  if (selectionContext) {
+    payload.selection_context = selectionContext;
+  }
   return request("/api/ai/ask", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ session_id: sessionId, question }),
+    body: JSON.stringify(payload),
   }, 60_000);
 }
 

@@ -33,6 +33,7 @@ import {
   buildLocalSymbolFallback,
   pushNavigationHistory,
 } from "../utils/symbolNavigation";
+import { buildAISelectionContext } from "../utils/aiSelectionContext";
 
 const RepoExplorer = lazy(() => import("./views/RepoExplorer"));
 const ArchView = lazy(() => import("./views/ArchView"));
@@ -130,6 +131,7 @@ export default function MainLayout({
   const [focusRequest, setFocusRequest] = useState(null);
   const [navHistory, setNavHistory] = useState({ entries: [], index: -1 });
   const [showLeaveConfirm, setShowLeaveConfirm] = useState(false);
+  const [aiSelectionContext, setAiSelectionContext] = useState(null);
 
   // Topbar expandable Quick Jump search state
   const [searchOpen, setSearchOpen] = useState(false);
@@ -323,6 +325,9 @@ export default function MainLayout({
         setActiveView("visuals");
         setViewParams(params);
       } else {
+        if (view === "ai" && !params.preserveAIContext) {
+          setAiSelectionContext(null);
+        }
         setActiveView(view);
         setViewParams(params);
       }
@@ -610,6 +615,20 @@ export default function MainLayout({
   }
 
   const summary = data.summary || {};
+  const handleAskAI = useCallback(
+    (payload) => {
+      const ctx = buildAISelectionContext({
+        sessionId,
+        repositoryName: repoName || data?.summary?.repo_name || "",
+        ...payload,
+      });
+      if (!ctx) return;
+      setAiSelectionContext(ctx);
+      navigate("ai", { preserveAIContext: true });
+    },
+    [sessionId, repoName, data, navigate]
+  );
+
   const viewProps = {
     data,
     sessionId,
@@ -624,6 +643,7 @@ export default function MainLayout({
     onOpenFile: openFileAndExplore,
     onViewWorkflow: jumpToWorkflow,
     onNavigateToView: navigateToSymbolView,
+    onAskAI: handleAskAI,
   };
 
   const isVisualView = GRAPH_VIEWS.has(activeView);
@@ -1079,7 +1099,13 @@ export default function MainLayout({
                   onSelectRelatedSymbol={handleSelectRelatedSymbol}
                 />
               )}
-              {activeView === "ai" && <AIAssistant {...viewProps} />}
+              {activeView === "ai" && (
+                <AIAssistant
+                  {...viewProps}
+                  preloadedContext={aiSelectionContext}
+                  onClearPreloadedContext={() => setAiSelectionContext(null)}
+                />
+              )}
               {activeView === "impact" && (
                 <ChangeImpact {...viewProps} initialNodeId={viewParams.nodeId} />
               )}

@@ -18,6 +18,7 @@ import {
 import { getDataflowGraph, getDataflowJourney, getDataflowSummary } from "../../api";
 import DataFlowCanvas from "../DataFlowCanvas";
 import { Badge, Button, Card, EmptyState, Skeleton } from "../ui/Primitives";
+import AskAIButton from "../ui/AskAIButton";
 import { InfoButton } from "../ui/ContextualHelp";
 import { CrossfadeIcon, MaskReveal } from "../ui/MotionPrimitives";
 import SmartDropdown from "../ui/SmartDropdown";
@@ -46,6 +47,7 @@ export default function DataFlowExplorer({
   preloadedDataflow = null,
   onOpenFile,
   onNavigateToView,
+  onAskAI,
   activeSymbolContext,
   externalSearchCommand = null,
   onSearchStateChange = null,
@@ -771,6 +773,18 @@ export default function DataFlowExplorer({
                 </div>
 
                 <div className="flex flex-col gap-2 border-t border-[#232D3A]/75 bg-[#0B0F14]/55 p-3.5">
+                  {onAskAI && (
+                    <AskAIButton
+                      elementLabel={selectedNode.label}
+                      onClick={() =>
+                        onAskAI({
+                          viewId: "dataflow",
+                          node: selectedNode,
+                          extra: { scopeLevel: scope },
+                        })
+                      }
+                    />
+                  )}
                   {selectedNode.file && (
                     <Button
                       size="sm"
