@@ -10,8 +10,8 @@ import {
 
 /**
  * Original MinusOne geometric robot companion (NOVA 2.0).
- * Supports all 12 emotions + idle, smooth cursor pupil tracking,
- * natural blinking, and subtle head tilt.
+ * Supports all 14 emotions, clamped cursor pupil tracking, natural blinking,
+ * and subtle head tilt.
  */
 export function NovaAvatar({
   state = "idle",
@@ -128,8 +128,10 @@ export function NovaAvatar({
 
           {emotion === "curious" && (
             <>
-              <circle cx="15.2" cy="17.8" r="2.3" fill="#38B5B3" />
-              <circle cx="24.8" cy="17.8" r="2.6" fill="#38B5B3" />
+              <path d="M13 14.3 L17.2 13.7" stroke="#38B5B3" strokeWidth="1.1" strokeLinecap="round" />
+              <path d="M22.8 14.2 L27 13.3" stroke="#38B5B3" strokeWidth="1.1" strokeLinecap="round" />
+              <circle cx="15.2" cy="17.8" r="2.2" fill="#38B5B3" />
+              <circle cx="24.8" cy="17.8" r="2.5" fill="#38B5B3" />
               <circle cx="15.7" cy="17.2" r="0.75" fill="#E6EDF3" />
               <circle cx="25.3" cy="17.2" r="0.85" fill="#E6EDF3" />
             </>
@@ -137,54 +139,71 @@ export function NovaAvatar({
 
           {emotion === "happy" && (
             <>
-              <path d="M12.8 18.6 Q15.2 15.2 17.6 18.6" stroke="#84B59A" strokeWidth="2" strokeLinecap="round" fill="none" />
-              <path d="M22.4 18.6 Q24.8 15.2 27.2 18.6" stroke="#84B59A" strokeWidth="2" strokeLinecap="round" fill="none" />
-              <path d="M18 20.8 Q20 22.3 22 20.8" stroke="#84B59A" strokeWidth="1.3" strokeLinecap="round" fill="none" />
+              <path d="M12.8 18.4 Q15.2 15.0 17.6 18.4" stroke="#84B59A" strokeWidth="2" strokeLinecap="round" fill="none" />
+              <path d="M22.4 18.4 Q24.8 15.0 27.2 18.4" stroke="#84B59A" strokeWidth="2" strokeLinecap="round" fill="none" />
+              <path d="M18 20.8 Q20 22.4 22 20.8" stroke="#84B59A" strokeWidth="1.3" strokeLinecap="round" fill="none" />
             </>
           )}
 
           {emotion === "excited" && (
             <>
-              <circle cx="15.2" cy="17.4" r="2.3" fill="#38B5B3" />
-              <circle cx="24.8" cy="17.4" r="2.3" fill="#38B5B3" />
-              <circle cx="15.8" cy="16.6" r="0.9" fill="#E6EDF3" />
-              <circle cx="25.4" cy="16.6" r="0.9" fill="#E6EDF3" />
-              <path d="M17.5 21 Q20 22.8 22.5 21" stroke="#38B5B3" strokeWidth="1.4" strokeLinecap="round" fill="none" />
+              <circle cx="15.2" cy="17.2" r="2.3" fill="#38B5B3" />
+              <circle cx="24.8" cy="17.2" r="2.3" fill="#38B5B3" />
+              <circle cx="15.8" cy="16.4" r="0.9" fill="#E6EDF3" />
+              <circle cx="25.4" cy="16.4" r="0.9" fill="#E6EDF3" />
+              <path d="M17.4 20.8 Q20 22.9 22.6 20.8" stroke="#38B5B3" strokeWidth="1.4" strokeLinecap="round" fill="none" />
             </>
           )}
 
           {emotion === "thinking" && (
             <>
-              <circle cx="14.5" cy="18" r="1.6" fill="#6EA8C7" className="nova-think-1" />
-              <circle cx="20" cy="18" r="1.6" fill="#38B5B3" className="nova-think-2" />
-              <circle cx="25.5" cy="18" r="1.6" fill="#6EA8C7" className="nova-think-3" />
+              <path d="M13 14.8 L17.2 14.8" stroke="#6EA8C7" strokeWidth="1.1" strokeLinecap="round" />
+              <path d="M22.8 14.3 L27 14.8" stroke="#6EA8C7" strokeWidth="1.1" strokeLinecap="round" />
+              <circle cx="14.5" cy="18.2" r="1.5" fill="#6EA8C7" className="nova-think-1" />
+              <circle cx="20" cy="18.2" r="1.5" fill="#38B5B3" className="nova-think-2" />
+              <circle cx="25.5" cy="18.2" r="1.5" fill="#6EA8C7" className="nova-think-3" />
             </>
           )}
 
           {emotion === "surprised" && (
             <>
-              <circle cx="15.2" cy="17.2" r="2.4" stroke="#38B5B3" strokeWidth="1.6" fill="#0B0F14" />
-              <circle cx="24.8" cy="17.2" r="2.4" stroke="#38B5B3" strokeWidth="1.6" fill="#0B0F14" />
+              <path d="M13 13.8 Q15.2 12.8 17.4 13.8" stroke="#38B5B3" strokeWidth="1.1" strokeLinecap="round" fill="none" />
+              <path d="M22.6 13.8 Q24.8 12.8 27 13.8" stroke="#38B5B3" strokeWidth="1.1" strokeLinecap="round" fill="none" />
+              <circle cx="15.2" cy="17.2" r="2.4" stroke="#38B5B3" strokeWidth="1.5" fill="#0B0F14" />
+              <circle cx="24.8" cy="17.2" r="2.4" stroke="#38B5B3" strokeWidth="1.5" fill="#0B0F14" />
               <circle cx="15.2" cy="17.2" r="0.9" fill="#E6EDF3" />
               <circle cx="24.8" cy="17.2" r="0.9" fill="#E6EDF3" />
-              <circle cx="20" cy="21.4" r="1.1" fill="#38B5B3" />
+              <circle cx="20" cy="21.5" r="1.1" fill="#38B5B3" />
+            </>
+          )}
+
+          {emotion === "concerned" && (
+            <>
+              <path d="M12.8 15.0 L17.2 13.9" stroke="#E09B6B" strokeWidth="1.2" strokeLinecap="round" />
+              <path d="M22.8 13.9 L27.2 15.0" stroke="#E09B6B" strokeWidth="1.2" strokeLinecap="round" />
+              <circle cx="15.2" cy="17.8" r="1.8" fill="#E09B6B" />
+              <circle cx="24.8" cy="17.8" r="1.8" fill="#E09B6B" />
+              <path d="M17.6 21.5 Q18.8 20.6 20 21.5 Q21.2 22.3 22.4 21.3" stroke="#E09B6B" strokeWidth="1.25" strokeLinecap="round" fill="none" />
             </>
           )}
 
           {emotion === "sad" && (
             <>
-              <path d="M13 17.2 Q15.2 18.8 17.4 17.8" stroke="#E09B6B" strokeWidth="1.8" strokeLinecap="round" fill="none" />
-              <path d="M22.6 17.8 Q24.8 18.8 27 17.2" stroke="#E09B6B" strokeWidth="1.8" strokeLinecap="round" fill="none" />
-              <path d="M18 21.8 Q20 20.4 22 21.8" stroke="#E09B6B" strokeWidth="1.3" strokeLinecap="round" fill="none" />
+              <path d="M13 15.2 L17.2 14.3" stroke="#6EA8C7" strokeWidth="1.1" strokeLinecap="round" />
+              <path d="M22.8 14.3 L27 15.2" stroke="#6EA8C7" strokeWidth="1.1" strokeLinecap="round" />
+              <path d="M13 17.4 Q15.2 19 17.4 17.8" stroke="#6EA8C7" strokeWidth="1.8" strokeLinecap="round" fill="none" />
+              <path d="M22.6 17.8 Q24.8 19 27 17.4" stroke="#6EA8C7" strokeWidth="1.8" strokeLinecap="round" fill="none" />
+              <path d="M18 21.8 Q20 20.4 22 21.8" stroke="#6EA8C7" strokeWidth="1.3" strokeLinecap="round" fill="none" />
             </>
           )}
 
           {emotion === "crying" && (
             <>
+              <path d="M13 15.2 L17.2 14.3" stroke="#6EA8C7" strokeWidth="1.1" strokeLinecap="round" />
+              <path d="M22.8 14.3 L27 15.2" stroke="#6EA8C7" strokeWidth="1.1" strokeLinecap="round" />
               <path d="M13 17.2 Q15.2 19 17.4 17.6" stroke="#6EA8C7" strokeWidth="1.8" strokeLinecap="round" fill="none" />
               <path d="M22.6 17.6 Q24.8 19 27 17.2" stroke="#6EA8C7" strokeWidth="1.8" strokeLinecap="round" fill="none" />
               <path d="M18 21.8 Q20 20.3 22 21.8" stroke="#6EA8C7" strokeWidth="1.3" strokeLinecap="round" fill="none" />
-              {/* Animated rolling tears */}
               <circle cx="14.5" cy="19.5" r="1.15" fill="#6EA8C7" className="nova-tear-1" />
               <circle cx="25.5" cy="19.5" r="1.15" fill="#6EA8C7" className="nova-tear-2" />
             </>
@@ -246,9 +265,10 @@ const NOVA_QUICK_PROMPTS = [
 
 /**
  * Interactive NOVA 2.0 header companion:
- * - Tracks cursor smoothly with natural blinking
- * - Click-to-cry + comforting recovery + playful escalation
- * - Displays non-obstructive speech bubbles and quick-prompt panel
+ * - Scoped pointer tracking (no global window mouse tracking) + smooth idle reset
+ * - Natural blinking and 14 emotional expressions
+ * - Multi-step click-to-cry + second-click forgiveness + playful escalation
+ * - Non-obstructive speech bubbles and quick-prompt panel
  */
 export default function NovaMascot({
   state = "idle",
@@ -271,6 +291,12 @@ export default function NovaMascot({
   const [pokeBubble, setPokeBubble] = useState(null);
   const [pokeCount, setPokeCount] = useState(0);
 
+  const baseEmotion = normalizeEmotion(state);
+  const overrideRef = useRef(overrideEmotion);
+  const baseEmotionRef = useRef(baseEmotion);
+  overrideRef.current = overrideEmotion;
+  baseEmotionRef.current = baseEmotion;
+
   const clearTimers = useCallback(() => {
     for (const id of timersRef.current) window.clearTimeout(id);
     timersRef.current = [];
@@ -280,16 +306,17 @@ export default function NovaMascot({
 
   // Natural periodic blinking
   useEffect(() => {
-    if (typeof window === "undefined") return;
+    if (typeof window === "undefined") return undefined;
     const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
-    if (reduced) return;
+    if (reduced) return undefined;
 
     let blinkTimer = null;
+    let endTimer = null;
     const scheduleBlink = () => {
       const delay = 3200 + Math.floor(Math.random() * 2400);
       blinkTimer = window.setTimeout(() => {
         setBlinking(true);
-        window.setTimeout(() => {
+        endTimer = window.setTimeout(() => {
           setBlinking(false);
           scheduleBlink();
         }, 140);
@@ -298,14 +325,20 @@ export default function NovaMascot({
     scheduleBlink();
     return () => {
       if (blinkTimer) window.clearTimeout(blinkTimer);
+      if (endTimer) window.clearTimeout(endTimer);
     };
   }, []);
 
-  // Optimized cursor awareness (throttled via requestAnimationFrame)
+  // Scoped pointer tracking on the AI Assistant zone (no global window mouse tracking)
   useEffect(() => {
-    if (typeof window === "undefined") return;
+    if (typeof window === "undefined") return undefined;
     const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
-    if (reduced) return;
+    if (reduced) return undefined;
+
+    const zone =
+      triggerRef.current?.closest?.("[data-nova-zone]") ||
+      triggerRef.current?.parentElement;
+    if (!zone) return undefined;
 
     const handlePointerMove = (e) => {
       const clientX = e.clientX ?? e.touches?.[0]?.clientX;
@@ -317,7 +350,11 @@ export default function NovaMascot({
       const rapid = prev.t > 0 && isRapidMovement(clientX - prev.x, clientY - prev.y, now - prev.t);
       lastMoveRef.current = { x: clientX, y: clientY, t: now };
 
-      if (rapid && !overrideEmotion) {
+      if (
+        rapid &&
+        !overrideRef.current &&
+        (baseEmotionRef.current === "idle" || baseEmotionRef.current === "curious")
+      ) {
         setOverrideEmotion("surprised");
         const tid = window.setTimeout(() => {
           setOverrideEmotion((curr) => (curr === "surprised" ? null : curr));
@@ -335,40 +372,58 @@ export default function NovaMascot({
       });
     };
 
-    window.addEventListener("pointermove", handlePointerMove, { passive: true });
-    window.addEventListener("touchstart", handlePointerMove, { passive: true });
+    const handlePointerLeave = () => {
+      if (rafRef.current) {
+        window.cancelAnimationFrame(rafRef.current);
+        rafRef.current = null;
+      }
+      setLook({ eyeX: 0, eyeY: 0, tiltDeg: 0, isNear: false });
+    };
+
+    zone.addEventListener("pointermove", handlePointerMove, { passive: true });
+    zone.addEventListener("touchstart", handlePointerMove, { passive: true });
+    zone.addEventListener("pointerleave", handlePointerLeave);
     return () => {
-      window.removeEventListener("pointermove", handlePointerMove);
-      window.removeEventListener("touchstart", handlePointerMove);
+      zone.removeEventListener("pointermove", handlePointerMove);
+      zone.removeEventListener("touchstart", handlePointerMove);
+      zone.removeEventListener("pointerleave", handlePointerLeave);
       if (rafRef.current) window.cancelAnimationFrame(rafRef.current);
     };
-  }, [overrideEmotion]);
+  }, []);
 
+  // Explicit AI states (thinking, concerned) take priority over passive cursor reactions
+  const highPriorityAI = baseEmotion === "thinking" || baseEmotion === "concerned";
   const effectiveEmotion = normalizeEmotion(
-    overrideEmotion || (look.isNear && normalizeEmotion(state) === "idle" ? "curious" : state)
+    highPriorityAI
+      ? baseEmotion
+      : overrideEmotion || (look.isNear && baseEmotion === "idle" ? "curious" : baseEmotion)
   );
   const meta = NOVA_EMOTIONS[effectiveEmotion] || NOVA_EMOTIONS.idle;
-  const activeBubble = pokeBubble || speechBubble;
+  // Never interrupt user typing with background speech bubbles
+  const activeBubble = pokeBubble || (baseEmotion === "listening" ? null : speechBubble);
 
   const handlePoke = useCallback(() => {
     clearTimers();
     const reaction = nextPokeReaction(effectiveEmotion, pokeCount);
     setPokeCount(reaction.nextPokeCount);
-    setOverrideEmotion(reaction.immediateEmotion);
     setPokeBubble(reaction.bubble);
 
-    if (reaction.followUpEmotion && reaction.followUpDelayMs > 0) {
-      const t1 = window.setTimeout(() => {
-        setOverrideEmotion(reaction.followUpEmotion);
-      }, reaction.followUpDelayMs);
-      timersRef.current.push(t1);
+    for (const step of reaction.steps || []) {
+      if (step.delayMs === 0) {
+        setOverrideEmotion(step.emotion);
+      } else {
+        const tid = window.setTimeout(() => {
+          setOverrideEmotion(step.emotion);
+        }, step.delayMs);
+        timersRef.current.push(tid);
+      }
     }
 
-    const t2 = window.setTimeout(() => {
+    const recoverTid = window.setTimeout(() => {
       setOverrideEmotion(null);
       setPokeBubble(null);
     }, reaction.recoverDelayMs);
-    timersRef.current.push(t2);
+    timersRef.current.push(recoverTid);
   }, [clearTimers, effectiveEmotion, pokeCount]);
 
   return (
@@ -414,7 +469,7 @@ export default function NovaMascot({
         <div
           role="status"
           aria-live="polite"
-          className="mo-view-enter absolute top-full left-0 z-30 mt-2 flex max-w-[260px] items-center gap-2 rounded-[10px] border border-[#2EA09E]/45 bg-[#11161D] px-3 py-1.5 text-[11.5px] text-[#E6EDF3] shadow-xl"
+          className="mo-view-enter absolute top-full left-0 z-30 mt-2 flex max-w-[260px] items-center gap-2 rounded-[10px] border border-[#2EA09E]/45 bg-[#11161D] px-3 py-1.5 text-[11.5px] text-[#E6EDF3] shadow-xl sm:max-w-[290px]"
         >
           <span className="leading-snug">{activeBubble}</span>
           <button

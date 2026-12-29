@@ -20,8 +20,9 @@ function readSrc(rel) {
   return fs.readFileSync(path.join(rootDir, rel), "utf8");
 }
 
-test("NOVA 2.0 emotion engine supports all 12 emotions, cursor tracking, and rapid movement", () => {
+test("NOVA 2.0 emotion engine supports all 14 emotions, cursor tracking, and rapid movement", () => {
   const required = [
+    "idle",
     "happy",
     "curious",
     "excited",
@@ -34,11 +35,13 @@ test("NOVA 2.0 emotion engine supports all 12 emotions, cursor tracking, and rap
     "shy",
     "mischievous",
     "listening",
+    "concerned",
   ];
   for (const e of required) {
     assert.ok(NOVA_EMOTIONS[e], `Missing emotion ${e}`);
     assert.equal(normalizeEmotion(e), e);
   }
+  assert.equal(normalizeEmotion("error"), "concerned");
 
   const rect = { left: 100, top: 40, width: 40, height: 40 };
   const near = computeCursorLook(rect, 150, 70);
@@ -53,9 +56,13 @@ test("NOVA 2.0 emotion engine supports all 12 emotions, cursor tracking, and rap
   assert.equal(isRapidMovement(10, 0, 50), false);
 });
 
-test("NOVA 2.0 click-to-cry transitions to crying, forgives when poked again, and escalates playfully", () => {
+test("NOVA 2.0 click-to-cry transitions surprised -> sad -> crying, forgives when poked again, and escalates playfully", () => {
   const first = nextPokeReaction("idle", 0);
   assert.equal(first.immediateEmotion, "surprised");
+  assert.deepEqual(
+    first.steps.map((s) => s.emotion),
+    ["surprised", "sad", "crying"]
+  );
   assert.equal(first.followUpEmotion, "crying");
   assert.equal(first.bubble, NOVA_BUBBLES.pokeCry);
 
@@ -68,7 +75,7 @@ test("NOVA 2.0 click-to-cry transitions to crying, forgives when poked again, an
   assert.ok(["shy", "mischievous"].includes(playful.immediateEmotion));
 });
 
-test("NovaMascot implements cursor tracking, blinking, all expressions, and reduced-motion CSS", () => {
+test("NovaMascot implements scoped cursor tracking, blinking, all 14 expressions, and reduced-motion CSS", () => {
   const nova = readSrc("src/components/ai/NovaMascot.jsx");
   for (const state of [
     "idle",
@@ -84,13 +91,19 @@ test("NovaMascot implements cursor tracking, blinking, all expressions, and redu
     "shy",
     "mischievous",
     "listening",
+    "concerned",
   ]) {
     assert.match(nova, new RegExp(`["']${state}["']`), `NovaMascot should render ${state}`);
   }
+  assert.match(nova, /\[data-nova-zone\]/);
   assert.match(nova, /pointermove/);
+  assert.match(nova, /pointerleave/);
   assert.match(nova, /removeEventListener\(["']pointermove["']/);
+  assert.match(nova, /removeEventListener\(["']pointerleave["']/);
   assert.match(nova, /touchstart/);
   assert.match(nova, /prefers-reduced-motion: reduce/);
+  assert.match(nova, /highPriorityAI/);
+  assert.match(nova, /baseEmotion === "listening" \? null : speechBubble/);
   assert.match(nova, /Minimize NOVA panel/);
 
   const css = readSrc("src/styles.css");
@@ -141,6 +154,9 @@ test("AIAssistant preserves repository intelligence and wires context-aware NOVA
   assert.match(ai, /NOVA_BUBBLES\.greet/);
   assert.match(ai, /NOVA_BUBBLES\.sleepy/);
   assert.match(ai, /NOVA_BUBBLES\.wake/);
+  assert.match(ai, /data-nova-zone/);
+  assert.match(ai, /clearNovaTimers/);
+  assert.match(ai, /triggerNovaState\("concerned"/);
   assert.match(ai, /getAIHistory/);
   assert.match(ai, /askAI/);
   assert.match(ai, /clearAIHistory/);
