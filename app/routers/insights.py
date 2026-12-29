@@ -349,6 +349,59 @@ def _rank_impact_item(item: dict[str, Any]) -> tuple[int, int, int, int, str, st
     )
 
 
+def _resolve_impact_node_id(raw_node_id: str, all_nodes: dict[str, Any]) -> str | None:
+    """Resolve canonical FQN or file-qualified node identifiers (e.g. path/file.py::symbol)."""
+    candidate = (raw_node_id or "").strip()
+    if not candidate:
+        return None
+    if candidate in all_nodes:
+        return candidate
+
+    normalized = candidate.replace("\\", "/")
+    if normalized.startswith("./"):
+        normalized = normalized[2:]
+    if normalized in all_nodes:
+        return normalized
+
+    file_part = ""
+    symbol_part = ""
+    if "::" in normalized:
+        file_part, symbol_part = normalized.split("::", 1)
+    elif ":" in normalized:
+        left, right = normalized.rsplit(":", 1)
+        if right and not right.isdigit():
+            file_part, symbol_part = left, right
+
+    file_part = file_part.strip()
+    symbol_part = symbol_part.strip()
+    if file_part and symbol_part:
+        for nid, node in all_nodes.items():
+            if not isinstance(node, str):
+                meta = getattr(node, "metadata", None) or {}
+                node_file = str(meta.get("file") or "").replace("\\", "/")
+                node_label = str(getattr(node, "label", "") or "")
+            else:
+                node_file = ""
+                node_label = ""
+            if node_file == file_part and (
+                node_label == symbol_part
+                or nid == symbol_part
+                or nid.endswith(f".{symbol_part}")
+            ):
+                return nid
+
+        stem = file_part
+        for ext in (".py", ".js", ".jsx", ".ts", ".tsx", ".java", ".go", ".rs", ".cs", ".cpp", ".c"):
+            if stem.endswith(ext):
+                stem = stem[: -len(ext)]
+                break
+        fqn_guess = f"{stem.replace('/', '.')}.{symbol_part}".lstrip(".")
+        if fqn_guess in all_nodes:
+            return fqn_guess
+
+    return None
+
+
 @router.post("/insights/{session_id}/impact")
 def get_impact(
     session_id: str,
@@ -365,9 +418,9 @@ def get_impact(
             raise HTTPException(status_code=404, detail="Session not found or expired.")
         index = build_impact_index(result)
 
-    node_id = request.node_id
     all_nodes = index["all_nodes"]
-    sample_node = all_nodes.get(node_id)
+    resolved_id = _resolve_impact_node_id(request.node_id, all_nodes)
+    sample_node = all_nodes.get(resolved_id) if resolved_id else None
     if isinstance(sample_node, str):
         result = store.get_session(session_id)
         if result is not None:
@@ -375,8 +428,17 @@ def get_impact(
             all_nodes = index["all_nodes"]
             if cached is not None:
                 cached["impact_index"] = index
-    if node_id not in all_nodes:
-        raise HTTPException(status_code=404, detail="Node not found in analysis.")
+            resolved_id = _resolve_impact_node_id(request.node_id, all_nodes)
+    if not resolved_id or resolved_id not in all_nodes:
+        raise HTTPException(
+            status_code=404,
+            detail=(
+                f"Node '{request.node_id}' not found in analysis. "
+                "Provide a canonical node ID (e.g. 'module.symbol') or "
+                "file-qualified ID (e.g. 'path/to/file.py::symbol')."
+            ),
+        )
+    node_id = resolved_id
 
     reverse_adj = index["reverse_adj"]
     forward_adj = index["forward_adj"]

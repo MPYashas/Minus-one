@@ -339,6 +339,8 @@ SYSTEM_PROMPT = textwrap.dedent("""\
     - Clearly distinguish verified static-analysis findings from inferences or assumptions.
     - If the provided context does not contain enough evidence, say so explicitly.
     - Never invent function names, class names, file paths, dependencies, or line numbers.
+    - Never claim an import or symbol is missing based solely on a partial mid-file
+      snippet when top-of-file imports or verified import/call evidence show it is present.
     - Do not treat unresolved, external, macro-generated, or dynamic relationships as confirmed facts.
     - Keep answers concise, structured, and developer-friendly using Markdown.
 """)
@@ -390,7 +392,7 @@ def _call_gemini(question: str, context: str) -> tuple[str, str]:
     payload = json.dumps({
         "systemInstruction": {"parts": [{"text": SYSTEM_PROMPT}]},
         "contents": [{"role": "user", "parts": [{"text": user_message}]}],
-        "generationConfig": {"maxOutputTokens": 1024, "temperature": 0.2},
+        "generationConfig": {"maxOutputTokens": 4096, "temperature": 0.2},
     }).encode("utf-8")
 
     req = urllib.request.Request(
@@ -405,7 +407,18 @@ def _call_gemini(question: str, context: str) -> tuple[str, str]:
     try:
         with urllib.request.urlopen(req, timeout=30) as resp:
             data = json.loads(resp.read())
-        answer = data["candidates"][0]["content"]["parts"][0]["text"]
+        candidates = data.get("candidates") or []
+        if not candidates:
+            raise ValueError("Gemini returned no response candidates.")
+        parts = (candidates[0].get("content") or {}).get("parts") or []
+        text_parts = [
+            str(p["text"])
+            for p in parts
+            if isinstance(p, dict) and p.get("text") and not p.get("thought")
+        ]
+        if not text_parts:
+            raise ValueError("Gemini returned an empty response.")
+        answer = "\n".join(text_parts)
         return answer, model
     except urllib.error.HTTPError as exc:
         body = exc.read().decode("utf-8", errors="ignore").replace(api_key, "[REDACTED]")
@@ -446,7 +459,7 @@ def _call_openai(question: str, context: str) -> tuple[str, str]:
                 {"role": "system", "content": SYSTEM_PROMPT},
                 {"role": "user",   "content": user_message},
             ],
-            max_tokens=1024,
+            max_tokens=4096,
             temperature=0.2,
         )
         return response.choices[0].message.content or "", model

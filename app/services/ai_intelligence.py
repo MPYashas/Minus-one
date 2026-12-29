@@ -124,6 +124,27 @@ def _tokenize_query(text: str) -> list[str]:
     return out[:24]
 
 
+_IMPORT_LINE_RE = re.compile(
+    r"^\s*(?:from\s+\S+\s+import\b|import\s+\S+|#include\b|using\s+\S+|(?:const|let|var)\s+.*=\s*require\()",
+)
+
+
+def _extract_top_imports(content: str, before_line: int, max_lines: int = 12) -> str:
+    """Return numbered top-of-file import lines occurring before `before_line`."""
+    if before_line <= 1 or not content:
+        return ""
+    lines = content.splitlines()
+    limit = min(len(lines), before_line - 1, 50)
+    imports: list[str] = []
+    for ln in range(1, limit + 1):
+        text = lines[ln - 1]
+        if _IMPORT_LINE_RE.match(text):
+            imports.append(f"{ln:>4} | {text}")
+            if len(imports) >= max_lines:
+                break
+    return "\n".join(imports)
+
+
 def _extract_snippet(
     content: str,
     line_start: int,
@@ -171,9 +192,20 @@ def reciprocal_rank_fusion(
 
             match_idx = exact_index.get(exact_key)
             if match_idx is None:
-                # Merge overlapping line ranges within the same file across channels
+                item_kind = str(item.get("kind") or "file")
+                # Merge overlapping line ranges within the same file across channels,
+                # but keep distinct named symbols separate so adjacent functions don't swallow each other.
                 for idx, existing in enumerate(fused_entries):
-                    if existing["file"] == fpath and not (
+                    if existing["file"] != fpath:
+                        continue
+                    both_named_symbols = (
+                        existing["kind"] in {"function", "class", "method"}
+                        and item_kind in {"function", "class", "method"}
+                        and existing["symbol"] != symbol
+                    )
+                    if both_named_symbols:
+                        continue
+                    if not (
                         line_end < existing["line_start"] or line_start > existing["line_end"]
                     ):
                         match_idx = idx
@@ -242,17 +274,40 @@ def build_hybrid_evidence(
     if not session_id or store.get_session(session_id) is None or not sources:
         return [], []
 
+    exact_keys = {
+        (str(c.get("file") or ""), str(c.get("symbol") or ""))
+        for c in baseline_snippets
+        if c.get("exact_match")
+    }
+
     fused = reciprocal_rank_fusion(
         [baseline_snippets, bm25_results, semantic_results],
         k=k,
         top_k=max(top_k * 2, 12),
     )
 
-    # Apply principled evidence-type weighting: extracted symbols > code files > doc prose
+    # Guarantee any exact-matched symbol from baseline_snippets is present in fused
+    fused_keys = {(e["file"], e["symbol"]) for e in fused}
+    for cand in baseline_snippets:
+        if cand.get("exact_match") and (cand["file"], cand["symbol"]) not in fused_keys:
+            fused.append({
+                "file": cand["file"],
+                "symbol": cand["symbol"],
+                "kind": cand.get("kind", "function"),
+                "line_start": int(cand.get("line_start") or 1),
+                "line_end": int(cand.get("line_end") or 1),
+                "reason": cand.get("reason", ""),
+                "rrf_score": round(1.0 / (max(1, int(k)) + 1), 6),
+            })
+
+    # Apply principled evidence-type weighting: exact symbol matches > extracted symbols > code files > doc prose
     for entry in fused:
         kind = entry.get("kind", "file")
         fpath = entry.get("file", "")
-        if kind in {"function", "class", "method"}:
+        is_exact = (fpath, entry.get("symbol", "")) in exact_keys
+        if is_exact:
+            entry["rrf_score"] = round(entry["rrf_score"] * 2.5, 6)
+        elif kind in {"function", "class", "method"}:
             entry["rrf_score"] = round(entry["rrf_score"] * 1.2, 6)
         elif is_doc_file(fpath):
             entry["rrf_score"] = round(entry["rrf_score"] * 0.6, 6)
@@ -269,6 +324,7 @@ def build_hybrid_evidence(
         content = sources.get(fpath)
         if not content:
             continue
+        is_exact = (fpath, item.get("symbol", "")) in exact_keys
 
         # Reuse pre-extracted snippet when overlapping, otherwise extract bounded window
         matched_snippet = None
@@ -277,6 +333,8 @@ def build_hybrid_evidence(
                 int(cand.get("line_end") or 1) < item["line_start"]
                 or int(cand.get("line_start") or 1) > item["line_end"]
             ):
+                if is_exact and cand.get("symbol") and cand.get("symbol") != item["symbol"]:
+                    continue
                 matched_snippet = cand["snippet"]
                 c_start = int(cand.get("line_start") or item["line_start"])
                 c_end = int(cand.get("line_end") or item["line_end"])
@@ -287,7 +345,10 @@ def build_hybrid_evidence(
                 content, item["line_start"], item["line_end"]
             )
 
-        if any(sf == fpath and not (c_end < ss or c_start > se) for sf, ss, se in seen_ranges):
+        if is_exact:
+            if any(sf == fpath and c_start >= ss and c_end <= se for sf, ss, se in seen_ranges):
+                continue
+        elif any(sf == fpath and not (c_end < ss or c_start > se) for sf, ss, se in seen_ranges):
             continue
         seen_ranges.append((fpath, c_start, c_end))
 
@@ -414,14 +475,17 @@ def retrieve_relevant_context(
 
         score = 0.0
         matched_reasons: list[str] = []
+        exact_match = False
 
         if label_l in q_lower or id_l in q_lower:
             score += 12.0
+            exact_match = True
             matched_reasons.append(f"direct match on `{node.label}`")
 
         for tok in q_tokens:
             if tok == label_l:
                 score += 8.0
+                exact_match = True
             elif tok in label_l:
                 score += 4.5
             elif tok in id_l:
@@ -454,6 +518,7 @@ def retrieve_relevant_context(
                     "line_start": line,
                     "line_end": end_line,
                     "reason": reason,
+                    "exact_match": exact_match,
                 },
             ))
 
@@ -604,10 +669,16 @@ def retrieve_relevant_context(
         if not content:
             continue
         c_start, c_end, snippet = _extract_snippet(content, cand["line_start"], cand["line_end"])
-        overlap = any(
-            sf == fpath and not (c_end < ss or c_start > se)
-            for sf, ss, se in seen_ranges
-        )
+        if cand.get("exact_match"):
+            overlap = any(
+                sf == fpath and c_start >= ss and c_end <= se
+                for sf, ss, se in seen_ranges
+            )
+        else:
+            overlap = any(
+                sf == fpath and not (c_end < ss or c_start > se)
+                for sf, ss, se in seen_ranges
+            )
         if overlap:
             continue
         seen_ranges.append((fpath, c_start, c_end))
@@ -1199,12 +1270,20 @@ def build_grounded_prompt_context(
     if snippets:
         snippet_blocks = []
         for item in snippets:
-            fpath = _inline_meta(str(item["file"]))
+            raw_fpath = str(item["file"])
+            fpath = _inline_meta(raw_fpath)
             sym = _inline_meta(str(item["symbol"]))
             reason = _inline_meta(str(item["reason"]))
             header = f"[{fpath}:{item['line_start']}-{item['line_end']}] ({item['kind']} `{sym}` — {reason})"
             snippet_body = _neutralize_delimiters(str(item["snippet"]))
-            snippet_blocks.append(f"{header}\n```\n{snippet_body}\n```")
+            top_imports = ""
+            if int(item.get("line_start") or 1) > 1:
+                src_text = source_store.get_source(session_id, raw_fpath)
+                if src_text:
+                    imp_block = _extract_top_imports(src_text, int(item["line_start"]))
+                    if imp_block:
+                        top_imports = f"# Top-of-file imports:\n{_neutralize_delimiters(imp_block)}\n# ...\n"
+            snippet_blocks.append(f"{header}\n```\n{top_imports}{snippet_body}\n```")
         sections.append("Retrieved source code evidence:\n\n" + "\n\n".join(snippet_blocks))
     else:
         sections.append(
