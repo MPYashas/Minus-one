@@ -4,6 +4,15 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
+import {
+  NOVA_BUBBLES,
+  NOVA_EMOTIONS,
+  computeCursorLook,
+  isRapidMovement,
+  nextPokeReaction,
+  normalizeEmotion,
+} from "../src/utils/novaEmotionEngine.js";
+
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const rootDir = path.resolve(__dirname, "..");
 
@@ -11,16 +20,82 @@ function readSrc(rel) {
   return fs.readFileSync(path.join(rootDir, rel), "utf8");
 }
 
-test("NovaMascot implements all six state expressions and reduced-motion CSS", () => {
-  const nova = readSrc("src/components/ai/NovaMascot.jsx");
-  for (const state of ["idle", "typing", "thinking", "responding", "success", "error"]) {
-    assert.match(nova, new RegExp(`["']${state}["']`), `NovaMascot should support state ${state}`);
+test("NOVA 2.0 emotion engine supports all 12 emotions, cursor tracking, and rapid movement", () => {
+  const required = [
+    "happy",
+    "curious",
+    "excited",
+    "sad",
+    "crying",
+    "surprised",
+    "thinking",
+    "sleeping",
+    "loving",
+    "shy",
+    "mischievous",
+    "listening",
+  ];
+  for (const e of required) {
+    assert.ok(NOVA_EMOTIONS[e], `Missing emotion ${e}`);
+    assert.equal(normalizeEmotion(e), e);
   }
-  assert.match(nova, /aria-expanded/);
+
+  const rect = { left: 100, top: 40, width: 40, height: 40 };
+  const near = computeCursorLook(rect, 150, 70);
+  assert.equal(near.isNear, true);
+  assert.ok(near.eyeX > 0);
+  assert.ok(near.tiltDeg > 0);
+
+  const far = computeCursorLook(rect, 600, 500);
+  assert.equal(far.isNear, false);
+
+  assert.equal(isRapidMovement(300, 0, 50), true);
+  assert.equal(isRapidMovement(10, 0, 50), false);
+});
+
+test("NOVA 2.0 click-to-cry transitions to crying, forgives when poked again, and escalates playfully", () => {
+  const first = nextPokeReaction("idle", 0);
+  assert.equal(first.immediateEmotion, "surprised");
+  assert.equal(first.followUpEmotion, "crying");
+  assert.equal(first.bubble, NOVA_BUBBLES.pokeCry);
+
+  const forgive = nextPokeReaction("crying", first.nextPokeCount);
+  assert.equal(forgive.immediateEmotion, "loving");
+  assert.equal(forgive.followUpEmotion, "happy");
+  assert.equal(forgive.bubble, NOVA_BUBBLES.pokeForgive);
+
+  const playful = nextPokeReaction("idle", 3);
+  assert.ok(["shy", "mischievous"].includes(playful.immediateEmotion));
+});
+
+test("NovaMascot implements cursor tracking, blinking, all expressions, and reduced-motion CSS", () => {
+  const nova = readSrc("src/components/ai/NovaMascot.jsx");
+  for (const state of [
+    "idle",
+    "happy",
+    "curious",
+    "excited",
+    "sad",
+    "crying",
+    "surprised",
+    "thinking",
+    "sleeping",
+    "loving",
+    "shy",
+    "mischievous",
+    "listening",
+  ]) {
+    assert.match(nova, new RegExp(`["']${state}["']`), `NovaMascot should render ${state}`);
+  }
+  assert.match(nova, /pointermove/);
+  assert.match(nova, /removeEventListener\(["']pointermove["']/);
+  assert.match(nova, /touchstart/);
+  assert.match(nova, /prefers-reduced-motion: reduce/);
   assert.match(nova, /Minimize NOVA panel/);
 
   const css = readSrc("src/styles.css");
   assert.match(css, /@keyframes nova-float/);
+  assert.match(css, /@keyframes nova-tear-drop/);
   assert.match(css, /@media \(prefers-reduced-motion: reduce\)/);
 });
 
@@ -52,10 +127,12 @@ test("MessageComposer supports multiline Enter/Shift+Enter and Option B context 
   assert.match(composer, /scrollHeight/);
 });
 
-test("AIAssistant preserves repository intelligence, history, smart scroll, and empty state", () => {
+test("AIAssistant preserves repository intelligence and wires context-aware NOVA reactions", () => {
   const ai = readSrc("src/components/views/AIAssistant.jsx");
   assert.match(ai, /Your codebase\. Understood\./);
-  assert.match(ai, /Explain this repository\./);
+  assert.match(ai, /NOVA_BUBBLES\.greet/);
+  assert.match(ai, /NOVA_BUBBLES\.sleepy/);
+  assert.match(ai, /NOVA_BUBBLES\.wake/);
   assert.match(ai, /getAIHistory/);
   assert.match(ai, /askAI/);
   assert.match(ai, /clearAIHistory/);

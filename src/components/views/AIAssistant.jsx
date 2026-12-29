@@ -22,6 +22,7 @@ import {
 } from "../../utils/aiSourceReferences";
 import { toAISelectionPayload } from "../../utils/aiSelectionContext";
 import NovaMascot, { NovaAvatar } from "../ai/NovaMascot";
+import { NOVA_BUBBLES } from "../../utils/novaEmotionEngine";
 import AIMarkdown from "../ai/AIMarkdown";
 import ConversationSidebar from "../ai/ConversationSidebar";
 import MessageComposer from "../ai/MessageComposer";
@@ -53,7 +54,9 @@ export default function AIAssistant({
   const [copiedIdx, setCopiedIdx] = useState(null);
   const [ambiguousMatch, setAmbiguousMatch] = useState(null);
   const [novaOpen, setNovaOpen] = useState(false);
-  const [novaTransient, setNovaTransient] = useState(null); // "responding" | "success" | "error" | null
+  const [novaTransient, setNovaTransient] = useState(null); // "excited" | "happy" | "sad" | "surprised" | null
+  const [novaBubble, setNovaBubble] = useState(null);
+  const [isSleeping, setIsSleeping] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(() =>
     typeof window !== "undefined" ? window.innerWidth >= 1024 : true
   );
@@ -63,6 +66,7 @@ export default function AIAssistant({
   const feedRef = useRef(null);
   const isNearBottomRef = useRef(true);
   const actionsRef = useRef(null);
+  const inactivityTimerRef = useRef(null);
   const toast = useToast();
 
   const activeContext =
@@ -77,9 +81,56 @@ export default function AIAssistant({
   const novaState = useMemo(() => {
     if (loading) return "thinking";
     if (novaTransient) return novaTransient;
-    if (input.trim().length > 0) return "typing";
+    if (isSleeping) return "sleeping";
+    if (input.trim().length > 0) return "listening";
     return "idle";
-  }, [loading, novaTransient, input]);
+  }, [loading, novaTransient, isSleeping, input]);
+
+  // Greet user briefly when AI Assistant opens
+  useEffect(() => {
+    setNovaTransient("happy");
+    setNovaBubble(NOVA_BUBBLES.greet);
+    const t1 = window.setTimeout(() => setNovaTransient(null), 1600);
+    const t2 = window.setTimeout(() => setNovaBubble(null), 3200);
+    return () => {
+      window.clearTimeout(t1);
+      window.clearTimeout(t2);
+    };
+  }, [sessionId]);
+
+  // Sleepy on inactivity, wake up when user returns
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const INACTIVITY_MS = 35_000;
+
+    const resetInactivity = () => {
+      if (inactivityTimerRef.current) window.clearTimeout(inactivityTimerRef.current);
+      setIsSleeping((wasSleeping) => {
+        if (wasSleeping) {
+          setNovaTransient("happy");
+          setNovaBubble(NOVA_BUBBLES.wake);
+          window.setTimeout(() => setNovaTransient(null), 1500);
+          window.setTimeout(() => setNovaBubble(null), 2800);
+        }
+        return false;
+      });
+      if (!loading) {
+        inactivityTimerRef.current = window.setTimeout(() => {
+          setIsSleeping(true);
+          setNovaBubble(NOVA_BUBBLES.sleepy);
+        }, INACTIVITY_MS);
+      }
+    };
+
+    resetInactivity();
+    window.addEventListener("pointerdown", resetInactivity, { passive: true });
+    window.addEventListener("keydown", resetInactivity, { passive: true });
+    return () => {
+      if (inactivityTimerRef.current) window.clearTimeout(inactivityTimerRef.current);
+      window.removeEventListener("pointerdown", resetInactivity);
+      window.removeEventListener("keydown", resetInactivity);
+    };
+  }, [loading]);
 
   // Load persisted conversation history for active session
   useEffect(() => {
@@ -165,13 +216,14 @@ export default function AIAssistant({
         setMessages((prev) => [...prev, { role: "user", content: question }]);
         setInput("");
       }
+      setIsSleeping(false);
+      setNovaTransient("excited");
+      setNovaBubble(NOVA_BUBBLES.thinking);
       setLoading(true);
-      setNovaTransient(null);
 
       try {
         const selectionPayload = toAISelectionPayload(activeContext);
         const res = await askAI(sessionId, question, selectionPayload);
-        setNovaTransient("responding");
         setMessages((prev) => [
           ...prev,
           {
@@ -181,12 +233,15 @@ export default function AIAssistant({
             references: Array.isArray(res.references) ? res.references : [],
           },
         ]);
-        window.setTimeout(() => setNovaTransient("success"), 450);
+        setNovaTransient("happy");
+        setNovaBubble(NOVA_BUBBLES.excited);
         window.setTimeout(() => setNovaTransient(null), 1800);
+        window.setTimeout(() => setNovaBubble(null), 2800);
       } catch (err) {
         const isUnconfigured = err.message?.includes("not configured");
         if (isUnconfigured) setAiUnavailable(true);
-        setNovaTransient("error");
+        setNovaTransient("sad");
+        setNovaBubble(null);
         toast.error(err.message || "AI request failed");
         setMessages((prev) => [
           ...prev,
@@ -310,10 +365,12 @@ export default function AIAssistant({
 
             <NovaMascot
               state={novaState}
+              speechBubble={novaBubble}
               repoName={repoName}
               open={novaOpen}
-              onToggle={() => setNovaOpen((v) => !v)}
-              onClose={() => setNovaOpen(false)}
+              onTogglePanel={() => setNovaOpen((v) => !v)}
+              onClosePanel={() => setNovaOpen(false)}
+              onDismissBubble={() => setNovaBubble(null)}
               onSelectPrompt={(q) => sendMessage(q)}
             />
 

@@ -1062,10 +1062,20 @@ body {
   z-index: 1;
 }
 
-/* ── NOVA Mascot lightweight state animations ─────────────────────────────── */
+/* ── NOVA 2.0 Mascot lightweight state animations ─────────────────────────── */
 @keyframes nova-float {
   0%, 100% { transform: translateY(0px); }
   50% { transform: translateY(-2.5px); }
+}
+
+@keyframes nova-bounce {
+  0%, 100% { transform: translateY(0px) scale(1); }
+  45% { transform: translateY(-4px) scale(1.03); }
+}
+
+@keyframes nova-breathe {
+  0%, 100% { transform: scale(1); opacity: 0.92; }
+  50% { transform: scale(1.03); opacity: 1; }
 }
 
 @keyframes nova-think-dot {
@@ -1078,9 +1088,15 @@ body {
   50% { transform: scaleY(1); }
 }
 
-.nova-float {
-  animation: nova-float 3.4s ease-in-out infinite;
+@keyframes nova-tear-drop {
+  0% { transform: translateY(0px); opacity: 0.95; }
+  80% { transform: translateY(7px); opacity: 0.85; }
+  100% { transform: translateY(9px); opacity: 0; }
 }
+
+.nova-float { animation: nova-float 3.4s ease-in-out infinite; }
+.nova-bounce { animation: nova-bounce 0.65s ease-in-out infinite; }
+.nova-breathe { animation: nova-breathe 3.6s ease-in-out infinite; }
 
 .nova-think-1 { animation: nova-think-dot 1.1s ease-in-out infinite; }
 .nova-think-2 { animation: nova-think-dot 1.1s ease-in-out 0.18s infinite; }
@@ -1090,14 +1106,21 @@ body {
 .nova-speak-2 { transform-origin: center; animation: nova-speak-bar 0.55s ease-in-out 0.14s infinite; }
 .nova-speak-3 { transform-origin: center; animation: nova-speak-bar 0.55s ease-in-out 0.28s infinite; }
 
+.nova-tear-1 { animation: nova-tear-drop 1.15s ease-in infinite; }
+.nova-tear-2 { animation: nova-tear-drop 1.15s ease-in 0.55s infinite; }
+
 @media (prefers-reduced-motion: reduce) {
   .nova-float,
+  .nova-bounce,
+  .nova-breathe,
   .nova-think-1,
   .nova-think-2,
   .nova-think-3,
   .nova-speak-1,
   .nova-speak-2,
-  .nova-speak-3 {
+  .nova-speak-3,
+  .nova-tear-1,
+  .nova-tear-2 {
     animation: none !important;
   }
 }
