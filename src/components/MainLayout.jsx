@@ -637,6 +637,8 @@ export default function MainLayout({
     repoSourceType,
     fileIndex,
     fileIndexLoading,
+    savedSessions,
+    onRestoreSession,
     selectedDir,
     onSelectDir: selectDir,
     onNavigate: navigate,

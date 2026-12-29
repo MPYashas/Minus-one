@@ -157,8 +157,14 @@ test("AIAssistant wires inline reference resolution to existing onOpenFile navig
     path.join(rootDir, "src/components/views/AIAssistant.jsx"),
     "utf8"
   );
+  const mdSource = fs.readFileSync(
+    path.join(rootDir, "src/components/ai/AIMarkdown.jsx"),
+    "utf8"
+  );
   assert.match(aiSource, /buildReferenceResolver/);
   assert.match(aiSource, /resolveSourceReference/);
-  assert.match(aiSource, /tokenizeTextWithReferences/);
+  assert.match(aiSource, /AIMarkdown/);
   assert.match(aiSource, /onOpenFile\?\.\(/);
+  assert.match(mdSource, /tokenizeTextWithReferences/);
+  assert.match(mdSource, /resolveSourceReference/);
 });

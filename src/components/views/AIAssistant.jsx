@@ -1,191 +1,47 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Sparkles, Send, AlertCircle, RotateCcw, Copy, Check, FileCode2, X } from "lucide-react";
-import { askAI, clearAIHistory, getAIHistory } from "../../api";
-import { Badge, Button, Card, PageHeader, Skeleton } from "../ui/Primitives";
+import {
+  AlertCircle,
+  Check,
+  Copy,
+  FileCode2,
+  FolderGit2,
+  MoreHorizontal,
+  PanelLeftOpen,
+  RefreshCw,
+  RotateCcw,
+  Sparkles,
+  X,
+} from "lucide-react";
+import { askAI, clearAIHistory, deleteSavedSession, getAIHistory } from "../../api";
+import { Badge, Skeleton } from "../ui/Primitives";
 import { InfoButton } from "../ui/ContextualHelp";
-import { CrossfadeIcon, HoldToConfirmButton, MaskReveal } from "../ui/MotionPrimitives";
 import { useToast } from "../ui/ToastProvider";
-import { useSuccessPulse } from "../../utils/motionSystem";
 import {
   buildReferenceResolver,
   resolveSourceReference,
-  tokenizeTextWithReferences,
 } from "../../utils/aiSourceReferences";
 import { toAISelectionPayload } from "../../utils/aiSelectionContext";
+import NovaMascot, { NovaAvatar } from "../ai/NovaMascot";
+import AIMarkdown from "../ai/AIMarkdown";
+import ConversationSidebar from "../ai/ConversationSidebar";
+import MessageComposer from "../ai/MessageComposer";
 
-const SAMPLE_QUESTIONS = [
-  "How is this project structured?",
-  "Which functions are most central to this codebase?",
-  "What are the main classes and what do they do?",
-  "Where are the entry points for this application?",
-  "Which files have the most dependencies?",
+const SUGGESTED_PROMPTS = [
+  "Explain this repository.",
+  "How does authentication work?",
+  "Find important dependencies.",
+  "Explain the execution flow.",
+  "Identify potential architectural issues.",
+  "Trace a function across files.",
 ];
-
-function ReferenceButton({ rawText, resolved, onRefClick, children }) {
-  const targetDesc =
-    resolved.status === "ambiguous"
-      ? `${resolved.candidates.length} matches in workspace`
-      : resolved.lineStart
-      ? `${resolved.path}:${resolved.lineStart}`
-      : resolved.path;
-
-  return (
-    <button
-      type="button"
-      onClick={() => onRefClick?.(rawText)}
-      title={`Open ${targetDesc}`}
-      className="mo-code inline cursor-pointer rounded-[6px] border border-[#232D3A] bg-[#11161D] px-1.5 py-0.5 text-[12px] font-medium text-[#E6EDF3] underline decoration-[#2EA09E]/65 underline-offset-2 transition-colors hover:border-[#2EA09E]/70 hover:bg-[#171E27] hover:text-[#2EA09E]"
-    >
-      {children}
-    </button>
-  );
-}
-
-function renderProseSegment(text, resolver, onRefClick, keyPrefix) {
-  const segments = tokenizeTextWithReferences(text, resolver);
-  return segments.map((seg, idx) =>
-    seg.type === "ref" ? (
-      <ReferenceButton
-        key={`${keyPrefix}-${idx}`}
-        rawText={seg.value}
-        resolved={seg.resolved}
-        onRefClick={onRefClick}
-      >
-        {seg.value}
-      </ReferenceButton>
-    ) : (
-      <React.Fragment key={`${keyPrefix}-${idx}`}>{seg.value}</React.Fragment>
-    )
-  );
-}
-
-function renderInline(text, resolver, onRefClick) {
-  const tokens = text.split(/(`[^`]+`|\*\*[^*]+\*\*|\[[^\]]+\]\([^)]+\))/g);
-  return tokens.map((tok, i) => {
-    if (tok.startsWith("`") && tok.endsWith("`") && tok.length >= 2) {
-      const inner = tok.slice(1, -1);
-      const resolved = resolveSourceReference(inner, resolver);
-      if (resolved) {
-        return (
-          <ReferenceButton key={i} rawText={inner} resolved={resolved} onRefClick={onRefClick}>
-            {inner}
-          </ReferenceButton>
-        );
-      }
-      return (
-        <code
-          key={i}
-          className="mo-code rounded-[6px] border border-[#232D3A] bg-[#11161D] px-1.5 py-0.5 text-[12px] font-medium text-[#E6EDF3]"
-        >
-          {inner}
-        </code>
-      );
-    }
-    if (tok.startsWith("**") && tok.endsWith("**") && tok.length >= 4) {
-      const inner = tok.slice(2, -2);
-      return (
-        <strong key={i} className="font-semibold text-[#E6EDF3]">
-          {renderProseSegment(inner, resolver, onRefClick, `b-${i}`)}
-        </strong>
-      );
-    }
-    if (tok.startsWith("[") && tok.endsWith(")")) {
-      const linkMatch = tok.match(/^\[([^\]]+)\]\(([^)]+)\)$/);
-      if (linkMatch) {
-        const [, label, target] = linkMatch;
-        const resolved =
-          resolveSourceReference(target, resolver) || resolveSourceReference(label, resolver);
-        if (resolved) {
-          return (
-            <ReferenceButton
-              key={i}
-              rawText={resolveSourceReference(target, resolver) ? target : label}
-              resolved={resolved}
-              onRefClick={onRefClick}
-            >
-              {label}
-            </ReferenceButton>
-          );
-        }
-      }
-    }
-    return (
-      <React.Fragment key={i}>
-        {renderProseSegment(tok, resolver, onRefClick, `p-${i}`)}
-      </React.Fragment>
-    );
-  });
-}
-
-function renderMarkdown(text, resolver, onRefClick) {
-  if (!text) return null;
-  const parts = [];
-  const lines = text.split("\n");
-  let codeBlock = false;
-  let codeLines = [];
-  let keyCount = 0;
-
-  const flush = () => {
-    if (codeLines.length) {
-      parts.push(
-        <pre
-          key={keyCount++}
-          className="mo-code my-2.5 overflow-x-auto rounded-[10px] border border-[#232D3A] bg-[#0B0F14] px-3.5 py-3 text-xs leading-relaxed text-[#E6EDF3]"
-        >
-          {codeLines.join("\n")}
-        </pre>
-      );
-      codeLines = [];
-    }
-  };
-
-  for (const line of lines) {
-    if (line.startsWith("```")) {
-      if (codeBlock) {
-        flush();
-        codeBlock = false;
-      } else {
-        codeBlock = true;
-      }
-      continue;
-    }
-    if (codeBlock) {
-      codeLines.push(line);
-      continue;
-    }
-    if (line.startsWith("- ") || line.startsWith("* ")) {
-      parts.push(
-        <div key={keyCount++} className="ml-3 flex gap-2 py-0.5 text-[13px] leading-relaxed text-[#8B949E]">
-          <span className="mt-2 h-1 w-1 shrink-0 rounded-full bg-[#E6EDF3]" />
-          <span>{renderInline(line.slice(2), resolver, onRefClick)}</span>
-        </div>
-      );
-    } else if (line.startsWith("### ") || line.startsWith("## ") || line.startsWith("# ")) {
-      const clean = line.replace(/^#{1,3}\s+/, "");
-      parts.push(
-        <div key={keyCount++} className="mt-2.5 mb-1 text-sm font-bold text-[#E6EDF3]">
-          {renderInline(clean, resolver, onRefClick)}
-        </div>
-      );
-    } else if (line.trim() === "") {
-      parts.push(<div key={keyCount++} className="h-2" />);
-    } else {
-      parts.push(
-        <p key={keyCount++} className="text-[13px] leading-relaxed text-[#8B949E]">
-          {renderInline(line, resolver, onRefClick)}
-        </p>
-      );
-    }
-  }
-  if (codeBlock) flush();
-
-  return <div className="space-y-1">{parts}</div>;
-}
 
 export default function AIAssistant({
   sessionId,
   data,
   fileIndex,
+  repoName = "",
+  savedSessions = [],
+  onRestoreSession,
   onOpenFile,
   preloadedContext = null,
   onClearPreloadedContext,
@@ -196,9 +52,18 @@ export default function AIAssistant({
   const [aiUnavailable, setAiUnavailable] = useState(false);
   const [copiedIdx, setCopiedIdx] = useState(null);
   const [ambiguousMatch, setAmbiguousMatch] = useState(null);
-  const messagesEndRef = useRef(null);
+  const [novaOpen, setNovaOpen] = useState(false);
+  const [novaTransient, setNovaTransient] = useState(null); // "responding" | "success" | "error" | null
+  const [sidebarOpen, setSidebarOpen] = useState(() =>
+    typeof window !== "undefined" ? window.innerWidth >= 1024 : true
+  );
+  const [actionsOpen, setActionsOpen] = useState(false);
+  const [customTitles, setCustomTitles] = useState({});
+
+  const feedRef = useRef(null);
+  const isNearBottomRef = useRef(true);
+  const actionsRef = useRef(null);
   const toast = useToast();
-  const { pulsing: answerPulse, trigger: triggerAnswerPulse } = useSuccessPulse(550);
 
   const activeContext =
     preloadedContext && preloadedContext.sessionId === sessionId ? preloadedContext : null;
@@ -208,9 +73,66 @@ export default function AIAssistant({
     [sessionId, fileIndex, data]
   );
 
+  // Derive NOVA mascot state from live interaction
+  const novaState = useMemo(() => {
+    if (loading) return "thinking";
+    if (novaTransient) return novaTransient;
+    if (input.trim().length > 0) return "typing";
+    return "idle";
+  }, [loading, novaTransient, input]);
+
+  // Load persisted conversation history for active session
   useEffect(() => {
+    let cancelled = false;
+    setMessages([]);
     setAmbiguousMatch(null);
+    setNovaTransient(null);
+    if (!sessionId) return;
+
+    getAIHistory(sessionId)
+      .then((res) => {
+        if (cancelled) return;
+        const turns = Array.isArray(res?.history) ? res.history : [];
+        if (turns.length > 0) {
+          setMessages(
+            turns.map((t) => ({
+              role: t.role === "assistant" ? "ai" : t.role,
+              content: t.content,
+            }))
+          );
+        }
+      })
+      .catch(() => {});
+
+    return () => {
+      cancelled = true;
+    };
   }, [sessionId]);
+
+  // Close actions menu on outside click
+  useEffect(() => {
+    const onDocClick = (e) => {
+      if (actionsRef.current && !actionsRef.current.contains(e.target)) {
+        setActionsOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", onDocClick);
+    return () => document.removeEventListener("mousedown", onDocClick);
+  }, []);
+
+  // Intelligent scroll: only follow bottom if user hasn't intentionally scrolled up
+  const handleFeedScroll = useCallback(() => {
+    const el = feedRef.current;
+    if (!el) return;
+    const distance = el.scrollHeight - el.scrollTop - el.clientHeight;
+    isNearBottomRef.current = distance < 96;
+  }, []);
+
+  useEffect(() => {
+    const el = feedRef.current;
+    if (!el || !isNearBottomRef.current) return;
+    el.scrollTo({ top: el.scrollHeight, behavior: "smooth" });
+  }, [messages, loading]);
 
   const handleReferenceClick = useCallback(
     (rawRef) => {
@@ -233,62 +155,73 @@ export default function AIAssistant({
     [referenceResolver, sessionId, onOpenFile, toast]
   );
 
-  useEffect(() => {
-    let cancelled = false;
-    if (!sessionId) return;
-    getAIHistory(sessionId)
-      .then((res) => {
-        if (cancelled) return;
-        const turns = Array.isArray(res?.history) ? res.history : [];
-        if (turns.length > 0) {
-          setMessages(
-            turns.map((t) => ({
-              role: t.role === "assistant" ? "ai" : t.role,
-              content: t.content,
-            }))
-          );
+  const sendMessage = useCallback(
+    async (text, { skipUserAppend = false } = {}) => {
+      const question = String(text || "").trim();
+      if (!question || loading) return;
+
+      isNearBottomRef.current = true;
+      if (!skipUserAppend) {
+        setMessages((prev) => [...prev, { role: "user", content: question }]);
+        setInput("");
+      }
+      setLoading(true);
+      setNovaTransient(null);
+
+      try {
+        const selectionPayload = toAISelectionPayload(activeContext);
+        const res = await askAI(sessionId, question, selectionPayload);
+        setNovaTransient("responding");
+        setMessages((prev) => [
+          ...prev,
+          {
+            role: "ai",
+            content: res.answer,
+            model: res.model,
+            references: Array.isArray(res.references) ? res.references : [],
+          },
+        ]);
+        window.setTimeout(() => setNovaTransient("success"), 450);
+        window.setTimeout(() => setNovaTransient(null), 1800);
+      } catch (err) {
+        const isUnconfigured = err.message?.includes("not configured");
+        if (isUnconfigured) setAiUnavailable(true);
+        setNovaTransient("error");
+        toast.error(err.message || "AI request failed");
+        setMessages((prev) => [
+          ...prev,
+          { role: "error", content: err.message, retryQuestion: question },
+        ]);
+        window.setTimeout(() => setNovaTransient(null), 2600);
+      } finally {
+        setLoading(false);
+      }
+    },
+    [loading, activeContext, sessionId, toast]
+  );
+
+  const handleClearConversation = useCallback(() => {
+    setMessages([]);
+    setAmbiguousMatch(null);
+    setActionsOpen(false);
+    clearAIHistory(sessionId).catch(() => {});
+    toast.info("Started a fresh conversation");
+  }, [sessionId, toast]);
+
+  const handleRegenerate = useCallback(
+    (msgIndex) => {
+      if (loading) return;
+      for (let i = msgIndex - 1; i >= 0; i -= 1) {
+        if (messages[i]?.role === "user") {
+          const promptText = messages[i].content;
+          setMessages((prev) => prev.slice(0, msgIndex));
+          sendMessage(promptText, { skipUserAppend: true });
+          return;
         }
-      })
-      .catch(() => {});
-    return () => {
-      cancelled = true;
-    };
-  }, [sessionId]);
-
-  useEffect(() => {
-    messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
-  }, [messages, loading]);
-
-  const sendMessage = async (text) => {
-    const question = text.trim();
-    if (!question || loading) return;
-
-    setMessages((prev) => [...prev, { role: "user", content: question }]);
-    setInput("");
-    setLoading(true);
-
-    try {
-      const selectionPayload = toAISelectionPayload(activeContext);
-      const res = await askAI(sessionId, question, selectionPayload);
-      setMessages((prev) => [
-        ...prev,
-        {
-          role: "ai",
-          content: res.answer,
-          model: res.model,
-          references: Array.isArray(res.references) ? res.references : [],
-        },
-      ]);
-      triggerAnswerPulse();
-    } catch (err) {
-      const isUnconfigured = err.message?.includes("not configured");
-      if (isUnconfigured) setAiUnavailable(true);
-      toast.error(err.message || "AI request failed");
-      setMessages((prev) => [...prev, { role: "error", content: err.message }]);
-    } finally {
-      setLoading(false);
-    }
-  };
+      }
+    },
+    [loading, messages, sendMessage]
+  );
 
   const copyAnswer = async (text, idx) => {
     try {
@@ -301,72 +234,205 @@ export default function AIAssistant({
     }
   };
 
-  const canSend = input.trim().length > 0 && !loading;
+  const firstUserMsg = messages.find((m) => m.role === "user")?.content;
+  const activeTitle = firstUserMsg
+    ? firstUserMsg.slice(0, 44) + (firstUserMsg.length > 44 ? "…" : "")
+    : "";
+
+  const engineLabel = aiUnavailable
+    ? "Unconfigured"
+    : loading
+    ? "Thinking…"
+    : "Ready";
 
   return (
-    <div className="mo-view-enter flex h-full flex-col overflow-hidden bg-transparent px-5 py-6 sm:px-8">
-      <div className="mx-auto flex min-h-0 w-full max-w-5xl flex-1 flex-col">
-        <PageHeader
-          icon={Sparkles}
-          title="AI Assistant"
-          helpId="ai-feature"
-          subtitle="Ask architectural or symbol-level questions grounded strictly in static analysis telemetry."
-          actions={
-            messages.length > 0 && (
-              <div className="flex items-center gap-1.5">
-                <InfoButton helpId="action-clear-ai" />
-                <HoldToConfirmButton
-                  icon={RotateCcw}
-                  label="Hold to Clear Chat"
-                  holdingLabel="Clearing…"
-                  confirmedLabel="Cleared"
-                  holdDurationMs={750}
-                  onConfirm={() => {
-                    setMessages([]);
-                    clearAIHistory(sessionId).catch(() => {});
-                    toast.info("Conversation cleared");
-                  }}
-                />
-              </div>
-            )
-          }
+    <div className="mo-view-enter relative flex h-full min-h-0 overflow-hidden bg-[#0B0F14]">
+      {/* Desktop / Mobile Collapsible Conversation Sidebar */}
+      {sidebarOpen && (
+        <div
+          className="fixed inset-0 z-30 bg-[#0B0F14]/70 lg:hidden"
+          onClick={() => setSidebarOpen(false)}
+          aria-hidden="true"
         />
+      )}
+      <div
+        className={`${
+          sidebarOpen ? "fixed inset-y-0 left-0 z-40 flex lg:static lg:z-auto" : "hidden"
+        } h-full`}
+      >
+        <ConversationSidebar
+          open={sidebarOpen}
+          sessionId={sessionId}
+          repoName={repoName}
+          savedSessions={savedSessions}
+          activeTitle={activeTitle}
+          customTitles={customTitles}
+          messageCount={messages.length}
+          onNewConversation={handleClearConversation}
+          onSelectSession={(targetSid) => {
+            onRestoreSession?.(targetSid);
+            if (typeof window !== "undefined" && window.innerWidth < 1024) {
+              setSidebarOpen(false);
+            }
+          }}
+          onRenameSession={(sid, title) =>
+            setCustomTitles((prev) => ({ ...prev, [sid]: title }))
+          }
+          onDeleteSession={(sid, isCurr) => {
+            if (isCurr) {
+              handleClearConversation();
+            } else {
+              deleteSavedSession(sid)
+                .then(() => toast.success("Saved session deleted"))
+                .catch((err) => toast.error(err.message || "Failed to delete session"));
+            }
+          }}
+          onClose={() => setSidebarOpen(false)}
+        />
+      </div>
+
+      {/* Main Conversational Column */}
+      <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
+        {/* Conversation Header */}
+        <header className="flex shrink-0 items-center justify-between gap-3 border-b border-[#1C242E] bg-[#0B0F14]/95 px-4 py-2.5 sm:px-6">
+          <div className="flex min-w-0 items-center gap-2.5">
+            {!sidebarOpen && (
+              <button
+                type="button"
+                onClick={() => setSidebarOpen(true)}
+                className="cursor-pointer rounded-[8px] border border-[#232D3A] bg-[#11161D] p-1.5 text-[#8B949E] transition-colors hover:border-[#2EA09E]/60 hover:text-[#E6EDF3]"
+                title="Open conversation history"
+                aria-label="Open conversation history"
+              >
+                <PanelLeftOpen className="h-4 w-4" />
+              </button>
+            )}
+
+            <NovaMascot
+              state={novaState}
+              repoName={repoName}
+              open={novaOpen}
+              onToggle={() => setNovaOpen((v) => !v)}
+              onClose={() => setNovaOpen(false)}
+              onSelectPrompt={(q) => sendMessage(q)}
+            />
+
+            <div className="min-w-0">
+              <div className="flex items-center gap-2">
+                <h1 className="truncate text-sm font-bold text-[#E6EDF3]">
+                  AI Assistant
+                </h1>
+                <InfoButton helpId="ai-feature" size="sm" />
+                <Badge tone={aiUnavailable ? "amber" : loading ? "sky" : "emerald"}>
+                  {engineLabel}
+                </Badge>
+              </div>
+              <div className="mt-0.5 flex flex-wrap items-center gap-2 text-[11px] text-[#6E7681]">
+                {repoName && (
+                  <span className="inline-flex items-center gap-1 truncate text-[#8B949E]">
+                    <FolderGit2 className="h-3 w-3 shrink-0 text-[#2EA09E]" />
+                    <span className="truncate">{repoName}</span>
+                  </span>
+                )}
+                {activeContext && (
+                  <span className="hidden items-center gap-1 text-[#2EA09E] sm:inline-flex">
+                    <span>·</span>
+                    <span className="mo-code truncate">{activeContext.elementName}</span>
+                  </span>
+                )}
+              </div>
+            </div>
+          </div>
+
+          <div className="relative flex shrink-0 items-center gap-1.5" ref={actionsRef}>
+            <button
+              type="button"
+              onClick={() => setActionsOpen((v) => !v)}
+              className="cursor-pointer rounded-[8px] border border-[#232D3A] bg-[#11161D] p-1.5 text-[#8B949E] transition-colors hover:border-[#2EA09E]/60 hover:text-[#E6EDF3]"
+              aria-label="Conversation actions"
+              aria-expanded={actionsOpen}
+              title="Conversation actions"
+            >
+              <MoreHorizontal className="h-4 w-4" />
+            </button>
+
+            {actionsOpen && (
+              <div
+                role="menu"
+                className="mo-view-enter absolute top-full right-0 z-30 mt-1.5 w-48 rounded-[10px] border border-[#232D3A] bg-[#11161D] p-1.5 shadow-2xl"
+              >
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={handleClearConversation}
+                  className="flex w-full cursor-pointer items-center gap-2 rounded-[7px] px-2.5 py-1.5 text-left text-xs text-[#E6EDF3] hover:bg-[#171E27]"
+                >
+                  <RotateCcw className="h-3.5 w-3.5 text-[#2EA09E]" />
+                  <span>New Conversation</span>
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setActionsOpen(false);
+                    setSidebarOpen((v) => !v);
+                  }}
+                  className="flex w-full cursor-pointer items-center gap-2 rounded-[7px] px-2.5 py-1.5 text-left text-xs text-[#8B949E] hover:bg-[#171E27] hover:text-[#E6EDF3]"
+                >
+                  <PanelLeftOpen className="h-3.5 w-3.5" />
+                  <span>{sidebarOpen ? "Hide History" : "Show History"}</span>
+                </button>
+              </div>
+            )}
+          </div>
+        </header>
 
         {aiUnavailable && (
-          <div className="mb-4 rounded-[12px] bg-[#11161D] p-4 text-xs text-[#E6EDF3]">
-            <div className="font-bold">AI assistant is not configured</div>
-            <p className="mt-1 text-[#8B949E]">
-              Set <code className="mo-code font-semibold">GEMINI_API_KEY</code> or{" "}
-              <code className="mo-code font-semibold">OPENAI_API_KEY</code> in{" "}
-              <code className="mo-code font-semibold">.env</code> and restart the backend.
-            </p>
+          <div className="mx-auto mt-3 w-full max-w-3xl px-4 sm:px-6">
+            <div className="rounded-[10px] border border-[#232D3A] bg-[#11161D] px-4 py-3 text-xs text-[#E6EDF3]">
+              <div className="font-semibold">AI assistant is not configured</div>
+              <p className="mt-1 text-[#8B949E]">
+                Set <code className="mo-code font-semibold">GEMINI_API_KEY</code> or{" "}
+                <code className="mo-code font-semibold">OPENAI_API_KEY</code> in{" "}
+                <code className="mo-code font-semibold">.env</code> and restart the backend.
+              </p>
+            </div>
           </div>
         )}
 
-        <Card pulseSuccess={answerPulse} className="flex min-h-0 flex-1 flex-col overflow-hidden">
-          {/* Message Feed */}
-          <div className="flex-1 space-y-4 overflow-y-auto p-5 sm:p-6">
-            {messages.length === 0 && !aiUnavailable && (
-              <div className="flex h-full flex-col items-center justify-center py-10 text-center">
-                <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-[12px] bg-[#0B0F14] text-[#E6EDF3]">
-                  <Sparkles className="h-5 w-5" />
-                </div>
-                <h3 className="text-sm font-bold text-[#E6EDF3]">
-                  Explore your codebase conversationally
-                </h3>
-                <p className="mt-1 max-w-md text-xs leading-relaxed text-[#8B949E]">
-                  Ask about architecture, entry points, class hierarchies, or key modules. Choose a starter prompt below or type your own.
+        {/* Main Message Feed */}
+        <div
+          ref={feedRef}
+          onScroll={handleFeedScroll}
+          className="flex-1 overflow-y-auto px-4 py-6 sm:px-6"
+        >
+          <div className="mx-auto max-w-3xl space-y-6">
+            {messages.length === 0 && !loading && (
+              <div className="flex flex-col items-center justify-center py-10 text-center sm:py-16">
+                <NovaAvatar state={novaState} size={52} className="mb-4" />
+                <h2 className="text-xl font-bold tracking-tight text-[#E6EDF3] sm:text-2xl">
+                  Your codebase. Understood.
+                </h2>
+                <p className="mt-2 max-w-lg text-[13.5px] leading-relaxed text-[#8B949E]">
+                  Explore architecture, trace dependencies, understand execution flows and ask anything about{" "}
+                  {repoName ? (
+                    <span className="font-medium text-[#E6EDF3]">{repoName}</span>
+                  ) : (
+                    "your repository"
+                  )}
+                  .
                 </p>
 
-                <div className="mo-stagger mt-5 flex max-w-2xl flex-wrap justify-center gap-2">
-                  {SAMPLE_QUESTIONS.map((q) => (
+                <div className="mt-7 grid w-full max-w-2xl grid-cols-1 gap-2 sm:grid-cols-2">
+                  {SUGGESTED_PROMPTS.map((q) => (
                     <button
                       key={q}
                       type="button"
                       onClick={() => sendMessage(q)}
-                      className="cursor-pointer rounded-[10px] bg-[#0B0F14] px-3.5 py-2 text-xs font-medium text-[#8B949E] transition-all hover:-translate-y-0.5 hover:bg-[#171E27] hover:text-[#E6EDF3]"
+                      className="group flex cursor-pointer items-center justify-between gap-2 rounded-[10px] border border-[#232D3A] bg-[#11161D]/80 px-3.5 py-2.5 text-left text-[12.5px] font-medium text-[#C9D1D9] transition-all hover:border-[#2EA09E]/60 hover:bg-[#171E27] hover:text-[#E6EDF3]"
                     >
-                      {q}
+                      <span className="truncate">{q}</span>
+                      <Sparkles className="h-3.5 w-3.5 shrink-0 text-[#6E7681] transition-colors group-hover:text-[#2EA09E]" />
                     </button>
                   ))}
                 </div>
@@ -376,42 +442,59 @@ export default function AIAssistant({
             {messages.map((msg, i) => {
               if (msg.role === "user") {
                 return (
-                  <div key={i} className="mo-view-enter flex flex-col items-end">
-                    <span className="mb-1 text-[10.5px] font-semibold tracking-wider text-[#6E7681] uppercase">
-                      You
-                    </span>
-                    <div className="max-w-[80%] rounded-[12px] rounded-br-[4px] bg-[#171E27] px-4 py-3 text-[13px] leading-relaxed text-[#E6EDF3]">
+                  <div key={i} className="mo-view-enter flex justify-end">
+                    <div className="max-w-[80%] rounded-[14px] rounded-br-[4px] border border-[#232D3A] bg-[#171E27] px-4 py-2.5 text-[13.5px] leading-relaxed text-[#E6EDF3]">
                       {msg.content}
                     </div>
                   </div>
                 );
               }
+
               if (msg.role === "error") {
                 return (
-                  <div key={i} className="mo-view-enter flex flex-col items-start">
-                    <span className="mb-1 text-[10.5px] font-semibold tracking-wider text-[#8B949E] uppercase">
-                      Error
-                    </span>
-                    <div className="flex max-w-[85%] items-start gap-2 rounded-[12px] bg-[#171E27] px-4 py-3 text-xs text-[#E6EDF3]">
-                      <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-[#8B949E]" />
-                      <span>{msg.content}</span>
+                  <div key={i} className="mo-view-enter flex items-start gap-3">
+                    <NovaAvatar state="error" size={28} className="mt-0.5" />
+                    <div className="flex-1 rounded-[10px] border border-[#C98B83]/35 bg-[#11161D] px-4 py-3 text-xs text-[#E6EDF3]">
+                      <div className="flex items-start gap-2">
+                        <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-[#E09B6B]" />
+                        <span className="leading-relaxed text-[#C9D1D9]">{msg.content}</span>
+                      </div>
+                      {msg.retryQuestion && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setMessages((prev) => prev.filter((_, idx) => idx !== i));
+                            sendMessage(msg.retryQuestion, { skipUserAppend: true });
+                          }}
+                          className="mt-2.5 inline-flex cursor-pointer items-center gap-1.5 rounded-[7px] border border-[#232D3A] bg-[#0B0F14] px-2.5 py-1 text-[11px] font-medium text-[#E6EDF3] hover:border-[#2EA09E]/60 hover:text-[#2EA09E]"
+                        >
+                          <RefreshCw className="h-3 w-3" />
+                          Retry
+                        </button>
+                      )}
                     </div>
                   </div>
                 );
               }
+
               return (
-                <div key={i} className="mo-view-enter flex flex-col items-start">
-                  <div className="mb-1 flex items-center gap-2">
-                    <span className="text-[10.5px] font-semibold tracking-wider text-[#6E7681] uppercase">
-                      Minus One AI
-                    </span>
-                    {msg.model && <Badge tone="neutral">{msg.model}</Badge>}
-                  </div>
-                  <MaskReveal className="group relative max-w-[88%] rounded-[12px] rounded-bl-[4px] bg-[#0B0F14] px-4 py-3.5 pr-10">
-                    {renderMarkdown(msg.content, referenceResolver, handleReferenceClick)}
+                <div key={i} className="mo-view-enter group flex items-start gap-3.5">
+                  <NovaAvatar state="idle" size={28} className="mt-0.5" />
+                  <div className="min-w-0 flex-1 space-y-2.5">
+                    <div className="flex items-center gap-2">
+                      <span className="text-[11.5px] font-semibold text-[#E6EDF3]">NOVA</span>
+                      {msg.model && <Badge tone="neutral">{msg.model}</Badge>}
+                    </div>
+
+                    <AIMarkdown
+                      content={msg.content}
+                      resolver={referenceResolver}
+                      onRefClick={handleReferenceClick}
+                    />
+
                     {msg.references?.length > 0 && (
-                      <div className="mt-3 border-t border-[#1C242E] pt-2.5">
-                        <div className="mb-1.5 text-[10px] font-bold tracking-wider text-[#6E7681] uppercase">
+                      <div className="pt-1.5">
+                        <div className="mb-1.5 text-[10px] font-semibold tracking-wider text-[#6E7681] uppercase">
                           Retrieved Source References
                         </div>
                         <div className="flex flex-wrap gap-1.5">
@@ -428,7 +511,7 @@ export default function AIAssistant({
                                 onOpenFile?.(check.path, ref.line_start, ref.line_end);
                               }}
                               title={ref.reason || `Open ${ref.file}:${ref.line_start}`}
-                              className="mo-code inline-flex cursor-pointer items-center gap-1.5 rounded-[8px] bg-[#11161D] px-2.5 py-1 text-[11px] font-medium text-[#8B949E] transition-colors hover:bg-[#171E27] hover:text-[#E6EDF3]"
+                              className="mo-code inline-flex cursor-pointer items-center gap-1.5 rounded-[8px] border border-[#232D3A] bg-[#11161D] px-2.5 py-1 text-[11px] font-medium text-[#8B949E] transition-colors hover:border-[#2EA09E]/60 hover:bg-[#171E27] hover:text-[#E6EDF3]"
                             >
                               <FileCode2 className="h-3 w-3 shrink-0 text-[#2EA09E]" />
                               <span className="max-w-[200px] truncate">{ref.file}</span>
@@ -441,47 +524,70 @@ export default function AIAssistant({
                         </div>
                       </div>
                     )}
-                    <button
-                      type="button"
-                      onClick={() => copyAnswer(msg.content, i)}
-                      className="absolute top-2.5 right-2.5 cursor-pointer rounded-[8px] p-1.5 text-[#6E7681] opacity-75 transition-all hover:bg-[#171E27] hover:text-[#E6EDF3] hover:opacity-100"
-                      title="Copy response"
-                      aria-label="Copy response"
-                    >
-                      <CrossfadeIcon stateKey={copiedIdx === i ? "copied" : "copy"}>
+
+                    <div className="flex items-center gap-1 pt-0.5 opacity-80 transition-opacity group-hover:opacity-100">
+                      <button
+                        type="button"
+                        onClick={() => copyAnswer(msg.content, i)}
+                        className="inline-flex cursor-pointer items-center gap-1 rounded-[7px] px-2 py-1 text-[11px] text-[#6E7681] transition-colors hover:bg-[#11161D] hover:text-[#E6EDF3]"
+                        title="Copy response"
+                        aria-label="Copy response"
+                      >
                         {copiedIdx === i ? (
-                          <Check className="h-3.5 w-3.5 text-[#2EA09E]" />
+                          <>
+                            <Check className="h-3 w-3 text-[#2EA09E]" />
+                            <span className="text-[#2EA09E]">Copied</span>
+                          </>
                         ) : (
-                          <Copy className="h-3.5 w-3.5" />
+                          <>
+                            <Copy className="h-3 w-3" />
+                            <span>Copy</span>
+                          </>
                         )}
-                      </CrossfadeIcon>
-                    </button>
-                  </MaskReveal>
+                      </button>
+
+                      <button
+                        type="button"
+                        disabled={loading}
+                        onClick={() => handleRegenerate(i)}
+                        className="inline-flex cursor-pointer items-center gap-1 rounded-[7px] px-2 py-1 text-[11px] text-[#6E7681] transition-colors hover:bg-[#11161D] hover:text-[#E6EDF3] disabled:cursor-not-allowed disabled:opacity-40"
+                        title="Regenerate response"
+                        aria-label="Regenerate response"
+                      >
+                        <RefreshCw className="h-3 w-3" />
+                        <span>Regenerate</span>
+                      </button>
+                    </div>
+                  </div>
                 </div>
               );
             })}
 
             {loading && (
-              <div className="flex flex-col items-start">
-                <span className="mb-1 text-[10.5px] font-semibold tracking-wider text-[#6E7681] uppercase">
-                  Minus One AI
-                </span>
-                <div className="w-72 space-y-2 rounded-[12px] border border-[#232D3A] bg-[#0B0F14]/85 p-4">
+              <div className="flex items-start gap-3.5" aria-live="polite">
+                <NovaAvatar state="thinking" size={28} className="mt-0.5" />
+                <div className="flex-1 space-y-2.5 pt-1">
+                  <div className="flex items-center gap-2 text-[11.5px] font-semibold text-[#8B949E]">
+                    <span>NOVA is analyzing</span>
+                    <span className="text-[#6EA8C7]">···</span>
+                  </div>
                   <Skeleton className="h-3 w-4/5" />
                   <Skeleton className="h-3 w-full" />
-                  <Skeleton className="h-3 w-3/5" />
+                  <Skeleton className="h-3 w-2/3" />
                 </div>
               </div>
             )}
-
-            <div ref={messagesEndRef} />
           </div>
+        </div>
 
-          {ambiguousMatch && (
-            <div className="border-t border-[#232D3A] bg-[#11161D] px-4 py-2.5 sm:px-5">
+        {/* Ambiguous Symbol Disambiguation Bar */}
+        {ambiguousMatch && (
+          <div className="border-t border-[#232D3A] bg-[#11161D] px-4 py-2.5 sm:px-6">
+            <div className="mx-auto max-w-3xl">
               <div className="mb-1.5 flex items-center justify-between gap-2 text-[11px] font-semibold text-[#E6EDF3]">
                 <span>
-                  Multiple matches for <code className="mo-code text-[#2EA09E]">{ambiguousMatch.label}</code> — select target:
+                  Multiple matches for{" "}
+                  <code className="mo-code text-[#2EA09E]">{ambiguousMatch.label}</code> — select target:
                 </span>
                 <button
                   type="button"
@@ -510,84 +616,19 @@ export default function AIAssistant({
                 ))}
               </div>
             </div>
-          )}
-
-          {activeContext && (
-            <div className="border-t border-[#2EA09E]/35 bg-[#11161D]/90 px-4 py-2.5 sm:px-5">
-              <div className="flex items-start justify-between gap-3">
-                <div className="min-w-0 flex-1 space-y-1">
-                  <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
-                    <Sparkles className="h-3.5 w-3.5 shrink-0 text-[#2EA09E]" />
-                    <span className="font-semibold text-[#E6EDF3]">Preloaded Context</span>
-                    <Badge tone="ui">{activeContext.elementType}</Badge>
-                    <Badge tone="neutral">{activeContext.viewLabel}</Badge>
-                    {activeContext.repositoryName && (
-                      <span className="text-[#8B949E]">
-                        Repo: <strong className="font-medium text-[#E6EDF3]">{activeContext.repositoryName}</strong>
-                      </span>
-                    )}
-                  </div>
-                  <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs">
-                    <span className="mo-code font-semibold text-[#2EA09E]">
-                      {activeContext.elementName}
-                    </span>
-                    {activeContext.filePath && (
-                      <span className="mo-code truncate text-[11px] text-[#8B949E]">
-                        {activeContext.filePath}
-                        {activeContext.lineStart != null
-                          ? `:${activeContext.lineStart}${
-                              activeContext.lineEnd && activeContext.lineEnd !== activeContext.lineStart
-                                ? `-${activeContext.lineEnd}`
-                                : ""
-                            }`
-                          : ""}
-                      </span>
-                    )}
-                  </div>
-                </div>
-                {onClearPreloadedContext && (
-                  <button
-                    type="button"
-                    onClick={onClearPreloadedContext}
-                    className="cursor-pointer rounded p-1 text-[#6E7681] transition-colors hover:bg-[#171E27] hover:text-[#E6EDF3]"
-                    title="Clear preloaded element context"
-                    aria-label="Clear preloaded element context"
-                  >
-                    <X className="h-3.5 w-3.5" />
-                  </button>
-                )}
-              </div>
-            </div>
-          )}
-
-          {/* Input Bar */}
-          <div className="flex items-end gap-2.5 border-t border-[#232D3A]/70 bg-[#0B0F14]/60 px-4 py-3.5 sm:px-5">
-            <textarea
-              value={input}
-              onChange={(e) => setInput(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter" && !e.shiftKey) {
-                  e.preventDefault();
-                  if (canSend) sendMessage(input);
-                }
-              }}
-              rows={1}
-              placeholder="Ask about this repository… (Enter to send, Shift+Enter for newline)"
-              className="max-h-32 min-h-[42px] flex-1 resize-none rounded-[10px] border border-[#232D3A] bg-[#11161D] px-3.5 py-2.5 text-xs text-[#E6EDF3] placeholder:text-[#6E7681] focus:border-[#8B949E]/65 focus:outline-none"
-            />
-            <Button
-              size="md"
-              variant="primary"
-              loading={loading}
-              loadingLabel="Thinking…"
-              disabled={!canSend}
-              onClick={() => sendMessage(input)}
-            >
-              <Send className="h-3.5 w-3.5" />
-              Send
-            </Button>
           </div>
-        </Card>
+        )}
+
+        {/* Message Composer */}
+        <MessageComposer
+          value={input}
+          onChange={setInput}
+          onSubmit={() => sendMessage(input)}
+          loading={loading}
+          repoName={repoName}
+          activeContext={activeContext}
+          onClearContext={onClearPreloadedContext}
+        />
       </div>
     </div>
   );
