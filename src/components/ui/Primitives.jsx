@@ -150,14 +150,14 @@ export function EmptyState({ icon: Icon, title, description, action }) {
 
 export function PageHeader({ icon: Icon, title, subtitle, actions, helpId, helpContext }) {
   return (
-    <div className="mb-6 flex flex-wrap items-start justify-between gap-4">
-      <div className="flex items-start gap-3.5">
+    <div className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+      <div className="flex min-w-0 flex-1 items-start gap-3.5">
         {Icon && (
           <div className="mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-[12px] bg-[#11161D] text-[#E6EDF3]">
             <Icon className="h-5 w-5" strokeWidth={1.8} />
           </div>
         )}
-        <div>
+        <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2">
             <h1 className="text-xl font-bold tracking-tight text-[#E6EDF3] sm:text-2xl">
               {title}
@@ -169,7 +169,7 @@ export function PageHeader({ icon: Icon, title, subtitle, actions, helpId, helpC
           )}
         </div>
       </div>
-      {actions && <div className="flex flex-wrap items-center gap-2.5">{actions}</div>}
+      {actions && <div className="flex shrink-0 items-center justify-end gap-2.5">{actions}</div>}
     </div>
   );
 }

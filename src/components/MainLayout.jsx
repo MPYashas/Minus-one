@@ -656,7 +656,7 @@ export default function MainLayout({
         isVisualView ? "bg-[#0B0F14]" : "bg-transparent"
       }`}
     >
-      {!isVisualView && <StaticDotBackground />}
+      {<StaticDotBackground />}
       {/* Mobile backdrop */}
       {sidebarOpen && (
         <div
@@ -667,7 +667,7 @@ export default function MainLayout({
 
       {/* Collapsible Sidebar */}
       <aside
-        className={`mo-glass-l1 fixed inset-y-0 left-0 z-50 flex flex-col border-r border-[#1C242E] transition-[width,transform] duration-300 ease-[cubic-bezier(0.34,1.25,0.64,1)] lg:static ${
+        className={`mo-sidebar-glass fixed inset-y-0 left-0 z-50 flex flex-col transition-[width,transform] duration-300 ease-[cubic-bezier(0.34,1.25,0.64,1)] lg:static ${
           sidebarOpen ? "translate-x-0 shadow-2xl" : "-translate-x-full lg:translate-x-0"
         } ${collapsed ? "w-[74px]" : "w-[250px]"}`}
       >

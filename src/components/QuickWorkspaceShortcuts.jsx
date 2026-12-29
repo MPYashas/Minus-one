@@ -7,81 +7,40 @@ import {
   Check,
   Loader2,
   X,
+  ChevronUp,
+  Layers,
 } from "lucide-react";
 import { useMotion } from "../utils/motionSystem";
 
-function MagneticShortcutButton({
+function DropupMenuItem({
   icon: Icon,
   label,
-  collapsed = false,
   active = false,
   disabled = false,
   onClick,
   title,
   testId,
 }) {
-  const btnRef = useRef(null);
-  const iconRef = useRef(null);
-  const { prefersReducedMotion, isCoarsePointer, intensity } = useMotion("workspace_shortcut");
-  const magneticEnabled =
-    !disabled && !prefersReducedMotion && !isCoarsePointer && intensity !== "minimal";
-
-  const handleMouseMove = useCallback(
-    (e) => {
-      if (!magneticEnabled || !btnRef.current) return;
-      const rect = btnRef.current.getBoundingClientRect();
-      if (!rect.width || !rect.height) return;
-      const cx = rect.left + rect.width / 2;
-      const cy = rect.top + rect.height / 2;
-      const rawDx = (e.clientX - cx) * 0.16;
-      const rawDy = (e.clientY - cy) * 0.16;
-      const dx = Math.max(-4.5, Math.min(4.5, rawDx));
-      const dy = Math.max(-4.5, Math.min(4.5, rawDy));
-
-      btnRef.current.style.transform = `translate3d(${dx.toFixed(2)}px, ${dy.toFixed(2)}px, 0) scale(1.015)`;
-      if (iconRef.current) {
-        const idx = Math.max(-1.5, Math.min(1.5, dx * 0.35));
-        const idy = Math.max(-1.5, Math.min(1.5, dy * 0.35));
-        iconRef.current.style.transform = `translate3d(${idx.toFixed(2)}px, ${idy.toFixed(2)}px, 0)`;
-      }
-    },
-    [magneticEnabled]
-  );
-
-  const handleMouseLeave = useCallback(() => {
-    if (btnRef.current) btnRef.current.style.transform = "";
-    if (iconRef.current) iconRef.current.style.transform = "";
-  }, []);
-
   return (
     <button
-      ref={btnRef}
       type="button"
+      role="menuitem"
       disabled={disabled}
       onClick={onClick}
-      onMouseMove={magneticEnabled ? handleMouseMove : undefined}
-      onMouseLeave={magneticEnabled ? handleMouseLeave : undefined}
       title={title || label}
       data-testid={testId}
-      style={{
-        transition: "transform 220ms cubic-bezier(0.22, 1, 0.36, 1), background-color 150ms ease, border-color 150ms ease, color 150ms ease",
-      }}
-      className={`group flex w-full cursor-pointer items-center gap-2 rounded-[8px] border px-2.5 py-1.5 text-left text-[11.5px] font-medium focus-visible:ring-2 focus-visible:ring-[#2EA09E]/75 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-45 ${
-        collapsed ? "justify-center px-0" : ""
-      } ${
+      className={`group flex w-full cursor-pointer items-center gap-2.5 rounded-[8px] border px-2.5 py-2 text-left text-[12px] font-medium transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-[#2EA09E]/75 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-45 ${
         active
-          ? "border-[#2EA09E]/45 bg-[#2EA09E]/12 text-[#E6EDF3]"
-          : "border-[#232D3A]/80 bg-[#0B0F14]/55 text-[#8B949E] hover:border-[#2EA09E]/40 hover:bg-[#171E27]/80 hover:text-[#E6EDF3]"
+          ? "border-[#2EA09E]/45 bg-[#2EA09E]/15 text-[#E6EDF3]"
+          : "border-transparent bg-transparent text-[#C9D1D9] hover:border-white/[0.06] hover:bg-white/[0.05] hover:text-[#E6EDF3]"
       }`}
     >
-      <span
-        ref={iconRef}
-        style={{ transition: "transform 220ms cubic-bezier(0.22, 1, 0.36, 1)" }}
-        className="inline-flex shrink-0 items-center justify-center"
-      >
-        <Icon className={`h-3.5 w-3.5 ${active ? "text-[#2EA09E]" : "text-[#2EA09E]/85"}`} />
-      </span>
-      {!collapsed && <span className="truncate">{label}</span>}
+      <Icon
+        className={`h-3.5 w-3.5 shrink-0 transition-colors ${
+          active ? "text-[#2EA09E]" : "text-[#2EA09E]/80 group-hover:text-[#38B5B3]"
+        }`}
+      />
+      <span className="truncate">{label}</span>
     </button>
   );
 }
@@ -95,18 +54,46 @@ export default function QuickWorkspaceShortcuts({
   onRefreshSessions,
   onAnalyzeRepo,
 }) {
+  const [menuOpen, setMenuOpen] = useState(false);
   const [panelMode, setPanelMode] = useState(null); // null | "recent" | "open" | "switch"
   const wrapRef = useRef(null);
+  const triggerRef = useRef(null);
+  const closeTimerRef = useRef(null);
+  const openedAtRef = useRef(0);
+  const { isCoarsePointer, prefersReducedMotion } = useMotion("workspace_shortcut");
+
+  const clearCloseTimer = useCallback(() => {
+    if (closeTimerRef.current) {
+      window.clearTimeout(closeTimerRef.current);
+      closeTimerRef.current = null;
+    }
+  }, []);
+
+  useEffect(() => () => clearCloseTimer(), [clearCloseTimer]);
+
+  // Reset menu/popover cleanly when workspace changes
+  useEffect(() => {
+    clearCloseTimer();
+    setMenuOpen(false);
+    setPanelMode(null);
+  }, [currentSessionId, clearCloseTimer]);
 
   useEffect(() => {
-    if (!panelMode) return undefined;
+    if (!menuOpen && !panelMode) return undefined;
     const onDocDown = (e) => {
       if (wrapRef.current && !wrapRef.current.contains(e.target)) {
+        clearCloseTimer();
         setPanelMode(null);
+        setMenuOpen(false);
       }
     };
     const onKey = (e) => {
-      if (e.key === "Escape") setPanelMode(null);
+      if (e.key === "Escape") {
+        clearCloseTimer();
+        setPanelMode(null);
+        setMenuOpen(false);
+        triggerRef.current?.focus();
+      }
     };
     document.addEventListener("mousedown", onDocDown);
     window.addEventListener("keydown", onKey);
@@ -114,10 +101,56 @@ export default function QuickWorkspaceShortcuts({
       document.removeEventListener("mousedown", onDocDown);
       window.removeEventListener("keydown", onKey);
     };
-  }, [panelMode]);
+  }, [menuOpen, panelMode, clearCloseTimer]);
+
+  const handleMouseEnter = useCallback(() => {
+    if (isCoarsePointer) return;
+    clearCloseTimer();
+    if (!menuOpen) {
+      openedAtRef.current = Date.now();
+      setMenuOpen(true);
+    }
+  }, [isCoarsePointer, clearCloseTimer, menuOpen]);
+
+  const handleMouseLeave = useCallback(() => {
+    if (isCoarsePointer || panelMode) return;
+    clearCloseTimer();
+    closeTimerRef.current = window.setTimeout(() => {
+      setMenuOpen(false);
+    }, 160);
+  }, [isCoarsePointer, panelMode, clearCloseTimer]);
+
+  const handleTriggerClick = useCallback(() => {
+    clearCloseTimer();
+    // Avoid immediate toggle-close if desktop hover just opened the menu
+    if (!isCoarsePointer && menuOpen && Date.now() - openedAtRef.current < 260) {
+      return;
+    }
+    setMenuOpen((prev) => {
+      if (prev) setPanelMode(null);
+      else openedAtRef.current = Date.now();
+      return !prev;
+    });
+  }, [clearCloseTimer, isCoarsePointer, menuOpen]);
+
+  const handleTriggerKeyDown = useCallback(
+    (e) => {
+      if (e.key === "Enter" || e.key === " ") {
+        e.preventDefault();
+        clearCloseTimer();
+        setMenuOpen((prev) => {
+          if (prev) setPanelMode(null);
+          return !prev;
+        });
+      }
+    },
+    [clearCloseTimer]
+  );
 
   const openPanel = (mode) => {
+    clearCloseTimer();
     onRefreshSessions?.();
+    setMenuOpen(true);
     setPanelMode((prev) => (prev === mode ? null : mode));
   };
 
@@ -130,6 +163,7 @@ export default function QuickWorkspaceShortcuts({
     if (otherSessions.length === 1 && onRestoreSession) {
       onRestoreSession(otherSessions[0].session_id);
       setPanelMode(null);
+      setMenuOpen(false);
       return;
     }
     openPanel("switch");
@@ -143,58 +177,109 @@ export default function QuickWorkspaceShortcuts({
       ? "Open Workspace"
       : "Switch Workspace";
 
-  return (
-    <div ref={wrapRef} className="relative" data-testid="quick-workspace-shortcuts">
-      <div className="mo-glass-level-1 space-y-1 p-2">
-        {!collapsed && (
-          <div className="px-1 pb-1 text-[10px] font-bold tracking-wider text-[#6E7681] uppercase">
-            Quick Workspace
-          </div>
-        )}
+  const isExpanded = menuOpen || Boolean(panelMode);
 
-        <MagneticShortcutButton
-          icon={History}
-          label="Recent Workspaces"
-          collapsed={collapsed}
-          active={panelMode === "recent"}
-          onClick={() => openPanel("recent")}
-          title="Recent Workspaces"
-          testId="shortcut-recent-workspaces"
-        />
-        <MagneticShortcutButton
-          icon={FolderOpen}
-          label="Open Workspace"
-          collapsed={collapsed}
-          active={panelMode === "open"}
-          onClick={() => openPanel("open")}
-          title="Open Workspace"
-          testId="shortcut-open-workspace"
-        />
-        <MagneticShortcutButton
-          icon={ArrowLeftRight}
-          label="Switch Workspace"
-          collapsed={collapsed}
-          active={panelMode === "switch"}
-          onClick={handleSwitchWorkspace}
-          title={
-            otherSessions.length === 1
-              ? `Switch to ${otherSessions[0].repo_name || "other workspace"}`
-              : "Switch Workspace"
-          }
-          testId="shortcut-switch-workspace"
-        />
-        <MagneticShortcutButton
-          icon={PlusCircle}
-          label="Analyze Repository"
-          collapsed={collapsed}
-          onClick={() => {
-            setPanelMode(null);
-            onAnalyzeRepo?.();
-          }}
-          title="Analyze Repository"
-          testId="shortcut-analyze-repository"
-        />
+  return (
+    <div
+      ref={wrapRef}
+      onMouseEnter={handleMouseEnter}
+      onMouseLeave={handleMouseLeave}
+      className="relative"
+      data-testid="quick-workspace-shortcuts"
+    >
+      {/* Drop-up Menu anchored directly above trigger (pb-1.5 bridges hover gap) */}
+      <div
+        role="menu"
+        aria-label="Quick Workspace menu"
+        aria-hidden={!isExpanded}
+        data-testid="quick-workspace-dropup"
+        className={`absolute bottom-full left-0 z-[85] pb-1.5 ${
+          collapsed ? "w-56" : "w-full"
+        } ${
+          prefersReducedMotion
+            ? ""
+            : "transition-[opacity,transform] duration-200 ease-out"
+        } ${
+          isExpanded
+            ? "pointer-events-auto translate-y-0 opacity-100"
+            : "pointer-events-none translate-y-2 opacity-0"
+        }`}
+      >
+        <div className="mo-foggy-glass-panel space-y-1 rounded-[12px] p-1.5">
+          <DropupMenuItem
+            icon={History}
+            label="Recent Workspaces"
+            active={panelMode === "recent"}
+            onClick={() => openPanel("recent")}
+            title="View recently analyzed workspaces"
+            testId="shortcut-recent-workspaces"
+          />
+          <DropupMenuItem
+            icon={FolderOpen}
+            label="Open Workspace"
+            active={panelMode === "open"}
+            onClick={() => openPanel("open")}
+            title="Open a saved repository workspace"
+            testId="shortcut-open-workspace"
+          />
+          <DropupMenuItem
+            icon={ArrowLeftRight}
+            label="Switch Workspace"
+            active={panelMode === "switch"}
+            onClick={handleSwitchWorkspace}
+            title={
+              otherSessions.length === 1
+                ? `Switch to ${otherSessions[0].repo_name || "other workspace"}`
+                : "Switch between saved workspaces"
+            }
+            testId="shortcut-switch-workspace"
+          />
+          <div className="my-1 border-t border-[#1C242E]" />
+          <DropupMenuItem
+            icon={PlusCircle}
+            label="Analyze Repository"
+            onClick={() => {
+              clearCloseTimer();
+              setPanelMode(null);
+              setMenuOpen(false);
+              onAnalyzeRepo?.();
+            }}
+            title="Upload or link a new repository"
+            testId="shortcut-analyze-repository"
+          />
+        </div>
       </div>
+
+      {/* Compact Horizontal Trigger Bar (collapsed by default) */}
+      <button
+        ref={triggerRef}
+        type="button"
+        onClick={handleTriggerClick}
+        onKeyDown={handleTriggerKeyDown}
+        aria-haspopup="menu"
+        aria-expanded={isExpanded}
+        title="Quick Workspace"
+        data-testid="quick-workspace-trigger"
+        className={`mo-foggy-glass-trigger flex w-full cursor-pointer items-center justify-between gap-2 rounded-[10px] px-3 py-2 text-xs font-semibold transition-all duration-150 focus-visible:ring-2 focus-visible:ring-[#2EA09E]/75 focus-visible:outline-none ${
+          collapsed ? "justify-center px-0" : ""
+        } ${
+          isExpanded
+            ? "!border-[#2EA09E]/45 text-[#E6EDF3]"
+            : "text-[#9BA5B0] hover:!border-white/[0.1] hover:text-[#E6EDF3]"
+        }`}
+      >
+        <span className="flex min-w-0 items-center gap-2">
+          <Layers className="h-3.5 w-3.5 shrink-0 text-[#2EA09E]" />
+          {!collapsed && <span className="truncate">Quick Workspace</span>}
+        </span>
+        {!collapsed && (
+          <ChevronUp
+            className={`h-3.5 w-3.5 shrink-0 text-[#6E7681] transition-transform duration-150 ${
+              isExpanded ? "rotate-180 text-[#2EA09E]" : ""
+            }`}
+          />
+        )}
+      </button>
 
       {/* Level 2 Medium Glass Workspace Picker Popover */}
       {panelMode && (
@@ -236,6 +321,7 @@ export default function QuickWorkspaceShortcuts({
                       if (!isCurrent) {
                         onRestoreSession?.(s.session_id);
                         setPanelMode(null);
+                        setMenuOpen(false);
                       }
                     }}
                     className={`flex w-full cursor-pointer items-center justify-between gap-2 rounded-[8px] border px-2.5 py-2 text-left text-xs transition-colors ${
