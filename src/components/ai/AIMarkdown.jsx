@@ -16,7 +16,7 @@ function ReferenceButton({ rawText, resolved, onRefClick, children }) {
       type="button"
       onClick={() => onRefClick?.(rawText)}
       title={`Open ${targetDesc}`}
-      className="mo-code inline cursor-pointer rounded-[5px] border border-[#2EA09E]/35 bg-[#11161D] px-1.5 py-0.5 text-[12px] font-medium text-[#E6EDF3] underline decoration-[#2EA09E]/65 underline-offset-2 transition-colors hover:border-[#2EA09E]/75 hover:bg-[#171E27] hover:text-[#38B5B3]"
+      className="mo-code mo-code-glass-inline inline cursor-pointer rounded-[6px] px-1.5 py-0.5 text-[12px] font-medium text-[#E6EDF3] underline decoration-[#2EA09E]/65 underline-offset-2 transition-colors hover:border-[#2EA09E]/65 hover:bg-[#171E27]/85 hover:text-[#38B5B3] focus-visible:ring-2 focus-visible:ring-[#2EA09E]/75 focus-visible:outline-none"
     >
       {children}
     </button>
@@ -58,7 +58,7 @@ function renderInline(text, resolver, onRefClick) {
       return (
         <code
           key={i}
-          className="mo-code rounded-[5px] border border-[#232D3A] bg-[#11161D] px-1.5 py-0.5 text-[12px] font-medium text-[#E6EDF3]"
+          className="mo-code mo-code-glass-inline rounded-[6px] px-1.5 py-0.5 text-[12px] font-medium text-[#E6EDF3]"
         >
           {inner}
         </code>
@@ -136,15 +136,15 @@ function CodeBlock({ language, code }) {
   };
 
   return (
-    <div className="my-3 overflow-hidden rounded-[10px] border border-[#232D3A] bg-[#0B0F14]">
-      <div className="flex items-center justify-between border-b border-[#1C242E] bg-[#11161D]/80 px-3.5 py-1.5">
-        <span className="mo-code text-[11px] font-medium tracking-wide text-[#8B949E] uppercase">
+    <div className="mo-code-glass-block my-3 overflow-hidden rounded-[12px]">
+      <div className="mo-code-glass-header flex items-center justify-between px-3.5 py-2">
+        <span className="mo-code text-[11px] font-semibold tracking-wide text-[#9BA5B0] uppercase">
           {language || "code"}
         </span>
         <button
           type="button"
           onClick={handleCopy}
-          className="inline-flex cursor-pointer items-center gap-1 rounded-[6px] px-2 py-0.5 text-[11px] text-[#8B949E] transition-colors hover:bg-[#171E27] hover:text-[#E6EDF3]"
+          className="inline-flex cursor-pointer items-center gap-1 rounded-[6px] border border-transparent px-2 py-0.5 text-[11px] text-[#9BA5B0] transition-colors hover:border-white/[0.08] hover:bg-white/[0.05] hover:text-[#E6EDF3] focus-visible:ring-2 focus-visible:ring-[#2EA09E]/75 focus-visible:outline-none"
           aria-label="Copy code block"
         >
           {copied ? (

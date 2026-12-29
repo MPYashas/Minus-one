@@ -108,6 +108,14 @@ test("AIMarkdown supports headings, tables, blockquotes, syntax-highlighted code
   assert.match(md, /overflow-x-auto/);
   assert.match(md, /resolveSourceReference/);
   assert.match(md, /tokenizeTextWithReferences/);
+  assert.match(md, /mo-code-glass-block/);
+  assert.match(md, /mo-code-glass-header/);
+  assert.match(md, /mo-code-glass-inline/);
+
+  const css = readSrc("src/styles.css");
+  assert.match(css, /\.mo-code-glass-block/);
+  assert.match(css, /\.mo-code-glass-header/);
+  assert.match(css, /\.mo-code-glass-inline/);
 });
 
 test("ConversationSidebar supports new chat, search, rename, delete confirmation, and collapse", () => {
