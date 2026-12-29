@@ -235,7 +235,7 @@ export default function ExtractionLoader({
         isComplete ? "mo-success-pulse scale-[0.995]" : "mo-view-enter"
       }`}
     >
-      <div className="mo-upload-surface relative overflow-hidden bg-[#11161D] p-7 sm:p-8">
+      <div className="mo-upload-surface glass-island-elevated relative overflow-hidden p-7 sm:p-8">
         {/* Top Brand + Emblem */}
         <div className="flex flex-col items-center text-center">
           <div className="relative mb-4 flex items-center justify-center bg-transparent">

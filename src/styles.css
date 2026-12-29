@@ -297,10 +297,12 @@
 }
 
 .mo-clickable {
+  position: relative;
   cursor: pointer;
+  transition: background-color 150ms ease, transform 150ms ease;
 }
 
-.mo-clickable:not(.mo-card-elevate):hover {
+.mo-clickable:not(.mo-card-elevate):not(.interactive-card):hover {
   transform: translateY(-2px);
   background: #171E27;
 }
@@ -646,11 +648,18 @@
 
 /* ── 5-Level Carbon Surface Material System (No Glassmorphism) ─────────── */
 /* ── Controlled 4-Level Glassmorphism System ─────────────────────────────── */
-/* Level 0 — Solid Carbon: permanent cards, dashboards, graph canvases, sidebar */
+/* Level 0 — Densely fogged, thick dark glass: permanent cards, dashboards, sidebar */
 .mo-glass-level-0,
 .mo-glass-l1,
 .mo-glass-l2 {
-  background: var(--bg-surface);
+  background: rgba(17, 22, 29, 0.68);
+  backdrop-filter: blur(28px) saturate(115%);
+  -webkit-backdrop-filter: blur(28px) saturate(115%);
+  border: 1px solid rgba(255, 255, 255, 0.045);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.04),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.35),
+    0 10px 28px rgba(0, 0, 0, 0.28);
 }
 
 .mo-glass-l2 {
@@ -659,26 +668,20 @@
   color: var(--text-primary);
 }
 
-/* Level 1 — Subtle Glass: Quick Workspace shortcuts & floating utility controls */
+/* Level 1 & 2 — Elevated densely fogged glass: floating toolbars, legends, dropdowns, modals */
 .mo-glass-level-1,
-.mo-glass-l3 {
-  background: rgba(17, 22, 29, 0.78);
-  -webkit-backdrop-filter: blur(8px);
-  backdrop-filter: blur(8px);
-  border: 1px solid rgba(139, 148, 158, 0.16);
-  border-radius: 12px;
-  box-shadow: 0 10px 24px rgba(2, 8, 14, 0.38);
-}
-
-/* Level 2 — Medium Glass: dropdowns, search suggestions & info popovers */
+.mo-glass-l3,
 .mo-glass-level-2,
 .mo-glass-l4 {
-  background: rgba(17, 22, 29, 0.86);
-  -webkit-backdrop-filter: blur(14px);
-  backdrop-filter: blur(14px);
-  border: 1px solid rgba(46, 160, 158, 0.24);
-  border-radius: 14px;
-  box-shadow: 0 18px 44px rgba(2, 8, 14, 0.62);
+  background: rgba(23, 30, 39, 0.72);
+  backdrop-filter: blur(32px) saturate(120%);
+  -webkit-backdrop-filter: blur(32px) saturate(120%);
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  border-radius: 12px;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.06),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.4),
+    0 14px 36px rgba(0, 0, 0, 0.34);
 }
 
 /* Level 3 — Strong Glass: large modal overlays & focused workspace interactions */
@@ -689,6 +692,51 @@
   backdrop-filter: blur(20px);
 }
 
+/* Densely fogged, thick dark glass — blends softly with #0B0F14 */
+.glass-island {
+  background: rgba(17, 22, 29, 0.68);
+  backdrop-filter: blur(28px) saturate(115%);
+  -webkit-backdrop-filter: blur(28px) saturate(115%);
+  border: 1px solid rgba(255, 255, 255, 0.045);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.04),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.35),
+    0 10px 28px rgba(0, 0, 0, 0.28);
+}
+
+.glass-island-elevated {
+  background: rgba(23, 30, 39, 0.72);
+  backdrop-filter: blur(32px) saturate(120%);
+  -webkit-backdrop-filter: blur(32px) saturate(120%);
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.06),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.4),
+    0 14px 36px rgba(0, 0, 0, 0.34);
+}
+
+.interactive-card {
+  transition:
+    background 180ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 180ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 180ms ease,
+    box-shadow 180ms ease;
+}
+
+.interactive-card:hover {
+  background: rgba(28, 37, 48, 0.86);
+  border-color: rgba(46, 160, 158, 0.36);
+  transform: translateY(-3px);
+  box-shadow:
+    inset 0 1px 0 rgba(46, 160, 158, 0.24),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.45),
+    0 18px 40px rgba(0, 0, 0, 0.44);
+}
+
+.interactive-card:active {
+  transform: translateY(0px);
+}
+
 /* ── Subtle Card Elevation (no glow, no 3D tilt) ─────────────────────────── */
 .mo-card-elevate {
   position: relative;
@@ -696,10 +744,9 @@
   transform-origin: center center;
   transform: scale(1);
   transition:
-    transform 200ms cubic-bezier(0.22, 1, 0.36, 1),
-    border-color 200ms ease,
-    box-shadow 200ms ease,
-    z-index 0s linear 200ms;
+    transform 150ms ease,
+    background-color 150ms ease,
+    z-index 0s linear 150ms;
   will-change: transform;
 }
 
@@ -709,8 +756,8 @@
     transform: scale(1.012);
     background-color: #171E27;
     transition:
-      transform 200ms cubic-bezier(0.22, 1, 0.36, 1),
-      background-color 200ms ease,
+      transform 150ms ease,
+      background-color 150ms ease,
       z-index 0s linear 0s;
   }
 }
@@ -878,4 +925,139 @@
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
   }
+}
+
+/* ==========================================================================
+   GLOBAL DENSE FOG GLASSMORPHISM (EVERY ISLAND EXCEPT ROOT BACKGROUND)
+   ========================================================================== */
+
+.glass-island {
+  background: rgba(17, 22, 29, 0.64) !important;
+  backdrop-filter: blur(28px) saturate(120%) !important;
+  -webkit-backdrop-filter: blur(28px) saturate(120%) !important;
+  border: 1px solid rgba(255, 255, 255, 0.06) !important;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.05),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.4),
+    0 12px 32px rgba(0, 0, 0, 0.34);
+}
+
+.glass-island-elevated {
+  background: rgba(23, 30, 39, 0.72) !important;
+  backdrop-filter: blur(34px) saturate(125%) !important;
+  -webkit-backdrop-filter: blur(34px) saturate(125%) !important;
+  border: 1px solid rgba(255, 255, 255, 0.08) !important;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.07),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.44),
+    0 18px 44px rgba(0, 0, 0, 0.42);
+}
+
+/* ==========================================================================
+   INTERACTIVE CURSOR-TRACKING HOVER EFFECT
+   ========================================================================== */
+
+.interactive-card {
+  position: relative;
+  overflow: hidden;
+  --mouse-x: 50%;
+  --mouse-y: 0%;
+  transition:
+    transform 220ms cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 220ms ease,
+    border-color 220ms ease,
+    box-shadow 220ms ease;
+}
+
+/* Soft radial teal spotlight that follows the cursor */
+.interactive-card::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(
+    360px circle at var(--mouse-x) var(--mouse-y),
+    rgba(46, 160, 158, 0.18),
+    rgba(46, 160, 158, 0.05) 35%,
+    transparent 65%
+  );
+  opacity: 0;
+  transition: opacity 220ms ease;
+  pointer-events: none;
+  z-index: 0;
+}
+
+/* Crisp top-inner edge sheen on hover */
+.interactive-card::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  padding: 1px;
+  background: radial-gradient(
+    260px circle at var(--mouse-x) var(--mouse-y),
+    rgba(46, 160, 158, 0.55),
+    transparent 60%
+  );
+  -webkit-mask:
+    linear-gradient(#fff 0 0) content-box,
+    linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  opacity: 0;
+  transition: opacity 220ms ease;
+  pointer-events: none;
+  z-index: 1;
+}
+
+.interactive-card > * {
+  position: relative;
+  z-index: 2;
+}
+
+.interactive-card:hover {
+  transform: translateY(-3px);
+  background-color: rgba(24, 33, 44, 0.80) !important;
+  border-color: rgba(46, 160, 158, 0.38) !important;
+  box-shadow:
+    inset 0 1px 0 rgba(46, 160, 158, 0.25),
+    0 16px 36px rgba(0, 0, 0, 0.46) !important;
+}
+
+.interactive-card:hover::before,
+.interactive-card:hover::after {
+  opacity: 1;
+}
+
+.interactive-card:active {
+  transform: translateY(-1px);
+  transition-duration: 90ms;
+}
+
+/* Lightweight hover for table rows & sidebar nav items */
+.interactive-row {
+  transition: background-color 150ms ease, color 150ms ease;
+}
+
+.interactive-row:hover {
+  background-color: rgba(46, 160, 158, 0.08) !important;
+}
+
+/* Global animated SVG wave overlay background */
+body {
+  background: #0B0F14;
+}
+
+.shape-overlays {
+  width: 100vw;
+  height: 100vh;
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+}
+
+/* Ensure main app content renders cleanly above the wave background */
+#root > * {
+  position: relative;
+  z-index: 1;
 }

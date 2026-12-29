@@ -22,6 +22,7 @@ import {
 } from "lucide-react";
 import Overview from "./views/Overview";
 import QuickWorkspaceShortcuts from "./QuickWorkspaceShortcuts";
+import StaticDotBackground from "./StaticDotBackground";
 import minusOneLogo from "../animation-lab/minusone-logo.png";
 import { Badge, Skeleton } from "./ui/Primitives";
 import { CrossfadeIcon } from "./ui/MotionPrimitives";
@@ -51,6 +52,51 @@ function WorkspaceFallback() {
         <Skeleton className="h-32 w-full" />
       </div>
       <Skeleton className="h-72 w-full" />
+      {/* Leave Repository Confirmation Modal */}
+      {showLeaveConfirm && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4"
+          style={{ backgroundColor: "rgba(11, 15, 20, 0.72)" }}
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="leave-repo-title"
+          onClick={() => setShowLeaveConfirm(false)}
+        >
+          <div
+            className="glass-island-elevated w-full max-w-sm rounded-[12px] p-5"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h2
+              id="leave-repo-title"
+              className="text-sm font-semibold text-[#E6EDF3]"
+            >
+              Leave current repository?
+            </h2>
+            <p className="mt-2 text-xs leading-relaxed text-[#8B949E]">
+              Switching to a new repository will close the current analysis session and reset your active view.
+            </p>
+            <div className="mt-5 flex items-center justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setShowLeaveConfirm(false)}
+                className="cursor-pointer rounded-[8px] px-3 py-1.5 text-xs font-medium text-[#8B949E] transition-colors duration-150 hover:bg-[#171E27] hover:text-[#E6EDF3]"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setShowLeaveConfirm(false);
+                  onReset?.();
+                }}
+                className="cursor-pointer rounded-[8px] bg-[#2EA09E] px-3.5 py-1.5 text-xs font-bold text-[#0B0F14] transition-colors duration-150 hover:bg-[#38B5B3]"
+              >
+                Leave
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
@@ -128,6 +174,7 @@ export default function MainLayout({
   const [symbolLoading, setSymbolLoading] = useState(false);
   const [focusRequest, setFocusRequest] = useState(null);
   const [navHistory, setNavHistory] = useState({ entries: [], index: -1 });
+  const [showLeaveConfirm, setShowLeaveConfirm] = useState(false);
 
   // Topbar expandable Quick Jump search state
   const [searchOpen, setSearchOpen] = useState(false);
@@ -624,8 +671,15 @@ export default function MainLayout({
     onNavigateToView: navigateToSymbolView,
   };
 
+  const isVisualView = GRAPH_VIEWS.has(activeView);
+
   return (
-    <div className="flex h-screen w-full overflow-hidden bg-[#0B0F14] text-[#E6EDF3]">
+    <div
+      className={`relative flex h-screen w-full overflow-hidden text-[#E6EDF3] ${
+        isVisualView ? "bg-[#0B0F14]" : "bg-transparent"
+      }`}
+    >
+      {!isVisualView && <StaticDotBackground />}
       {/* Mobile backdrop */}
       {sidebarOpen && (
         <div
@@ -762,7 +816,7 @@ export default function MainLayout({
             restoringSessionId={restoringSessionId}
             onRestoreSession={onRestoreSession}
             onRefreshSessions={onRefreshSessions}
-            onAnalyzeRepo={onReset}
+            onAnalyzeRepo={() => setShowLeaveConfirm(true)}
           />
         </div>
 
@@ -770,7 +824,7 @@ export default function MainLayout({
         <div className="border-t border-[#1C242E] p-3">
           <button
             type="button"
-            onClick={onReset}
+            onClick={() => setShowLeaveConfirm(true)}
             title={collapsed ? "Analyze Another Repo" : undefined}
             className={`flex w-full cursor-pointer items-center gap-2 rounded-[10px] bg-[#171E27] px-3 py-2 text-xs font-semibold text-[#8B949E] transition-colors duration-200 hover:bg-[#1F2936] hover:text-[#E6EDF3] ${
               collapsed ? "justify-center px-0" : ""
@@ -783,9 +837,9 @@ export default function MainLayout({
       </aside>
 
       {/* Main Column */}
-      <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
+      <div className="relative z-10 flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
         {/* Top Navigation Bar */}
-        <header className="relative z-30 flex h-14 shrink-0 items-center justify-between gap-3 border-b border-[#1C242E] bg-[#11161D] px-4 sm:px-6">
+        <header className="glass-island relative z-30 flex h-14 shrink-0 items-center justify-between gap-3 border-b border-[#1C242E] px-4 sm:px-6">
           <div className="flex min-w-0 items-center gap-3">
             <button
               type="button"
@@ -1034,7 +1088,11 @@ export default function MainLayout({
         </header>
 
         {/* Active View (GSAP smooth transition) */}
-        <main className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-[#0B0F14]">
+        <main
+          className={`flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden ${
+            isVisualView ? "bg-[#0B0F14]" : "bg-transparent"
+          }`}
+        >
           <div
             ref={pageContainerRef}
             className="flex min-h-0 flex-1 flex-col overflow-hidden"
@@ -1104,6 +1162,51 @@ export default function MainLayout({
             onClose={() => setViewer(null)}
           />
         </Suspense>
+      )}
+      {/* Leave Repository Confirmation Modal */}
+      {showLeaveConfirm && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4"
+          style={{ backgroundColor: "rgba(11, 15, 20, 0.72)" }}
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="leave-repo-title"
+          onClick={() => setShowLeaveConfirm(false)}
+        >
+          <div
+            className="glass-island-elevated w-full max-w-sm rounded-[12px] p-5"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h2
+              id="leave-repo-title"
+              className="text-sm font-semibold text-[#E6EDF3]"
+            >
+              Leave current repository?
+            </h2>
+            <p className="mt-2 text-xs leading-relaxed text-[#8B949E]">
+              Switching to a new repository will close the current analysis session and reset your active view.
+            </p>
+            <div className="mt-5 flex items-center justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setShowLeaveConfirm(false)}
+                className="cursor-pointer rounded-[8px] px-3 py-1.5 text-xs font-medium text-[#8B949E] transition-colors duration-150 hover:bg-[#171E27] hover:text-[#E6EDF3]"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setShowLeaveConfirm(false);
+                  onReset?.();
+                }}
+                className="cursor-pointer rounded-[8px] bg-[#2EA09E] px-3.5 py-1.5 text-xs font-bold text-[#0B0F14] transition-colors duration-150 hover:bg-[#38B5B3]"
+              >
+                Leave
+              </button>
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );

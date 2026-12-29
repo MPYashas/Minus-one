@@ -165,8 +165,8 @@ export default function SmartDropdown({
         onClick={() => !disabled && setOpen((v) => !v)}
         className={`inline-flex cursor-pointer items-center gap-2 rounded-[9px] border px-2.5 py-1.5 text-xs transition-colors focus-visible:ring-2 focus-visible:ring-[#2EA09E]/75 focus-visible:outline-none ${
           open
-            ? "border-[#2EA09E]/75 bg-[#162834] text-[#E6EDF3]"
-            : "border-[#232D3A] bg-[#0B0F14]/80 text-[#8B949E] hover:border-[#2EA09E] hover:bg-[#132939]/75 hover:text-[#E6EDF3]"
+            ? "border-[#2EA09E]/45 bg-[#171E27]/90 text-[#E6EDF3]"
+            : "border-white/8 bg-[#11161D]/75 text-[#8B949E] hover:border-[#2EA09E]/40 hover:bg-[#171E27]/85 hover:text-[#E6EDF3]"
         } disabled:cursor-not-allowed disabled:opacity-50`}
       >
         {Icon && <Icon className="h-3.5 w-3.5 shrink-0 text-[#6E7681]" />}
@@ -176,7 +176,7 @@ export default function SmartDropdown({
         </span>
         <ChevronDown
           className={`h-3.5 w-3.5 shrink-0 text-[#6E7681] transition-transform duration-150 ${
-            open ? "rotate-180 text-cyan-300" : ""
+            open ? "rotate-180 text-[#2EA09E]" : ""
           }`}
         />
       </button>
@@ -196,7 +196,7 @@ export default function SmartDropdown({
               zIndex: 170,
               visibility: coords.ready ? "visible" : "hidden",
             }}
-            className="mo-glass-level-2 overflow-hidden rounded-[12px] border border-[#2EA09E]/80 bg-[#11161D]/95 shadow-[0_18px_42px_rgba(2,8,14,0.72)]"
+            className="glass-island-elevated overflow-hidden rounded-[10px]"
           >
             {searchable && (
               <div className="border-b border-[#232D3A]/70 p-2">
@@ -235,10 +235,10 @@ export default function SmartDropdown({
                         setOpen(false);
                         triggerRef.current?.focus();
                       }}
-                      className={`flex w-full cursor-pointer items-center justify-between gap-2 rounded-[8px] px-2.5 py-2 text-left text-xs transition-colors focus-visible:ring-2 focus-visible:ring-[#2EA09E]/75 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-45 disabled:hover:bg-transparent disabled:hover:text-[#8B949E] ${
+                      className={`flex w-full cursor-pointer items-center justify-between gap-2 rounded-[8px] px-2.5 py-2 text-left text-xs transition-colors focus-visible:ring-2 focus-visible:ring-[#2EA09E]/75 focus-visible:outline-none disabled:cursor-not-allowed disabled:text-[#6E7681] disabled:opacity-60 disabled:hover:bg-transparent disabled:hover:text-[#6E7681] ${
                         selected
-                          ? "bg-[#162C33] font-semibold text-[#E6EDF3] ring-1 ring-[#2EA09E]/60"
-                          : "text-[#8B949E] hover:bg-[#171E27]/85 hover:text-[#E6EDF3]"
+                          ? "bg-[#2EA09E]/20 font-semibold text-[#2EA09E]"
+                          : "text-[#E6EDF3] hover:bg-[#2EA09E]/12 hover:text-[#E6EDF3]"
                       }`}
                     >
                       <div className="min-w-0 flex-1">
@@ -254,7 +254,7 @@ export default function SmartDropdown({
                           {opt.meta}
                         </span>
                       )}
-                      {selected && <Check className="h-3.5 w-3.5 shrink-0 text-teal-300" />}
+                      {selected && <Check className="h-3.5 w-3.5 shrink-0 text-[#2EA09E]" />}
                     </button>
                   );
                 })

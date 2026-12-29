@@ -242,7 +242,7 @@ export default function Overview({
               : "Structural telemetry across files, symbols, call relationships, and module dependencies."
           }
           actions={
-            <div className="flex flex-col items-start gap-2 sm:items-end">
+            <div className="flex w-full max-w-[320px] shrink-0 flex-col items-end gap-1.5 text-right min-[900px]:w-[320px]">
               {summary.analysis_status && (
                 <div className="flex items-center gap-2 text-xs font-medium text-[#E6EDF3]">
                   <span className="h-1.5 w-1.5 rounded-full bg-[#2EA09E]" />
@@ -256,36 +256,94 @@ export default function Overview({
                   <InfoButton helpId="metric-analysis-status" />
                 </div>
               )}
-              <div className="flex flex-wrap items-center gap-x-5 gap-y-1.5 text-xs">
-                {(summary.language_breakdown?.length > 0
-                  ? summary.language_breakdown
-                  : (summary.languages || []).map((lang) => ({
-                      id: lang,
-                      name: lang,
-                      files: null,
-                      supported: true,
-                      status: "supported",
-                      parse_errors: 0,
-                    }))
-                ).map((lang) => (
-                  <div key={lang.id || lang.name} className="flex items-baseline gap-1.5">
-                    <span className="text-[#6E7681]">{lang.name}</span>
-                    {lang.files != null && (
-                      <span className="font-semibold text-[#E6EDF3] tabular-nums">
-                        {lang.files.toLocaleString()}
-                      </span>
-                    )}
-                    {!lang.supported && (
-                      <span className="text-[11px] text-[#6E7681]">({lang.status})</span>
-                    )}
-                    {lang.parse_errors > 0 && (
-                      <span className="text-[11px] text-[#6E7681] tabular-nums">
-                        ({lang.parse_errors} err)
-                      </span>
+              {(() => {
+                const LANGUAGE_RAMP = [
+                  "#2EA09E",
+                  "#3B82F6",
+                  "#D97706",
+                  "#8B949E",
+                  "#64748B",
+                  "#475569",
+                ];
+                const rawLangs =
+                  summary.language_breakdown?.length > 0
+                    ? summary.language_breakdown
+                    : (summary.languages || []).map((lang) => ({
+                        id: lang,
+                        name: lang,
+                        files: null,
+                        supported: true,
+                        status: "supported",
+                        parse_errors: 0,
+                      }));
+                const totalLangFiles = rawLangs.reduce(
+                  (acc, l) => acc + (Number(l.files) || 0),
+                  0
+                );
+                const segments = rawLangs.map((lang, idx) => {
+                  const files = Number(lang.files) || 0;
+                  const pct =
+                    totalLangFiles > 0 ? (files / totalLangFiles) * 100 : 0;
+                  return {
+                    ...lang,
+                    pct,
+                    color: LANGUAGE_RAMP[idx % LANGUAGE_RAMP.length],
+                  };
+                });
+
+                return (
+                  <div className="flex w-full flex-col items-end gap-1.5 text-right">
+                    <div className="flex flex-wrap items-center justify-end gap-x-3 gap-y-1 text-xs">
+                      {segments.map((seg) => (
+                        <div
+                          key={seg.id || seg.name}
+                          className="flex items-center gap-1.5"
+                        >
+                          <span
+                            className="h-2 w-2 shrink-0 rounded-full"
+                            style={{ backgroundColor: seg.color }}
+                          />
+                          <span className="font-medium text-[#E6EDF3]">
+                            {seg.name}
+                          </span>
+                          {seg.files != null && (
+                            <span className="font-semibold text-[#E6EDF3] tabular-nums">
+                              {seg.files.toLocaleString()}
+                            </span>
+                          )}
+                          {!seg.supported && (
+                            <span className="text-[11px] text-[#8B949E]">
+                              ({seg.status})
+                            </span>
+                          )}
+                          {totalLangFiles > 0 && seg.files > 0 && (
+                            <span className="text-[11px] text-[#8B949E] tabular-nums">
+                              ({seg.pct.toFixed(1)}%)
+                            </span>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                    {totalLangFiles > 0 && (
+                      <div className="flex h-[6px] w-[280px] min-w-[280px] max-w-[280px] overflow-hidden rounded-full bg-[#171E27]">
+                        {segments
+                          .filter((s) => Number(s.files) > 0)
+                          .map((seg) => (
+                            <div
+                              key={seg.id || seg.name}
+                              style={{
+                                width: `${seg.pct}%`,
+                                backgroundColor: seg.color,
+                              }}
+                              className="h-full transition-all duration-300 first:rounded-l-full last:rounded-r-full"
+                              title={`${seg.name}: ${seg.pct.toFixed(1)}%`}
+                            />
+                          ))}
+                      </div>
                     )}
                   </div>
-                ))}
-              </div>
+                );
+              })()}
             </div>
           }
         />
@@ -326,8 +384,7 @@ export default function Overview({
             return (
               <Card
                 key={type}
-                elevate
-                className="mo-clickable flex flex-col justify-between p-4"
+                className="glass-island interactive-card cursor-pointer flex flex-col justify-between p-4"
                 onClick={() => onNavigate("detail", { type })}
                 title={`Open ${label} details`}
                 role="button"
@@ -385,7 +442,7 @@ export default function Overview({
                 key={view}
                 size="md"
                 variant={primary ? "primary" : "secondary"}
-                className="border-0"
+                className="interactive-card border-0"
                 onClick={() => onNavigate(view)}
               >
                 <Icon className="h-4 w-4" strokeWidth={1.8} />

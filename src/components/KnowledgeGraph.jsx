@@ -53,6 +53,7 @@ export default function KnowledgeGraph({
   const [importanceFilter, setImportanceFilter] = useState("all");
   const [relationshipFilter, setRelationshipFilter] = useState("all");
   const [focusSelected, setFocusSelected] = useState(false);
+  const [zoomPct, setZoomPct] = useState(100);
 
   useEffect(() => {
     onNodeSelectRef.current = onNodeSelect;
@@ -155,6 +156,7 @@ export default function KnowledgeGraph({
 
       const g = svg.append("g");
       const zoom = addZoom(svg, g);
+      zoom.on("zoom.pct", (event) => setZoomPct(Math.round(event.transform.k * 100)));
       const tooltip = createTooltip();
 
       const nodes = filteredNodes.map((n) => ({ ...n, metadata: { ...n.metadata } }));
@@ -525,31 +527,33 @@ export default function KnowledgeGraph({
 
         <div className="pointer-events-auto flex flex-wrap items-center gap-1.5">
           <div className="mo-glass-l3 flex items-center gap-1.5 px-2 py-1">
-            <select
+            <SmartDropdown
               value={importanceFilter}
-              onChange={(e) => setImportanceFilter(e.target.value)}
-              aria-label="Filter by connectivity"
-              className="cursor-pointer rounded-[6px] bg-[#0B0F14]/80 px-2 py-1 text-[11px] font-medium text-[#E6EDF3] focus:outline-none"
-            >
-              <option value="all">All Importance</option>
-              <option value="moderate_plus">Moderate+ Conn.</option>
-              <option value="high_only">High Connectivity</option>
-            </select>
+              onChange={setImportanceFilter}
+              options={[
+                { id: "all", label: "All Importance" },
+                { id: "moderate_plus", label: "Moderate+ Conn." },
+                { id: "high_only", label: "High Connectivity" },
+              ]}
+              minWidth={165}
+              align="right"
+            />
 
-            <select
+            <SmartDropdown
               value={relationshipFilter}
-              onChange={(e) => setRelationshipFilter(e.target.value)}
-              aria-label="Filter by relationship"
-              className="cursor-pointer rounded-[6px] bg-[#0B0F14]/80 px-2 py-1 text-[11px] font-medium text-[#E6EDF3] focus:outline-none"
-            >
-              <option value="all">All Links</option>
-              <option value="calls">Function Calls</option>
-              <option value="inherits">Inheritance</option>
-              <option value="direct" disabled={!selectedNodeId}>Direct (Selected)</option>
-              <option value="indirect" disabled={!selectedNodeId}>Indirect (Selected)</option>
-              <option value="incoming" disabled={!selectedNodeId}>Incoming (Selected)</option>
-              <option value="outgoing" disabled={!selectedNodeId}>Outgoing (Selected)</option>
-            </select>
+              onChange={setRelationshipFilter}
+              options={[
+                { id: "all", label: "All Links" },
+                { id: "calls", label: "Function Calls" },
+                { id: "inherits", label: "Inheritance" },
+                { id: "direct", label: "Direct (Selected)", disabled: !selectedNodeId },
+                { id: "indirect", label: "Indirect (Selected)", disabled: !selectedNodeId },
+                { id: "incoming", label: "Incoming (Selected)", disabled: !selectedNodeId },
+                { id: "outgoing", label: "Outgoing (Selected)", disabled: !selectedNodeId },
+              ]}
+              minWidth={175}
+              align="right"
+            />
 
             {selectedNodeId && (
               <ToggleSwitch
@@ -582,54 +586,65 @@ export default function KnowledgeGraph({
             )}
           </div>
 
-          <div className="mo-glass-l3 flex items-center gap-0.5 p-1">
-            <button
-              type="button"
-              onClick={() => controlsRef.current?.zoomIn()}
-              className="cursor-pointer rounded-[8px] p-1.5 text-[#8B949E] transition-colors hover:bg-[#171E27] hover:text-[#E6EDF3]"
-              title="Zoom in"
-              aria-label="Zoom in"
-            >
-              <ZoomIn className="h-3.5 w-3.5" />
-            </button>
-            <button
-              type="button"
-              onClick={() => controlsRef.current?.zoomOut()}
-              className="cursor-pointer rounded-[8px] p-1.5 text-[#8B949E] transition-colors hover:bg-[#171E27] hover:text-[#E6EDF3]"
-              title="Zoom out"
-              aria-label="Zoom out"
-            >
-              <ZoomOut className="h-3.5 w-3.5" />
-            </button>
-            <button
-              type="button"
-              onClick={() => controlsRef.current?.fit()}
-              className="cursor-pointer rounded-[8px] p-1.5 text-[#8B949E] transition-colors hover:bg-[#171E27] hover:text-[#E6EDF3]"
-              title="Fit to view"
-              aria-label="Fit to view"
-            >
-              <Maximize2 className="h-3.5 w-3.5" />
-            </button>
-            <button
-              type="button"
-              onClick={() => controlsRef.current?.reheat()}
-              className="cursor-pointer rounded-[8px] p-1.5 text-[#8B949E] transition-colors hover:bg-[#171E27] hover:text-[#E6EDF3]"
-              title="Re-layout graph"
-              aria-label="Re-layout graph"
-            >
-              <RotateCcw className="h-3.5 w-3.5" />
-            </button>
+          <div className="glass-island-elevated flex items-center rounded-[8px] p-0.5">
+            <div className="flex items-center gap-0.5">
+              <button
+                type="button"
+                onClick={() => controlsRef.current?.zoomIn()}
+                className="cursor-pointer rounded-[6px] p-1 text-[#8B949E] transition-colors duration-150 hover:bg-[#171E27] hover:text-[#E6EDF3]"
+                title="Zoom in"
+                aria-label="Zoom in"
+              >
+                <ZoomIn className="h-3.5 w-3.5" />
+              </button>
+              <button
+                type="button"
+                onClick={() => controlsRef.current?.fit()}
+                className="cursor-pointer rounded-[6px] px-1.5 py-0.5 text-[11px] font-medium text-[#E6EDF3] tabular-nums transition-colors duration-150 hover:bg-[#171E27]"
+                title="Reset zoom / Fit to view"
+                aria-label="Reset zoom"
+              >
+                {zoomPct}%
+              </button>
+              <button
+                type="button"
+                onClick={() => controlsRef.current?.zoomOut()}
+                className="cursor-pointer rounded-[6px] p-1 text-[#8B949E] transition-colors duration-150 hover:bg-[#171E27] hover:text-[#E6EDF3]"
+                title="Zoom out"
+                aria-label="Zoom out"
+              >
+                <ZoomOut className="h-3.5 w-3.5" />
+              </button>
+              <button
+                type="button"
+                onClick={() => controlsRef.current?.fit()}
+                className="cursor-pointer rounded-[6px] p-1 text-[#8B949E] transition-colors duration-150 hover:bg-[#171E27] hover:text-[#E6EDF3]"
+                title="Fit to view"
+                aria-label="Fit to view"
+              >
+                <Maximize2 className="h-3.5 w-3.5" />
+              </button>
+              <button
+                type="button"
+                onClick={() => controlsRef.current?.reheat()}
+                className="cursor-pointer rounded-[6px] p-1 text-[#8B949E] transition-colors duration-150 hover:bg-[#171E27] hover:text-[#E6EDF3]"
+                title="Re-layout graph"
+                aria-label="Re-layout graph"
+              >
+                <RotateCcw className="h-3.5 w-3.5" />
+              </button>
+            </div>
+            <div className="mx-1 h-4 w-px bg-[#1C242E]" />
+            <ExportMenu
+              getSvg={() => containerRef.current?.querySelector("svg")}
+              getGraphData={() => ({ nodes: filteredNodes, edges: filteredEdges })}
+              visualizationName={mode === "calls" ? "Call Graph" : "Function Map"}
+              vizSlug={mode === "calls" ? "call-graph" : "function-map"}
+              title={mode === "calls" ? "Call Graph" : "Function Map"}
+              subtitle={`${stats.functions} functions · ${stats.classes} classes · ${stats.edges} relationships`}
+              disabled={filteredNodes.length === 0}
+            />
           </div>
-
-          <ExportMenu
-            getSvg={() => containerRef.current?.querySelector("svg")}
-            getGraphData={() => ({ nodes: filteredNodes, edges: filteredEdges })}
-            visualizationName={mode === "calls" ? "Call Graph" : "Function Map"}
-            vizSlug={mode === "calls" ? "call-graph" : "function-map"}
-            title={mode === "calls" ? "Call Graph" : "Function Map"}
-            subtitle={`${stats.functions} functions · ${stats.classes} classes · ${stats.edges} relationships`}
-            disabled={filteredNodes.length === 0}
-          />
         </div>
       </div>
 

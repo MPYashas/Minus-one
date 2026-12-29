@@ -3,6 +3,7 @@ import { AlertTriangle } from "lucide-react";
 import UploadForm from "./components/UploadForm";
 import InteractiveMesh from "./components/InteractiveMesh";
 import FlowingWaveBackground from "./animation-lab/FlowingWaveBackground";
+import WaveOverlayBackground from "./components/WaveOverlayBackground";
 import { ToastProvider, useToast } from "./components/ui/ToastProvider";
 import { MotionProvider } from "./utils/motionSystem";
 import { Button, Card } from "./components/ui/Primitives";
@@ -537,6 +538,16 @@ const MainLayout = lazy(() => import("./components/MainLayout"));
 const AnimationLab = lazy(() => import("./animation-lab/AnimationLab"));
 
 export default function App() {
+  useEffect(() => {
+    const handleMouseMove = (e) => {
+      const card = e.target.closest?.(".interactive-card");
+      if (!card) return;
+      const rect = card.getBoundingClientRect();
+      card.style.setProperty("--mouse-x", `${e.clientX - rect.left}px`); card.style.setProperty("--mouse-y", `${e.clientY - rect.top}px`);
+    };
+    document.addEventListener("mousemove", handleMouseMove, { passive: true });
+    return () => document.removeEventListener("mousemove", handleMouseMove);
+  }, []);
   const [meshMode, setMeshMode] = useState("normal");
   const [phase, setPhase] = useState("upload");
 
@@ -554,7 +565,8 @@ export default function App() {
   return (
     <MotionProvider>
       <ToastProvider>
-        <div className="relative min-h-full bg-[#0B0F14]">
+        <div className="relative min-h-full bg-transparent">
+          {phase !== "ready" && <WaveOverlayBackground triggerKey={phase} />}
           {phase === "upload" && <FlowingWaveBackground />}
           {phase === "upload" && <InteractiveMesh performanceMode={meshMode} />}
           <div className="relative z-10 min-h-full">

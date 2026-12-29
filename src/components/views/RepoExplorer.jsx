@@ -173,7 +173,9 @@ export default function RepoExplorer({
                   <div className="mt-1 flex items-center gap-2 text-[11px] text-[#6E7681]">
                     <span>{f.layer || f.language || "file"}</span>
                     {f.is_entry_point && (
-                      <span className="font-semibold text-[#2EA09E]">· entry</span>
+                      <span className="rounded-[5px] bg-[#2EA09E]/12 px-1.5 py-0.5 text-[10px] font-medium text-[#2EA09E]">
+                        entry
+                      </span>
                     )}
                     {!!f.size && (
                       <span className="ml-auto">{(f.size / 1024).toFixed(1)} KB</span>

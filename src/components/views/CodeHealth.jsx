@@ -22,32 +22,23 @@ import { InfoButton } from "../ui/ContextualHelp";
 import CodeStructureExplorer from "../CodeStructureExplorer";
 
 const STAT_CONFIG = [
-  { key: "file_count", label: "Files", icon: Files, color: "#7895B8" },
+  { key: "file_count", label: "Files", icon: Files, color: "#CBD5E1" },
   { key: "class_count", label: "Classes", icon: Box, color: "#3B82F6" },
   { key: "function_count", label: "Functions", icon: Code2, color: "#2EA09E" },
-  { key: "import_count", label: "Imports", icon: Link2, color: "#22D3EE" },
-  { key: "external_package_count", label: "Ext. Packages", icon: Package, color: "#F59E0B" },
-  { key: "dependency_edge_count", label: "Dep. Edges", icon: GitFork, color: "#A78BFA" },
-  { key: "knowledge_edge_count", label: "Knowledge Edges", icon: Workflow, color: "#65B891" },
+  { key: "import_count", label: "Imports", icon: Link2, color: "#2EA09E" },
+  { key: "external_package_count", label: "Ext. Packages", icon: Package, color: "#D97706" },
+  { key: "dependency_edge_count", label: "Dep. Edges", icon: GitFork, color: "#CBD5E1" },
+  { key: "knowledge_edge_count", label: "Knowledge Edges", icon: Workflow, color: "#2EA09E" },
 ];
 
-const BREAKDOWN_BAR_COLORS = {
-  complexity: "#3B82F6",
-  coupling: "#2EA09E",
-  duplication: "#F59E0B",
-  dead_code: "#65B891",
-  modularity: "#7895B8",
-};
-
 const COMPLEXITY_LEVEL_COLORS = {
-  low: "#65B891",
-  moderate: "#F59E0B",
-  high: "#E87979",
-  critical: "#DC5555",
+  low: "#2EA09E",
+  moderate: "#D97706",
+  high: "#C26D6A",
+  critical: "#C26D6A",
 };
 
 function getComplexityColor(cc) {
-  if (cc >= 21) return COMPLEXITY_LEVEL_COLORS.critical;
   if (cc >= 11) return COMPLEXITY_LEVEL_COLORS.high;
   if (cc >= 6) return COMPLEXITY_LEVEL_COLORS.moderate;
   return COMPLEXITY_LEVEL_COLORS.low;
@@ -55,10 +46,16 @@ function getComplexityColor(cc) {
 
 function getHotspotColor(severity) {
   const s = String(severity || "").toLowerCase();
-  if (s === "critical") return "#DC5555";
-  if (s === "high") return "#E87979";
-  if (s === "medium") return "#F59E0B";
-  return "#7895B8";
+  if (s === "critical" || s === "high") return "#C26D6A";
+  if (s === "medium") return "#D97706";
+  return "#8B949E";
+}
+
+function getScoreRangeColor(pct) {
+  if (pct >= 80) return "#2EA09E";
+  if (pct >= 60) return "#B0894D";
+  if (pct >= 40) return "#9E7B56";
+  return "#8F5A58";
 }
 
 function computeScore(health) {
@@ -70,12 +67,13 @@ function computeScore(health) {
     const label =
       health.health_label ||
       (score >= 80 ? "Healthy Architecture" : score >= 60 ? "Fair Maintainability" : "Review Recommended");
+    const stroke = getScoreRangeColor(score);
     if (score >= 80) {
       return {
         score,
         label,
         tone: "emerald",
-        stroke: "#2EA09E",
+        stroke,
         desc: "Measured complexity, coupling, duplication, dead-code, and modularity indicators are well balanced.",
       };
     }
@@ -83,8 +81,8 @@ function computeScore(health) {
       return {
         score,
         label,
-        tone: "ui",
-        stroke: "#E6EDF3",
+        tone: "amber",
+        stroke,
         desc: "Moderate complexity, duplication, or coupling hotspots detected. Targeted refactoring is recommended.",
       };
     }
@@ -92,7 +90,7 @@ function computeScore(health) {
       score,
       label,
       tone: "neutral",
-      stroke: "#8B949E",
+      stroke,
       desc: "High complexity, coupling concentration, or maintainability hotspots detected. Review prioritized findings below.",
     };
   }
@@ -113,13 +111,14 @@ function computeScore(health) {
   if (summary.external_package_count > 50) score -= 10;
 
   score = Math.max(0, Math.min(100, score));
+  const stroke = getScoreRangeColor(score);
 
   if (score >= 80) {
     return {
       score,
       label: "Healthy Architecture",
       tone: "emerald",
-      stroke: "#2EA09E",
+      stroke,
       desc: "The codebase is well-structured with balanced module coupling and manageable class sizes.",
     };
   }
@@ -127,8 +126,8 @@ function computeScore(health) {
     return {
       score,
       label: "Fair Coupling",
-      tone: "ui",
-      stroke: "#E6EDF3",
+      tone: "amber",
+      stroke,
       desc: "Some modules exhibit elevated fan-in or large class surfaces. Worth targeted review.",
     };
   }
@@ -136,7 +135,7 @@ function computeScore(health) {
     score,
     label: "Review Recommended",
     tone: "neutral",
-    stroke: "#8B949E",
+    stroke,
     desc: "High fan-in concentration or oversized classes detected. Consider modular refactoring.",
   };
 }
@@ -296,7 +295,7 @@ export default function CodeHealth({
                 cy="42"
                 r="34"
                 fill="none"
-                stroke="#171E27"
+                stroke="#1C242E"
                 strokeWidth="6"
               />
               <circle
@@ -304,7 +303,7 @@ export default function CodeHealth({
                 cy="42"
                 r="34"
                 fill="none"
-                stroke={score >= 80 ? "url(#ch-score-ring-grad)" : stroke}
+                stroke={stroke}
                 strokeWidth="6"
                 strokeLinecap="round"
                 strokeDasharray={circumference}
@@ -312,7 +311,7 @@ export default function CodeHealth({
                 style={{ transition: "stroke-dashoffset 0.55s ease" }}
               />
             </svg>
-            <span className="absolute text-2xl font-extrabold text-[#E6EDF3] tabular-nums">
+            <span className="absolute text-2xl font-extrabold text-[#CBD5E1] tabular-nums">
               {score}
             </span>
           </div>
@@ -360,7 +359,7 @@ export default function CodeHealth({
                           className="h-full rounded-full"
                           style={{
                             width: `${pct}%`,
-                            backgroundColor: BREAKDOWN_BAR_COLORS[cat] || "#2EA09E",
+                            backgroundColor: getScoreRangeColor(pct),
                           }}
                         />
                       </div>
@@ -381,14 +380,10 @@ export default function CodeHealth({
                   {lbl}
                 </span>
                 <span
-                  className="flex h-6 w-6 shrink-0 items-center justify-center rounded-[7px] border"
-                  style={{
-                    color,
-                    borderColor: `${color}30`,
-                    backgroundColor: `${color}14`,
-                  }}
+                  className="flex h-6 w-6 shrink-0 items-center justify-center"
+                  style={{ color }}
                 >
-                  <Icon className="h-3.5 w-3.5" />
+                  <Icon className="h-4 w-4" />
                 </span>
               </div>
               <div className="mt-2.5 text-2xl font-bold text-[#E6EDF3] tabular-nums">
@@ -417,24 +412,28 @@ export default function CodeHealth({
 
               <div className="mb-4 grid grid-cols-4 gap-2 text-center">
                 {[
-                  { k: "low", lbl: "Low (≤5)", color: COMPLEXITY_LEVEL_COLORS.low },
-                  { k: "moderate", lbl: "Mod (6-10)", color: COMPLEXITY_LEVEL_COLORS.moderate },
-                  { k: "high", lbl: "High (11-20)", color: COMPLEXITY_LEVEL_COLORS.high },
-                  { k: "critical", lbl: "Crit (21+)", color: COMPLEXITY_LEVEL_COLORS.critical },
-                ].map((b) => (
-                  <div
-                    key={b.k}
-                    className="rounded-[8px] border bg-[#0B0F14] px-2 py-2"
-                    style={{ borderColor: `${b.color}28` }}
-                  >
-                    <div className="text-lg font-bold tabular-nums" style={{ color: b.color }}>
-                      {health.complexity.distribution?.[b.k] ?? 0}
+                  { k: "low", lbl: "Low (≤5)", activeColor: "#2EA09E" },
+                  { k: "moderate", lbl: "Mod (6-10)", activeColor: "#D97706" },
+                  { k: "high", lbl: "High (11-20)", activeColor: "#C26D6A", zeroMuted: true },
+                  { k: "critical", lbl: "Crit (21+)", activeColor: "#C26D6A", zeroMuted: true },
+                ].map((b) => {
+                  const count = health.complexity.distribution?.[b.k] ?? 0;
+                  const textColor = b.zeroMuted && count === 0 ? "#6E7681" : b.activeColor;
+                  return (
+                    <div
+                      key={b.k}
+                      className="rounded-[8px] px-2 py-2"
+                      style={{ backgroundColor: "rgba(17, 22, 29, 0.64)" }}
+                    >
+                      <div className="text-lg font-bold tabular-nums" style={{ color: textColor }}>
+                        {count}
+                      </div>
+                      <div className="text-[10px] font-medium" style={{ color: textColor, opacity: 0.85 }}>
+                        {b.lbl}
+                      </div>
                     </div>
-                    <div className="text-[10px] font-medium" style={{ color: b.color, opacity: 0.85 }}>
-                      {b.lbl}
-                    </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
 
               {health.complexity.high_complexity_functions?.length === 0 ? (
@@ -463,11 +462,10 @@ export default function CodeHealth({
                       </div>
                       <div className="flex shrink-0 items-center gap-1.5">
                         <span
-                          className="rounded-[5px] border px-1.5 py-0.5 text-[10.5px] font-semibold tabular-nums"
+                          className="rounded-[5px] px-1.5 py-0.5 text-[10.5px] font-medium tabular-nums"
                           style={{
                             color: getComplexityColor(fn.complexity),
-                            borderColor: `${getComplexityColor(fn.complexity)}38`,
-                            backgroundColor: `${getComplexityColor(fn.complexity)}14`,
+                            backgroundColor: `${getComplexityColor(fn.complexity)}18`,
                           }}
                         >
                           CC {fn.complexity}
@@ -496,7 +494,7 @@ export default function CodeHealth({
             <Card className="p-5">
               <div className="mb-3 flex items-center justify-between border-b border-[#1C242E] pb-2.5">
                 <div className="flex items-center gap-2 text-xs font-bold tracking-wider text-[#8B949E] uppercase">
-                  <Flame className="h-3.5 w-3.5 text-[#F59E0B]" />
+                  <Flame className="h-3.5 w-3.5 text-[#D97706]" />
                   Maintainability Hotspots ({health.hotspots?.length ?? 0})
                   <InfoButton helpId="metric-hotspots" />
                 </div>
@@ -512,8 +510,7 @@ export default function CodeHealth({
                     return (
                       <div
                         key={`${h.file}:${h.line_start}:${idx}`}
-                        className="rounded-[8px] border border-[#1C242E] border-l-2 bg-[#0B0F14] px-3 py-2.5 text-xs"
-                        style={{ borderLeftColor: hsColor }}
+                        className="glass-island rounded-[8px] px-3 py-2.5 text-xs"
                       >
                         <div className="flex items-center justify-between gap-2">
                           <div className="flex min-w-0 items-center gap-1.5">
@@ -522,11 +519,10 @@ export default function CodeHealth({
                               style={{ backgroundColor: hsColor }}
                             />
                             <span
-                              className="rounded-[5px] border px-1.5 py-0.5 text-[10px] font-semibold uppercase"
+                              className="rounded-[5px] px-1.5 py-0.5 text-[10px] font-medium uppercase"
                               style={{
                                 color: hsColor,
-                                borderColor: `${hsColor}38`,
-                                backgroundColor: `${hsColor}14`,
+                                backgroundColor: `${hsColor}24`,
                               }}
                             >
                               {h.severity}

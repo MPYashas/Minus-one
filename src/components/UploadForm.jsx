@@ -546,7 +546,7 @@ export default function UploadForm({
               <div
                 ref={surfaceRef}
                 onMouseMove={handleSurfaceMouseMove}
-                className="mo-upload-surface relative overflow-hidden bg-[#11161D] p-5 sm:p-6"
+                className="mo-upload-surface glass-island-elevated relative overflow-hidden p-5 sm:p-6"
               >
                 {mode === "file" ? (
                   <>
@@ -822,7 +822,7 @@ export default function UploadForm({
             </div>
 
             {savedSessions.length > 0 && (
-              <div className="mo-glass-l2 mt-6 w-full max-w-[640px] rounded-[18px] border border-[#232D3A] p-4 sm:p-5">
+              <div className="mo-glass-l2 glass-island mt-6 w-full max-w-[640px] rounded-[18px] p-4 sm:p-5">
                 <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-2 text-xs font-bold tracking-wider text-[#8B949E] uppercase">
                     <Clock className="h-3.5 w-3.5 text-[#2EA09E]" />
