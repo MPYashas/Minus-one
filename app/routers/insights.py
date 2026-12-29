@@ -11,7 +11,7 @@ from typing import Any
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
-from app import insights_store, source_store, store
+from app import dataflow_store, insights_store, source_store, store, workflow_store
 from app.models.schemas import AnalysisResult
 from app.services.code_health import compute_advanced_health_report
 from app.services.session_auth import require_client_token, verify_session_ownership
@@ -223,6 +223,120 @@ def _trace_impact_paths(
     return node_paths
 
 
+def _node_source_location(node: Any, node_id: str) -> dict[str, Any]:
+    if not node:
+        return {"file": None, "line": None, "layer": None, "is_entry_point": False}
+    meta = node.metadata if isinstance(getattr(node, "metadata", None), dict) else {}
+    fpath = meta.get("file") or (node_id if getattr(node, "type", None) == "file" else None)
+    line = meta.get("line")
+    return {
+        "file": str(fpath) if isinstance(fpath, str) and fpath else None,
+        "line": int(line) if isinstance(line, int) and line > 0 else None,
+        "layer": str(meta["layer"]) if isinstance(meta.get("layer"), str) and meta.get("layer") else None,
+        "is_entry_point": bool(meta.get("is_entry_point")),
+    }
+
+
+def classify_impact_risk(
+    source_loc: dict[str, Any],
+    affected: list[dict[str, Any]],
+    depends_on: list[dict[str, Any]],
+    *,
+    related_workflows: list[dict[str, Any]] | None = None,
+    affected_entry_points: list[dict[str, Any]] | None = None,
+) -> dict[str, Any]:
+    """Derive a transparent, evidence-based potential impact classification."""
+    total_affected = len(affected)
+    direct_count = sum(1 for a in affected if a.get("depth") == 1)
+    max_depth = max((int(a.get("depth") or 0) for a in affected), default=0)
+    verified_count = sum(1 for a in affected if a.get("confidence") == "verified")
+    inferred_count = sum(1 for a in affected if a.get("confidence") in {"inferred", "approximate"})
+    unknown_only = total_affected > 0 and verified_count == 0 and inferred_count == 0
+
+    layers = {a.get("layer") for a in affected if a.get("layer")}
+    if source_loc.get("layer"):
+        layers.add(source_loc["layer"])
+    cross_layer = len(layers) >= 2
+    entry_hits = len(affected_entry_points or []) + (1 if source_loc.get("is_entry_point") else 0)
+    wf_hits = len(related_workflows or [])
+
+    factors: list[str] = []
+    if total_affected == 0 and len(depends_on) == 0:
+        return {
+            "level": "unknown",
+            "label": "Unknown Potential Impact",
+            "summary": "No static callers or dependencies were detected; runtime-only usage cannot be ruled out.",
+            "factors": ["0 static callers or downstream dependencies found"],
+            "metrics": {
+                "affected_count": 0,
+                "direct_count": 0,
+                "max_depth": 0,
+                "verified_count": 0,
+                "entry_point_exposure": entry_hits,
+                "cross_layer_count": len(layers),
+            },
+        }
+
+    score = 0
+    if total_affected >= 8 or direct_count >= 5:
+        score += 3
+        factors.append(f"{total_affected} potentially affected components ({direct_count} direct)")
+    elif total_affected >= 3 or direct_count >= 2:
+        score += 2
+        factors.append(f"{total_affected} potentially affected components ({direct_count} direct)")
+    elif total_affected >= 1:
+        score += 1
+        factors.append(f"{total_affected} potentially affected component(s)")
+
+    if max_depth >= 3:
+        score += 1
+        factors.append(f"Transitive call/import chain reaches depth {max_depth}")
+    if entry_hits > 0:
+        score += 2
+        factors.append(f"Touches {entry_hits} API/entry-point boundary(s)")
+    if cross_layer:
+        score += 1
+        factors.append(f"Spans {len(layers)} architectural layers ({', '.join(sorted(layers)[:4])})")
+    if wf_hits > 0:
+        score += 1
+        factors.append(f"Participates in {wf_hits} static execution workflow(s)")
+    if verified_count > 0:
+        factors.append(f"{verified_count} verified static relationship(s); {inferred_count} inferred/approximate")
+    elif inferred_count > 0:
+        factors.append(f"All {inferred_count} relationship(s) are inferred or approximate")
+
+    if unknown_only and entry_hits == 0:
+        level = "unknown"
+        label = "Unknown Potential Impact"
+    elif score >= 5 or (total_affected >= 6 and verified_count >= 2) or (entry_hits > 0 and total_affected >= 3):
+        level = "high"
+        label = "High Potential Impact"
+    elif score >= 3 or total_affected >= 2 or entry_hits > 0:
+        level = "medium"
+        label = "Medium Potential Impact"
+    else:
+        level = "low"
+        label = "Low Potential Impact"
+
+    return {
+        "level": level,
+        "label": label,
+        "summary": (
+            f"{label} based on static analysis ({total_affected} affected, "
+            f"max depth {max_depth}). Static impact does not guarantee runtime breakage."
+        ),
+        "factors": factors or ["Low static coupling observed"],
+        "metrics": {
+            "affected_count": total_affected,
+            "direct_count": direct_count,
+            "max_depth": max_depth,
+            "verified_count": verified_count,
+            "entry_point_exposure": entry_hits,
+            "cross_layer_count": len(layers),
+        },
+    }
+
+
 def _rank_impact_item(item: dict[str, Any]) -> tuple[int, int, int, int, str, str]:
     """Deterministic lexicographic ranking: depth, confidence, supporting paths, rel priority, label, id."""
     return (
@@ -284,10 +398,15 @@ def get_impact(
             primary_edge = best_path["edges"][-1] if is_reverse else best_path["edges"][0]
             primary_rel = primary_edge["relationship"]
             node = all_nodes.get(nid)
+            loc = _node_source_location(node, nid)
             result_list.append({
                 "id": nid,
                 "label": node.label if node else nid.split(".")[-1],
                 "type": node.type if node else "unknown",
+                "file": loc["file"],
+                "line": loc["line"],
+                "layer": loc["layer"],
+                "is_entry_point": loc["is_entry_point"],
                 "depth": selected_depth,
                 "relationship": primary_rel,
                 "confidence": overall_conf,
@@ -307,15 +426,74 @@ def get_impact(
         return sorted(result_list, key=_rank_impact_item)
 
     source_node = all_nodes.get(node_id)
+    source_loc = _node_source_location(source_node, node_id)
+    affected_items = enrich(affected_paths, is_reverse=True)
+    dependency_items = enrich(dependency_paths, is_reverse=False)
+
+    impact_files = {
+        f for f in [source_loc["file"], *(a.get("file") for a in affected_items)] if f
+    }
+
+    related_workflows: list[dict[str, Any]] = []
+    wf_bundle = workflow_store.get_workflows(session_id)
+    if wf_bundle and impact_files:
+        for w in (wf_bundle.get("workflows") or []):
+            if w.get("file") in impact_files:
+                related_workflows.append({
+                    "id": w.get("id"),
+                    "name": w.get("name"),
+                    "file": w.get("file"),
+                    "line_start": w.get("line_start"),
+                })
+                if len(related_workflows) >= 6:
+                    break
+
+    related_dataflow: list[dict[str, Any]] = []
+    df_bundle = dataflow_store.get_dataflow(session_id)
+    if df_bundle and impact_files:
+        for f in (df_bundle.get("functions") or []):
+            if f.get("file") in impact_files:
+                related_dataflow.append({
+                    "fqn": f.get("fqn"),
+                    "file": f.get("file"),
+                    "node_count": f.get("node_count", 0),
+                    "edge_count": f.get("edge_count", 0),
+                })
+                if len(related_dataflow) >= 6:
+                    break
+
+    affected_entry_points = [
+        {"id": a["id"], "label": a["label"], "file": a.get("file"), "depth": a["depth"]}
+        for a in affected_items
+        if a.get("is_entry_point") or (a.get("layer") or "").lower() in {"api", "router", "routes", "endpoint"}
+    ][:8]
+
+    affected_modules = sorted(impact_files)[:12]
+    risk_assessment = classify_impact_risk(
+        source_loc,
+        affected_items,
+        dependency_items,
+        related_workflows=related_workflows,
+        affected_entry_points=affected_entry_points,
+    )
 
     return {
         "source": {
             "id": node_id,
             "label": source_node.label if source_node else node_id.split(".")[-1],
             "type": source_node.type if source_node else "unknown",
+            "file": source_loc["file"],
+            "line": source_loc["line"],
+            "layer": source_loc["layer"],
+            "is_entry_point": source_loc["is_entry_point"],
         },
-        "affected_by_change": enrich(affected_paths, is_reverse=True),
-        "depends_on": enrich(dependency_paths, is_reverse=False),
+        "risk_assessment": risk_assessment,
+        "affected_by_change": affected_items,
+        "depends_on": dependency_items,
+        "related_workflows": related_workflows,
+        "related_dataflow": related_dataflow,
+        "affected_entry_points": affected_entry_points,
+        "affected_modules": affected_modules,
         "note": (
             "Impact analysis is based on static analysis only. "
             "Runtime-only dependencies (e.g. dynamic imports, reflection) are not captured."

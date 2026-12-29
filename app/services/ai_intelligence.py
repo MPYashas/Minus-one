@@ -537,6 +537,57 @@ def retrieve_relevant_context(
             },
         ))
 
+    # 2b. Boost 1-hop cross-file callers/callees of top directly-matched symbols
+    # so hybrid retrieval surfaces connected implementation snippets.
+    symbol_node_map = {
+        n.id: n for n in kg_nodes if n.type in {"function", "class", "method"}
+    }
+    direct_symbol_hits = sorted(
+        (
+            (sc, c["symbol_id"])
+            for sc, c in scored_candidates
+            if c.get("kind") != "file" and sc >= 4.0
+        ),
+        key=lambda x: -x[0],
+    )
+    already_scored_ids = {c.get("symbol_id") for _, c in scored_candidates}
+    for _sc, seed_sid in direct_symbol_hits[:2]:
+        neighbors = [
+            ("callee", nbr, prov) for nbr, prov in callees_of.get(seed_sid, [])[:4]
+        ] + [
+            ("caller", nbr, prov) for nbr, prov in callers_of.get(seed_sid, [])[:3]
+        ]
+        for rel_dir, nbr_id, prov in neighbors:
+            if nbr_id in already_scored_ids:
+                continue
+            nbr_node = symbol_node_map.get(nbr_id)
+            if not nbr_node:
+                continue
+            nbr_meta = nbr_node.metadata or {}
+            nbr_file = nbr_meta.get("file")
+            if not nbr_file or nbr_file not in sources:
+                continue
+            conf = prov.get("confidence", "unknown")
+            if conf not in {"verified", "inferred"}:
+                continue
+            already_scored_ids.add(nbr_id)
+            nbr_line = int(nbr_meta.get("line") or 1)
+            nbr_end = int(nbr_meta.get("end_line") or nbr_line)
+            nbr_score = 4.2 if conf == "verified" else 2.6
+            seed_label = symbol_node_map.get(seed_sid).label if seed_sid in symbol_node_map else seed_sid
+            scored_candidates.append((
+                nbr_score,
+                {
+                    "kind": nbr_node.type,
+                    "symbol": nbr_node.label,
+                    "symbol_id": nbr_node.id,
+                    "file": nbr_file,
+                    "line_start": nbr_line,
+                    "line_end": nbr_end,
+                    "reason": f"{conf} {rel_dir} of `{seed_label}`",
+                },
+            ))
+
     # Sort descending by score, deduplicate overlapping (file, line_start)
     scored_candidates.sort(key=lambda item: (-item[0], item[1]["file"], item[1]["line_start"]))
 
@@ -634,25 +685,120 @@ def retrieve_relevant_context(
                 })
 
     # 4. Pull relevant precomputed workflow / dataflow / insights summaries if matched
+    workflow_evidence: list[dict[str, Any]] = []
     wf_bundle = workflow_store.get_workflows(session_id)
     if wf_bundle and top_files:
-        matching_wfs = [
-            f"{w['name']} ({w['file']}:{w['line_start']})"
-            for w in (wf_bundle.get("workflows") or [])
-            if w.get("file") in top_files
-        ][:4]
-        if matching_wfs:
-            rel_notes.append(f"Related execution workflows: {', '.join(matching_wfs)}")
+        for w in (wf_bundle.get("workflows") or []):
+            if w.get("file") not in top_files:
+                continue
+            workflow_evidence.append({
+                "name": _inline_meta(str(w.get("name", "")), 120),
+                "file": _inline_meta(str(w.get("file", "")), 160),
+                "line_start": int(w.get("line_start") or 1),
+                "node_count": int(w.get("node_count") or 0),
+                "edge_count": int(w.get("edge_count") or 0),
+            })
+            if len(workflow_evidence) >= 4:
+                break
+        if workflow_evidence:
+            rel_notes.append(
+                "Related execution workflows: "
+                + ", ".join(f"{w['name']} ({w['file']}:{w['line_start']})" for w in workflow_evidence)
+            )
 
+    dataflow_evidence: list[dict[str, Any]] = []
     df_bundle = dataflow_store.get_dataflow(session_id)
     if df_bundle and top_files:
-        matching_df = [
-            f"{f['fqn']} ({f['node_count']} data nodes, {f['edge_count']} edges)"
-            for f in (df_bundle.get("functions") or [])
-            if f.get("file") in top_files
-        ][:4]
-        if matching_df:
-            rel_notes.append(f"Related Python data-flow functions: {', '.join(matching_df)}")
+        for f in (df_bundle.get("functions") or []):
+            if f.get("file") not in top_files:
+                continue
+            dataflow_evidence.append({
+                "fqn": _inline_meta(str(f.get("fqn", "")), 160),
+                "file": _inline_meta(str(f.get("file", "")), 160),
+                "node_count": int(f.get("node_count") or 0),
+                "edge_count": int(f.get("edge_count") or 0),
+            })
+            if len(dataflow_evidence) >= 4:
+                break
+        if dataflow_evidence:
+            rel_notes.append(
+                "Related Python data-flow functions: "
+                + ", ".join(f"{f['fqn']} ({f['node_count']} data nodes, {f['edge_count']} edges)" for f in dataflow_evidence)
+            )
+
+    # 4b. Multi-hop execution path reconstruction with explicit per-hop provenance
+    def _node_loc(nid: str) -> dict[str, Any]:
+        node = symbol_node_map.get(nid)
+        if not node:
+            return {"id": _inline_meta(nid, 160), "label": _inline_meta(nid, 80), "file": None, "line": None, "resolved": False}
+        m = node.metadata or {}
+        return {
+            "id": _inline_meta(node.id, 160),
+            "label": _inline_meta(node.label, 80),
+            "file": _inline_meta(str(m.get("file") or ""), 160) or None,
+            "line": int(m["line"]) if isinstance(m.get("line"), int) else None,
+            "resolved": True,
+        }
+
+    execution_paths: list[dict[str, Any]] = []
+    seen_paths: set[tuple[str, ...]] = set()
+    seed_ids = list(top_symbol_ids[:3])
+
+    def _trace_forward(start_id: str, max_depth: int = 4) -> None:
+        stack: list[tuple[str, list[dict[str, Any]], set[str], bool]] = [
+            (start_id, [{"node": _node_loc(start_id), "confidence": "root"}], {start_id}, False)
+        ]
+        while stack and len(execution_paths) < 6:
+            curr_id, steps, visited, has_branch = stack.pop()
+            outgoing = callees_of.get(curr_id, [])
+            if not outgoing or len(steps) >= max_depth:
+                if len(steps) >= 2:
+                    sig = tuple(s["node"]["id"] for s in steps)
+                    if sig not in seen_paths:
+                        seen_paths.add(sig)
+                        has_unresolved = any(not s["node"]["resolved"] for s in steps)
+                        has_inferred = any(s.get("confidence") in {"inferred", "approximate", "unknown"} for s in steps[1:])
+                        execution_paths.append({
+                            "entry": steps[0]["node"]["id"],
+                            "steps": steps,
+                            "branching": has_branch,
+                            "has_unresolved": has_unresolved,
+                            "overall_confidence": "unresolved" if has_unresolved else ("inferred" if has_inferred else "verified"),
+                        })
+                continue
+            node_branches = has_branch or len(outgoing) > 1
+            for nbr_id, prov in outgoing[:3]:
+                if nbr_id in visited:
+                    continue
+                nbr_info = _node_loc(nbr_id)
+                hop_conf = prov.get("confidence", "unknown") if nbr_info["resolved"] else "unresolved"
+                next_steps = steps + [{
+                    "node": nbr_info,
+                    "confidence": hop_conf,
+                    "resolution_tier": prov.get("resolution_tier"),
+                    "evidence_file": prov.get("evidence_file"),
+                    "evidence_line": prov.get("evidence_line"),
+                }]
+                if not nbr_info["resolved"]:
+                    sig = tuple(s["node"]["id"] for s in next_steps)
+                    if sig not in seen_paths:
+                        seen_paths.add(sig)
+                        execution_paths.append({
+                            "entry": next_steps[0]["node"]["id"],
+                            "steps": next_steps,
+                            "branching": node_branches,
+                            "has_unresolved": True,
+                            "overall_confidence": "unresolved",
+                        })
+                else:
+                    stack.append((nbr_id, next_steps, visited | {nbr_id}, node_branches))
+
+    for sid in seed_ids:
+        # Also trace from an upstream caller if one exists so API -> Service -> Store chains appear
+        upstream = callers_of.get(sid, [])
+        if upstream:
+            _trace_forward(upstream[0][0], max_depth=4)
+        _trace_forward(sid, max_depth=4)
 
     references = [
         {
@@ -720,6 +866,9 @@ def retrieve_relevant_context(
         "references": references,
         "relationships": rel_notes,
         "relationship_details": relationship_details,
+        "execution_paths": execution_paths,
+        "workflow_evidence": workflow_evidence,
+        "dataflow_evidence": dataflow_evidence,
         "matched_tokens": q_tokens,
         "bm25_results": bm25_results,
         "bm25_references": bm25_references,
@@ -756,11 +905,97 @@ _ARCH_QUERY_KEYWORDS = {
     "dependency", "dependencies", "module", "modules", "structure",
 }
 
+_IMPACT_QUERY_KEYWORDS = {
+    "impact", "affect", "affected", "break", "breaks", "breaking", "modify",
+    "modifying", "change", "changing", "refactor", "refactoring", "blast",
+    "depend", "dependents", "callers", "risk",
+}
+
+
+def _build_impact_context_section(
+    question: str,
+    retrieval: dict[str, Any],
+    result: AnalysisResult,
+) -> str:
+    """Build bounded static change-impact summary for impact/refactoring queries."""
+    q_tokens = set(_tokenize_query(question))
+    if not (q_tokens & _IMPACT_QUERY_KEYWORDS):
+        return ""
+
+    seed_items = retrieval.get("hybrid_results") or retrieval.get("snippets") or []
+    seed_id: str | None = None
+    for item in seed_items:
+        if item.get("kind") in {"function", "class", "method"} and item.get("symbol"):
+            for n in result.knowledge_graph.nodes:
+                if n.label == item["symbol"] and (n.metadata or {}).get("file") == item.get("file"):
+                    seed_id = n.id
+                    break
+        if seed_id:
+            break
+    if not seed_id and seed_items:
+        seed_id = seed_items[0].get("file")
+    if not seed_id:
+        return ""
+
+    from app.routers.insights import (
+        _node_source_location,
+        _path_sort_key,
+        _trace_impact_paths,
+        build_impact_index,
+        classify_impact_risk,
+    )
+
+    index = build_impact_index(result)
+    all_nodes = index["all_nodes"]
+    if seed_id not in all_nodes:
+        return ""
+
+    affected_paths = _trace_impact_paths(
+        seed_id, index["reverse_adj"], max_depth=2, limit=12, reverse=True
+    )
+    dep_paths = _trace_impact_paths(
+        seed_id, index["forward_adj"], max_depth=1, limit=8, reverse=False
+    )
+
+    affected_brief: list[dict[str, Any]] = []
+    for nid, paths in list(affected_paths.items())[:8]:
+        best = sorted(paths, key=_path_sort_key)[0]
+        node = all_nodes.get(nid)
+        loc = _node_source_location(node, nid)
+        affected_brief.append({
+            "id": nid,
+            "label": node.label if node else nid,
+            "depth": best["depth"],
+            "confidence": best["confidence"],
+            "relationship": best["edges"][-1]["relationship"] if best["edges"] else "related",
+            "file": loc["file"],
+            "line": loc["line"],
+            "layer": loc["layer"],
+            "is_entry_point": loc["is_entry_point"],
+        })
+
+    src_loc = _node_source_location(all_nodes.get(seed_id), seed_id)
+    risk = classify_impact_risk(src_loc, affected_brief, list(dep_paths.keys()))
+
+    lines = [
+        f"Potential change impact for `{_inline_meta(seed_id, 140)}` ({risk['label']}):"
+    ]
+    for f in risk.get("factors", [])[:4]:
+        lines.append(f"- Factor: {_inline_meta(f, 180)}")
+    for ab in affected_brief[:6]:
+        loc_str = f" @ {ab['file']}:{ab['line']}" if ab.get("file") and ab.get("line") else (f" @ {ab['file']}" if ab.get("file") else "")
+        lines.append(
+            f"- `{_inline_meta(ab['label'], 100)}` (depth {ab['depth']}, {ab['relationship']}, {ab['confidence']}){loc_str}"
+        )
+    lines.append("Note: Static dependency impact only; does not prove guaranteed runtime breakage.")
+    return "\n".join(lines)[:1600]
+
 
 def _build_architecture_context_section(
     question: str,
     retrieval: dict[str, Any],
     health: dict[str, Any],
+    result: AnalysisResult | None = None,
 ) -> str:
     """Build a bounded, sanitized, evidence-backed architectural summary for AI prompts."""
     if not isinstance(health, dict):
@@ -806,6 +1041,26 @@ def _build_architecture_context_section(
             )
             if dist_str:
                 lines.append(f"Layer distribution (path-heuristic): {dist_str}")
+
+        if result is not None and (is_arch_query or ref_files):
+            file_layers: dict[str, str] = {}
+            for dn in result.dependency_graph.nodes:
+                if dn.type == "file" and isinstance(dn.metadata, dict) and dn.metadata.get("layer"):
+                    file_layers[dn.id] = str(dn.metadata["layer"])
+            layer_flows: dict[tuple[str, str], int] = {}
+            for de in result.dependency_graph.edges:
+                if de.type == "imports":
+                    sl = file_layers.get(de.source)
+                    tl = file_layers.get(de.target)
+                    if sl and tl and sl != tl:
+                        layer_flows[(sl, tl)] = layer_flows.get((sl, tl), 0) + 1
+            if layer_flows:
+                top_flows = sorted(layer_flows.items(), key=lambda x: -x[1])[:5]
+                flow_str = ", ".join(
+                    f"{_inline_meta(sl, 32)} -> {_inline_meta(tl, 32)} ({cnt})"
+                    for (sl, tl), cnt in top_flows
+                )
+                lines.append(f"Cross-layer interactions [static import graph]: {flow_str}")
 
         coupling = arch.get("coupling") if isinstance(arch.get("coupling"), dict) else {}
         modules = coupling.get("modules") or []
@@ -906,16 +1161,37 @@ def build_grounded_prompt_context(
             f"{h_sum.get('knowledge_edge_count', 0)} knowledge edges."
         )
         arch_section = _build_architecture_context_section(
-            question, retrieval, ins["health"]
+            question, retrieval, ins["health"], result=result
         )
         if arch_section:
             sections.append(arch_section)
+
+    impact_section = _build_impact_context_section(question, retrieval, result)
+    if impact_section:
+        sections.append(impact_section)
 
     if retrieval.get("relationships"):
         sections.append(
             "Cross-file & call relationships:\n"
             + "\n".join(f"- {_inline_meta(r, 320)}" for r in retrieval["relationships"][:12])
         )
+
+    exec_paths = retrieval.get("execution_paths") or []
+    if exec_paths:
+        path_lines: list[str] = []
+        for ep in exec_paths[:5]:
+            parts: list[str] = []
+            for idx_s, step in enumerate(ep.get("steps") or []):
+                n = step["node"]
+                loc = f" ({n['file']}:{n['line']})" if n.get("file") and n.get("line") else (f" ({n['file']})" if n.get("file") else "")
+                if idx_s == 0:
+                    parts.append(f"`{n['label']}`{loc}")
+                else:
+                    parts.append(f"[{step.get('confidence', 'unknown')}] -> `{n['label']}`{loc}")
+            branch_note = " (branching call site)" if ep.get("branching") else ""
+            path_lines.append(f"- {' '.join(parts)}{branch_note}")
+        if path_lines:
+            sections.append("Execution paths (multi-hop static call chains):\n" + "\n".join(path_lines))
 
     snippets = retrieval.get("hybrid_results")
     if snippets is None:

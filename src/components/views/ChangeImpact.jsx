@@ -12,15 +12,18 @@ import {
   GitFork,
   Workflow,
   SlidersHorizontal,
+  ArrowRightLeft,
+  RotateCcw,
 } from "lucide-react";
 import { getImpact } from "../../api";
 import { Badge, Button, Card, EmptyState, PageHeader, Skeleton } from "../ui/Primitives";
+import AskAIButton from "../ui/AskAIButton";
 import { InfoButton } from "../ui/ContextualHelp";
 import { MaskReveal } from "../ui/MotionPrimitives";
 import { useToast } from "../ui/ToastProvider";
 import { useSuccessPulse } from "../../utils/motionSystem";
 
-function ImpactSection({ title, icon: Icon, items, emptyText, onSelectItem, helpId }) {
+function ImpactSection({ title, icon: Icon, items, emptyText, onSelectItem, onOpenFile, helpId }) {
   return (
     <div className="space-y-3">
       <div className="flex items-center justify-between border-b border-[#232D3A]/70 pb-2.5">
@@ -62,6 +65,19 @@ function ImpactSection({ title, icon: Icon, items, emptyText, onSelectItem, help
                   <Badge tone={item.depth === 1 ? "ui" : "amber"}>
                     depth {item.depth}
                   </Badge>
+                  {item.confidence && (
+                    <Badge
+                      tone={
+                        item.confidence === "verified"
+                          ? "emerald"
+                          : item.confidence === "inferred"
+                          ? "sky"
+                          : "neutral"
+                      }
+                    >
+                      {item.confidence}
+                    </Badge>
+                  )}
                 </div>
               </div>
               <div className="mt-2 flex flex-wrap items-center gap-2">
@@ -70,6 +86,25 @@ function ImpactSection({ title, icon: Icon, items, emptyText, onSelectItem, help
                   {item.explanation}
                 </span>
               </div>
+              {item.file && onOpenFile && (
+                <div className="mt-2 flex items-center justify-between gap-2 border-t border-[#232D3A]/60 pt-2 text-[11px]">
+                  <span className="mo-code truncate text-[#6E7681]">
+                    {item.file}
+                    {item.line ? `:${item.line}` : ""}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onOpenFile(item.file, item.line || 1, item.line || 1, item.id);
+                    }}
+                    className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded px-1.5 py-0.5 font-medium text-[#2EA09E] hover:bg-[#171E27]"
+                  >
+                    <FileCode2 className="h-3 w-3" />
+                    <span>Open Source</span>
+                  </button>
+                </div>
+              )}
             </Card>
           ))}
         </div>
@@ -85,6 +120,7 @@ export default function ChangeImpact({
   onOpenFile,
   onNavigateToView,
   onNavigate,
+  onAskAI,
 }) {
   const [query, setQuery] = useState(initialNodeId || "");
   const [result, setResult] = useState(null);
@@ -290,18 +326,125 @@ export default function ChangeImpact({
                     Simplified View
                   </Button>
                 )}
-                {onOpenFile && result.source.type === "file" && (
+                {onOpenFile && (result.source.file || result.source.type === "file") && (
                   <Button
                     size="sm"
                     variant="ghost"
-                    onClick={() => onOpenFile(result.source.id, 1)}
+                    onClick={() =>
+                      onOpenFile(
+                        result.source.file || result.source.id,
+                        result.source.line || 1,
+                        result.source.line || 1,
+                        result.source.id
+                      )
+                    }
                   >
                     <FileCode2 className="h-3.5 w-3.5" />
                     View Source
                   </Button>
                 )}
+                {onNavigateToView && result.related_dataflow?.length > 0 && (
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    onClick={() =>
+                      onNavigateToView("dataflow", {
+                        symbol: {
+                          id: result.related_dataflow[0].fqn,
+                          file: result.related_dataflow[0].file,
+                        },
+                      })
+                    }
+                  >
+                    <ArrowRightLeft className="h-3.5 w-3.5" />
+                    Data Flow
+                  </Button>
+                )}
+                {onAskAI && (
+                  <div className="w-28">
+                    <AskAIButton
+                      elementLabel={result.source.label}
+                      onClick={() =>
+                        onAskAI({
+                          viewId: "impact",
+                          viewLabel: "Change Impact",
+                          node: {
+                            id: result.source.id,
+                            label: result.source.label,
+                            type: result.source.type,
+                            file: result.source.file,
+                            line_start: result.source.line,
+                          },
+                          extra: {
+                            workflowDescription: result.risk_assessment?.summary,
+                          },
+                        })
+                      }
+                    />
+                  </div>
+                )}
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  onClick={() => {
+                    setResult(null);
+                    setQuery("");
+                  }}
+                  title="Reset impact target"
+                >
+                  <RotateCcw className="h-3.5 w-3.5" />
+                  Reset
+                </Button>
               </div>
             </Card>
+
+            {result.risk_assessment && (
+              <Card className="space-y-2.5 p-4 sm:p-5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <Badge
+                      tone={
+                        result.risk_assessment.level === "high"
+                          ? "rose"
+                          : result.risk_assessment.level === "medium"
+                          ? "amber"
+                          : result.risk_assessment.level === "low"
+                          ? "emerald"
+                          : "neutral"
+                      }
+                    >
+                      {result.risk_assessment.label}
+                    </Badge>
+                    <span className="text-xs text-[#8B949E]">
+                      {result.risk_assessment.summary}
+                    </span>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2 text-[11px] text-[#6E7681]">
+                    {result.affected_entry_points?.length > 0 && (
+                      <span>{result.affected_entry_points.length} API/entry point(s)</span>
+                    )}
+                    {result.related_workflows?.length > 0 && (
+                      <span>· {result.related_workflows.length} workflow(s)</span>
+                    )}
+                    {result.related_dataflow?.length > 0 && (
+                      <span>· {result.related_dataflow.length} data-flow fn(s)</span>
+                    )}
+                  </div>
+                </div>
+                {result.risk_assessment.factors?.length > 0 && (
+                  <div className="flex flex-wrap gap-1.5">
+                    {result.risk_assessment.factors.map((f, idx) => (
+                      <span
+                        key={idx}
+                        className="rounded-[7px] border border-[#232D3A] bg-[#0B0F14]/70 px-2.5 py-1 text-[11px] text-[#C9D1D9]"
+                      >
+                        {f}
+                      </span>
+                    ))}
+                  </div>
+                )}
+              </Card>
+            )}
 
             <div className="grid grid-cols-1 gap-7 lg:grid-cols-2">
               <ImpactSection
@@ -311,6 +454,7 @@ export default function ChangeImpact({
                 items={result.affected_by_change}
                 emptyText="No other code statically references this symbol."
                 onSelectItem={analyze}
+                onOpenFile={onOpenFile}
               />
 
               <ImpactSection
@@ -320,6 +464,7 @@ export default function ChangeImpact({
                 items={result.depends_on}
                 emptyText="No static dependencies detected."
                 onSelectItem={analyze}
+                onOpenFile={onOpenFile}
               />
             </div>
 

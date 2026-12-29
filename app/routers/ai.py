@@ -116,11 +116,82 @@ class SourceReference(BaseModel):
     reason: str = ""
 
 
+class ExecutionStepNode(BaseModel):
+    id: str
+    label: str
+    file: str | None = None
+    line: int | None = None
+    resolved: bool = True
+
+
+class ExecutionStep(BaseModel):
+    node: ExecutionStepNode
+    confidence: str = "unknown"
+    resolution_tier: str | None = None
+    evidence_file: str | None = None
+    evidence_line: int | None = None
+
+
+class ExecutionPathEvidence(BaseModel):
+    entry: str
+    steps: list[ExecutionStep] = Field(default_factory=list)
+    branching: bool = False
+    has_unresolved: bool = False
+    overall_confidence: str = "unknown"
+
+
+class WorkflowEvidenceItem(BaseModel):
+    name: str
+    file: str
+    line_start: int = 1
+    node_count: int = 0
+    edge_count: int = 0
+
+
+class DataflowEvidenceItem(BaseModel):
+    fqn: str
+    file: str
+    node_count: int = 0
+    edge_count: int = 0
+
+
+class RelationshipEvidenceItem(BaseModel):
+    direction: str
+    source: str
+    target: str
+    relationship: str
+    confidence: str = "unknown"
+    resolution_tier: str | None = None
+    evidence_file: str | None = None
+    evidence_line: int | None = None
+
+
 class AskResponse(BaseModel):
     answer: str
     model: str
     source: str   # "gemini" | "openai" | "fallback"
     references: list[SourceReference] = Field(default_factory=list)
+    execution_paths: list[ExecutionPathEvidence] = Field(default_factory=list)
+    workflow_evidence: list[WorkflowEvidenceItem] = Field(default_factory=list)
+    dataflow_evidence: list[DataflowEvidenceItem] = Field(default_factory=list)
+    relationship_evidence: list[RelationshipEvidenceItem] = Field(default_factory=list)
+
+
+def _build_structured_evidence(retrieval: dict[str, Any]) -> dict[str, list[Any]]:
+    """Bound and sanitize Phase 1 structured evidence for AskResponse."""
+    raw_paths = (retrieval.get("execution_paths") or [])[:4]
+    raw_wfs = (retrieval.get("workflow_evidence") or [])[:4]
+    raw_dfs = (retrieval.get("dataflow_evidence") or [])[:4]
+    raw_rels = (retrieval.get("relationship_details") or [])[:8]
+    return {
+        "execution_paths": [
+            {**ep, "steps": (ep.get("steps") or [])[:5]}
+            for ep in raw_paths
+        ],
+        "workflow_evidence": raw_wfs,
+        "dataflow_evidence": raw_dfs,
+        "relationship_evidence": raw_rels,
+    }
 
 
 # ── Context builder ──────────────────────────────────────────────────────────
@@ -436,6 +507,7 @@ async def ask(
     refs = retrieval.get("hybrid_references")
     if refs is None:
         refs = retrieval["references"]
+    evidence = _build_structured_evidence(retrieval)
 
     # Try Gemini first (free tier), then OpenAI
     gemini_key = os.getenv("GEMINI_API_KEY", "").strip()
@@ -450,6 +522,7 @@ async def ask(
                 model=model_name,
                 source="gemini",
                 references=refs,
+                **evidence,
             )
         except ValueError as exc:
             # Fall through to OpenAI if key is bad or quota exceeded
@@ -467,6 +540,7 @@ async def ask(
                 model=model_name,
                 source="openai",
                 references=refs,
+                **evidence,
             )
         except ValueError as exc:
             raise HTTPException(status_code=502, detail=str(exc))

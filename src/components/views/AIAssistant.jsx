@@ -26,6 +26,11 @@ import { NOVA_BUBBLES } from "../../utils/novaEmotionEngine";
 import AIMarkdown from "../ai/AIMarkdown";
 import ConversationSidebar from "../ai/ConversationSidebar";
 import MessageComposer from "../ai/MessageComposer";
+import AIEvidencePanel from "../ai/AIEvidencePanel";
+
+// Session-scoped in-memory cache so navigating from AI -> Visualization -> Back
+// preserves interactive execution paths and evidence without leaking across workspaces.
+const sessionMessagesCache = new Map();
 
 const SUGGESTED_PROMPTS = [
   "Explain this repository.",
@@ -44,6 +49,7 @@ export default function AIAssistant({
   savedSessions = [],
   onRestoreSession,
   onOpenFile,
+  onNavigateToView,
   preloadedContext = null,
   onClearPreloadedContext,
 }) {
@@ -132,19 +138,28 @@ export default function AIAssistant({
     };
   }, [loading]);
 
-  // Load persisted conversation history for active session
+  // Load persisted conversation history for active session (or restore cached evidence)
   useEffect(() => {
     let cancelled = false;
-    setMessages([]);
     setAmbiguousMatch(null);
     setNovaTransient(null);
-    if (!sessionId) return;
+    if (!sessionId) {
+      setMessages([]);
+      return undefined;
+    }
+
+    const cached = sessionMessagesCache.get(sessionId);
+    if (cached && cached.length > 0) {
+      setMessages(cached);
+    } else {
+      setMessages([]);
+    }
 
     getAIHistory(sessionId)
       .then((res) => {
         if (cancelled) return;
         const turns = Array.isArray(res?.history) ? res.history : [];
-        if (turns.length > 0) {
+        if (turns.length > 0 && (!cached || cached.length !== turns.length)) {
           setMessages(
             turns.map((t) => ({
               role: t.role === "assistant" ? "ai" : t.role,
@@ -159,6 +174,12 @@ export default function AIAssistant({
       cancelled = true;
     };
   }, [sessionId]);
+
+  useEffect(() => {
+    if (sessionId && messages.length > 0) {
+      sessionMessagesCache.set(sessionId, messages);
+    }
+  }, [sessionId, messages]);
 
   // Close actions menu on outside click
   useEffect(() => {
@@ -231,6 +252,10 @@ export default function AIAssistant({
             content: res.answer,
             model: res.model,
             references: Array.isArray(res.references) ? res.references : [],
+            execution_paths: Array.isArray(res.execution_paths) ? res.execution_paths : [],
+            workflow_evidence: Array.isArray(res.workflow_evidence) ? res.workflow_evidence : [],
+            dataflow_evidence: Array.isArray(res.dataflow_evidence) ? res.dataflow_evidence : [],
+            relationship_evidence: Array.isArray(res.relationship_evidence) ? res.relationship_evidence : [],
           },
         ]);
         setNovaTransient("happy");
@@ -257,6 +282,7 @@ export default function AIAssistant({
 
   const handleClearConversation = useCallback(() => {
     setMessages([]);
+    if (sessionId) sessionMessagesCache.delete(sessionId);
     setAmbiguousMatch(null);
     setActionsOpen(false);
     clearAIHistory(sessionId).catch(() => {});
@@ -547,6 +573,18 @@ export default function AIAssistant({
                       content={msg.content}
                       resolver={referenceResolver}
                       onRefClick={handleReferenceClick}
+                    />
+
+                    <AIEvidencePanel
+                      executionPaths={msg.execution_paths}
+                      workflowEvidence={msg.workflow_evidence}
+                      dataflowEvidence={msg.dataflow_evidence}
+                      relationshipEvidence={msg.relationship_evidence}
+                      onOpenFile={onOpenFile}
+                      onNavigateToView={onNavigateToView}
+                      onInvalidRef={(label) =>
+                        toast.info(`\`${label}\` is an unresolved or external target.`)
+                      }
                     />
 
                     {msg.references?.length > 0 && (
